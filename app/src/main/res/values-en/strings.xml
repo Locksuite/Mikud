@@ -160,9 +160,9 @@
     <string name="upd_channel_desc">Progress of app updates and installations</string>
     <string name="upd_label_default">The app</string>
     <string name="upd_installer_unknown">unknown (loose APK, ADB or preinstalled)</string>
-    <string name="upd_installer_nivut_store">the Mikud store</string>
+    <string name="upd_installer_mikud_store">the Mikud store</string>
     <string name="upd_err_no_pkg">No app was specified.</string>
-    <string name="upd_err_nivut_suspended">Mikud is suspended: Google Play is free, so you can update the app directly.</string>
+    <string name="upd_err_mikud_suspended">Mikud is suspended: Google Play is free, so you can update the app directly.</string>
     <string name="upd_err_update_running_same">An update of this app is already in progress.</string>
     <string name="upd_err_install_running_same">An installation of this app is already in progress.</string>
     <string name="upd_err_update_running_other">An update is already in progress (%1$s). Wait for it to finish or cancel it.</string>
@@ -248,7 +248,7 @@
     <string name="upd_play_state">Google Play is %1$s</string>
     <string name="upd_step_play_not_visible">Google Play does not show up; in front is: %1$s.</string>
     <string name="upd_absence_front">in front was: %1$s</string>
-    <string name="upd_front_nivut">a Mikud screen</string>
+    <string name="upd_front_mikud">a Mikud screen</string>
     <string name="upd_front_system_dialog">a system dialog (maybe \"Google Play stopped\")</string>
     <string name="upd_front_home">the home screen</string>
     <string name="upd_err_play_not_opened">Google Play did not open on this device.</string>
@@ -407,7 +407,7 @@
     <!-- Temp install window close reasons and domain rejections -->
     <string name="close_cancelled">cancelled</string>
     <string name="close_cancelled_phone">cancelled from the phone</string>
-    <string name="close_nivut_suspended">Mikud was suspended</string>
+    <string name="close_mikud_suspended">Mikud was suspended</string>
     <string name="close_full_purge">full purge</string>
     <string name="close_invalid_state">invalid state</string>
     <string name="close_expired">expired</string>
@@ -450,4 +450,39 @@
     <string name="cks_update_invalid">The update file has an invalid sha256 (%1$s). It was not installed.</string>
     <string name="cks_update_mismatch">The update file does not match the published one. It was not installed.</string>
     <string name="ui_dash_frp_how_to_get_id">Enter the numeric Google account id (about 21 digits), not the email. How to get it: sign in to the Google account you want, open the People API test page at developers.google.com/people/api/rest/v1/people/get, set resourceName to people/me and press Execute. The number after "people/" in the response is the id. You can enter several accounts separated by commas.</string>
+
+    <string name="profile_3_label">Profile 3 — Filtered Internet (All Apps via DNS Filter)</string>
+    <string name="profile_3_summary">All apps connect through Mikud\'s DNS content &amp; media filter (browsers blocked, media switches enforced, ads/trackers and block/allow lists active).</string>
+    <string name="profile_3_warning">Apps connecting by raw IP without DNS remain subject to browser and embedded WebView blocking.</string>
+    <string name="restr_assistContent_label">Block screen content to Assistant / Circle to Search</string>
+    <string name="restr_assistContent_desc">Prevents Android 15+ from sending screen content to Google Assistant, Gemini, or Circle to Search.</string>
+    <string name="restr_addCloneProfile_label">Block app cloning (Clone Profile)</string>
+    <string name="restr_addCloneProfile_desc">Prevents creating an Android 14+ App Clone profile that could bypass restrictions.</string>
+    <string name="restr_addPrivateSpace_label">Block Private Space</string>
+    <string name="restr_addPrivateSpace_desc">Prevents creating a separate Android 15+ Private Space to hide or install apps.</string>
+    <string name="toast_assistant_blocked">Assistant and screen search are blocked by Mikud</string>
+    <string name="ui_dash_block_media_shein">SHEIN: block product photos and videos (DNS)</string>
+    <string name="ui_dash_block_media_aliexpress">AliExpress: block product photos and videos (DNS)</string>
+    <string name="ui_dash_chrome_safe_policy">Managed Chrome: SafeSearch, Strict YouTube &amp; no Incognito</string>
+    <string name="ui_dash_chrome_safe_policy_sub">Official Device Owner policy for Chrome (also disables DoH and suspends Samsung Internet).</string>
+    <string name="ui_dash_chrome_whitelist_only">Managed Chrome: allowlisted domains only</string>
+    <string name="ui_dash_chrome_whitelist_only_sub">Blocks all websites in Chrome except domains permitted by the Whitelist and custom DNS rules.</string>
+    <string name="ui_emerg_sos_copy_challenge">Copy challenge code (MSOS1C)</string>
+    <string name="ui_emerg_sos_copied">Challenge code copied to clipboard</string>
+    <string name="ui_emerg_sos_paste_button">Enter response code manually (MSOS1R)</string>
+    <string name="ui_emerg_sos_paste_title">Enter emergency release code</string>
+    <string name="ui_emerg_sos_paste_hint">Paste code starting with MSOS1R:</string>
+    <string name="ui_login_forgot_pin_sos">Forgot PIN? Emergency Release (SOS)</string>
+    <string name="ui_login_protection_paused">Protection temporarily paused</string>
+    <string name="ui_login_setup_needed">Activation required (Device Owner)</string>
+    <string name="ui_ps_safe_guard_explain">Opens only the selected app\'s Google Play page with zero images or icons (DNS blocked). Leaving the header or tapping elsewhere immediately closes and re-locks Play Store.</string>
+    <string name="ui_ps_active_session">Safe Google Play session active: %1$s</string>
+    <string name="ui_ps_cancel_session">Close and re-lock Google Play now</string>
+    <string name="ui_ps_open_approved_btn">Open approved app in Google Play (no images)</string>
+    <string name="ui_ps_custom_pkg_hint">Package ID (e.g. com.waze)</string>
+    <string name="ui_ps_open_pkg_short">Open</string>
+    <string name="ui_ps_picker_title">Select app to open safely in Google Play</string>
+    <string name="ui_ps_badge_update">Installed / Update</string>
+    <string name="ui_ps_badge_install">Install</string>
+    <string name="ui_ps_invalid_pkg">Invalid package ID or forbidden browser package.</string>
 </resources>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nivut SOS signer (offline)</title>
+<title>Mikud SOS signer (offline)</title>
 <style>
   :root { color-scheme: light; }
   body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; max-width: 760px;
@@ -29,12 +29,12 @@
 </style>
 </head>
 <body>
-<h1>Nivut — SOS release signer <span class="muted">(offline, single file)</span></h1>
+<h1>Mikud — SOS release signer <span class="muted">(offline, single file)</span></h1>
 
 <div class="danger">
   <b>Private key stays with you.</b> This file does <b>not</b> contain any private key and must never be
   committed with one. Keep the private key in a local file, offline. Anyone with the private key can release
-  any Nivut device. This page works with no network connection — open it with a double click.
+  any Mikud device. This page works with no network connection — open it with a double click.
 </div>
 
 <div id="nocrypto" class="danger" style="display:none">
@@ -59,8 +59,8 @@
   <label>Private key (seed, base64)</label>
   <textarea id="priv" rows="2" placeholder="paste the private key seed (base64)"></textarea>
 
-  <label>Challenge from the phone — paste <code>NSOS1C:…</code> or the dictated code</label>
-  <textarea id="challenge" rows="3" placeholder="NSOS1C:...  (or the dashed dictation code)"></textarea>
+  <label>Challenge from the phone — paste <code>MSOS1C:…</code> or the dictated code</label>
+  <textarea id="challenge" rows="3" placeholder="MSOS1C:...  (or the dashed dictation code)"></textarea>
 
   <button onclick="sign()">Sign &amp; make response</button>
   <div id="parsed" class="muted"></div>
@@ -78,8 +78,8 @@
 </div>
 
 <p class="muted">Format (must match the app): challenge = <code>ver(1)|deviceId(8)|nonce(16)|ts(4)|ttlMin(2)</code>,
-31 bytes, base64url after <code>NSOS1C:</code>. Signed message = ASCII <code>"NIVUT-SOS-v1"</code> + the 31 bytes,
-Ed25519. Response = <code>ver(1)|signature(64)</code>, 65 bytes, base64url after <code>NSOS1R:</code>.</p>
+31 bytes, base64url after <code>MSOS1C:</code>. Signed message = ASCII <code>"MIKUD-SOS-v1"</code> + the 31 bytes,
+Ed25519. Response = <code>ver(1)|signature(64)</code>, 65 bytes, base64url after <code>MSOS1R:</code>.</p>
 
 <!-- tweetnacl 1.0.3 (public domain) — vendored inline so this stays a single offline file.
      Source: https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/nacl.min.js
@@ -88,7 +88,7 @@ Ed25519. Response = <code>ver(1)|signature(64)</code>, 65 bytes, base64url after
 
 <script>
 "use strict";
-const DOMAIN = "NIVUT-SOS-v1";
+const DOMAIN = "MIKUD-SOS-v1";
 const CHALLENGE_LEN = 31, RESPONSE_LEN = 65, VERSION = 1;
 
 // ---- base64 helpers ----
@@ -123,7 +123,7 @@ function genKeypair(){
 function parseChallenge(text){
   text=text.trim();
   let bytes;
-  if(text.startsWith("NSOS1C:")) bytes=b64urlToBytes(text.slice(7));
+  if(text.startsWith("MSOS1C:")) bytes=b64urlToBytes(text.slice(7));
   else if(/^[A-Za-z0-9_-]+$/.test(text)) bytes=b64urlToBytes(text); // bare base64url
   else bytes=crockDecode(text);                                      // dictated
   if(bytes.length!==CHALLENGE_LEN||bytes[0]!==VERSION) throw new Error("challenge length/version");
@@ -149,7 +149,7 @@ function sign(){
     const sig=nacl.sign.detached(msg,kp.secretKey);
 
     const resp=new Uint8Array(RESPONSE_LEN); resp[0]=VERSION; resp.set(sig,1);
-    const respText="NSOS1R:"+bytesToB64url(resp);
+    const respText="MSOS1R:"+bytesToB64url(resp);
     document.getElementById("resptext").textContent=respText;
     drawQr(document.getElementById("qr"),respText);
     document.getElementById("respwrap").style.display="block";

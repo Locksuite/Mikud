@@ -34,21 +34,27 @@
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
 
     <!-- Exact alarm: used by the update flow's 10-minute watchdog (UpdateFlowManager) as the last
          fallback to remove the black screen and re-lock the device if everything else fails.
          Without it, on Android 12+ setExactAndAllowWhileIdle throws SecurityException and the
          watchdog would silently never be scheduled. USE_EXACT_ALARM is auto-granted on API 33+;
-         SCHEDULE_EXACT_ALARM covers API 31-32. Nivut is sideloaded as Device Owner, not through
+         SCHEDULE_EXACT_ALARM covers API 31-32. Mikud is sideloaded as Device Owner, not through
          Play, so Play's policy on USE_EXACT_ALARM does not apply. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <!-- Camera: ONLY for the QR scanner of the Google verification viewer. On Android 12+ the
-         system camera sends the QR link to the (suspended) browser and not to Nivut, so Nivut
+         system camera sends the QR link to the (suspended) browser and not to Mikud, so Mikud
          reads the QR itself. As Device Owner it is granted automatically
          (autoGrantDeclaredPermissions). If the administrator disabled the camera, the scanner
-         respects that and does not use it. `required="false"`: Nivut must be installable on
+         respects that and does not use it. `required="false"`: Mikud must be installable on
          devices without a camera. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -61,7 +67,7 @@
     <uses-permission android:name="com.samsung.android.knox.permission.KNOX_RESTRICTION_MGMT" />
 
     <application
-        android:name=".NivutApplication"
+        android:name=".MikudApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
@@ -69,12 +75,12 @@
         android:label="@string/app_name"
         android:roundIcon="@drawable/ic_logo"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Nivut"
+        android:theme="@style/Theme.Mikud"
         tools:replace="android:allowBackup,android:icon,android:roundIcon">
 
         <!-- DEVICE ADMIN RECEIVER: core of the device management -->
         <receiver
-            android:name=".receiver.NivutAdminReceiver"
+            android:name=".receiver.MikudAdminReceiver"
             android:description="@string/device_admin_description"
             android:label="@string/app_label_admin"
             android:permission="android.permission.BIND_DEVICE_ADMIN"
@@ -135,7 +141,7 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="org.nivut.app.action.BOOT_GATE_TIMEOUT" />
+                <action android:name="org.mikud.app.action.BOOT_GATE_TIMEOUT" />
             </intent-filter>
         </receiver>
 
@@ -148,11 +154,13 @@
         <!-- SECRET CODE RECEIVER (phone dialer) -->
         <receiver
             android:name=".receiver.SecretCodeReceiver"
+            android:directBootAware="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.provider.Telephony.SECRET_CODE" />
-                <data android:scheme="android_secret_code" android:host="64888" /> <!-- Open app -->
-                <data android:scheme="android_secret_code" android:host="78742" /> <!-- Emergency purge -->
+                <action android:name="android.telephony.action.SECRET_CODE" />
+                <data android:scheme="android_secret_code" android:host="64583" /> <!-- Open app -->
+                <data android:scheme="android_secret_code" android:host="76700" /> <!-- Emergency SOS -->
             </intent-filter>
         </receiver>
 
@@ -178,7 +186,7 @@
 
         <!-- ACCESSIBILITY SERVICE (anti-evasion in Settings) -->
         <service
-            android:name="org.nivut.app.service.NivutAccessibilityService"
+            android:name="org.mikud.app.service.MikudAccessibilityService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
             <intent-filter>
@@ -192,7 +200,7 @@
 
         <!-- VPN SERVICE (layer 3 network filtering) -->
         <service
-            android:name="org.nivut.app.service.NivutVpnService"
+            android:name="org.mikud.app.service.MikudVpnService"
             android:permission="android.permission.BIND_VPN_SERVICE"
             android:foregroundServiceType="specialUse"
             android:exported="false">
@@ -206,7 +214,7 @@
 
         <!-- QUICK SETTINGS TILE SERVICE (opens the app from the quick panel on any phone) -->
         <service
-            android:name=".service.NivutTileService"
+            android:name=".service.MikudTileService"
             android:icon="@drawable/ic_logo"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
@@ -238,7 +246,7 @@
             android:turnScreenOn="true">
             <!--
                 APPLICATION_PREFERENCES: Android standard.
-                Shows as a gear button in Settings → Apps → Nivut.
+                Shows as a gear button in Settings → Apps → Mikud.
                 Works on stock Android, Pixel, OnePlus, Oppo and most OEMs.
             -->
             <intent-filter>
@@ -256,13 +264,13 @@
             </intent-filter>
             <!--
                 DEEP LINK (custom scheme): lets the app be opened by searching for or tapping
-                the "nivut://open" link from any browser or notes app.
+                the "mikud://open" link from any browser or notes app.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="nivut" android:host="open" />
+                <data android:scheme="mikud" android:host="open" />
             </intent-filter>
         </activity>
 
@@ -373,9 +381,9 @@
             android:icon="@drawable/ic_google_verify_app"
             android:exported="true"
             android:launchMode="singleTask"
-            android:taskAffinity="org.nivut.app.verification"
+            android:taskAffinity="org.mikud.app.verification"
             android:excludeFromRecents="false"
-            android:theme="@style/Theme.Nivut"
+            android:theme="@style/Theme.Mikud"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|density|fontScale|uiMode|layoutDirection|locale"
             android:windowSoftInputMode="adjustResize">
 
@@ -460,7 +468,7 @@
 
         <!-- STANDALONE LAUNCHER ICON: "Google verification"
              Shown as a separate app in the drawer/home screen, in its own task (own taskAffinity),
-             while sharing Nivut's strict confinement and permissions (Device Owner camera and
+             while sharing Mikud's strict confinement and permissions (Device Owner camera and
              exclusion from the DNS tunnel). -->
         <activity-alias
             android:name=".GoogleVerifyLauncherAlias"

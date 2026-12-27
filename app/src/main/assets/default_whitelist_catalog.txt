@@ -1,5 +1,5 @@
-# Nivut — Catálogo completo de dominios
-# Formato: nivut-dominios-v1
+# Mikud — Catálogo completo de dominios
+# Formato: mikud-dominios-v1
 # Fecha: 2026-11-26T19:20:50.268Z
 # Apps: 13
 # Motivo: catálogo por defecto incluido en la app

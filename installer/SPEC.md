@@ -1,6 +1,6 @@
-# Instalador de Nivut — Especificación de referencia
+# Instalador de Mikud — Especificación de referencia
 
-> Guía funcional para el instalador de Nivut (el `.cmd` de escritorio y el instalador WebUSB/WebADB de la página).
+> Guía funcional para el instalador de Mikud (el `.cmd` de escritorio y el instalador WebUSB/WebADB de la página).
 > Es una **referencia a implementar por etapas**, no un estado actual.
 > Todo se implementa **de cero, con nombres propios**. No se copia ni se nombra ningún producto de terceros en código ni comentarios.
 
@@ -90,7 +90,7 @@ Regla absoluta: **nunca** tocar `com.whatsapp` ni `com.whatsapp.w4b`.
 
 ## 11. Decisiones recientes del usuario
 - **WebUSB adelantado a v1** (ya no queda para v1.1). Confirmado.
-- **Backup de SMS incluido** (además de contactos), exportado a `.csv`. Como por adb no siempre se leen los SMS en Android 10+, hacerlo **vía la app Nivut**, que como Device Owner puede tomar `READ_SMS`, y la PC baja el archivo. En los logs: **enmascarar/limitar datos personales**, y **nunca** registrar el contenido de los SMS.
+- **Backup de SMS incluido** (además de contactos), exportado a `.csv`. Como por adb no siempre se leen los SMS en Android 10+, hacerlo **vía la app Mikud**, que como Device Owner puede tomar `READ_SMS`, y la PC baja el archivo. En los logs: **enmascarar/limitar datos personales**, y **nunca** registrar el contenido de los SMS.
 
 ## 12. Notas WebUSB/WebADB
 - Solo funciona en **Chrome o Edge de escritorio**.

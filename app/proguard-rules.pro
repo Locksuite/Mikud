@@ -1,49 +1,36 @@
-# Proguard rules for Nivut
+# ProGuard / R8 rules for Mikud
 
-# Keep generic signatures and annotations
--keepattributes Signature,InnerClasses,EnclosingMethod,Deprecated,SourceFile,LineNumberTable,*Annotation*,Signature
+# Keep generic signatures and annotations; strip original file names from DEX
+-keepattributes Signature,InnerClasses,EnclosingMethod,Deprecated,SourceFile,LineNumberTable,*Annotation*
+-renamesourcefileattribute SourceFile
 
-# NOTE: we deliberately do NOT keep the whole org.nivut.app.** package. Letting R8
-# obfuscate and shrink our code is a security measure (a release APK that keeps the
-# entire package in the clear is trivial to reverse). Only the real entry points are
-# kept below; everything else is obfuscated. Archive build/outputs/mapping/release/
-# mapping.txt for every published release so stack traces can be de-obfuscated.
-#
-# Entry points NOT listed here but still kept automatically:
-#   - All AndroidManifest.xml components (activities, services incl. the VPN /
-#     accessibility / device-admin / tile services, receivers, providers): the Android
-#     Gradle plugin generates keep rules for every android:name in the merged manifest.
-#
-# Entry points that DO need explicit rules:
+# NOTE: we deliberately do NOT keep the whole org.mikud.app.** package. Letting R8
+# obfuscate and shrink our code hardens release builds against trivial reverse engineering.
+# Only reflection entry points are kept below; AndroidManifest components get automatic
+# keep rules from AGP.
 
-# WorkManager instantiates Workers by reflection via their (Context, WorkerParameters)
-# constructor and loads them by class name from its own database, so the name must not
-# be renamed either. Covers WatchdogWorker and GitHubReleaseChecker.CheckWorker.
+# WorkManager instantiates Workers by reflection via (Context, WorkerParameters).
 -keep class * extends androidx.work.ListenableWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
-# Enums read back from strings via valueOf() (e.g. org.nivut.app.dns.RuleType in the
-# profile import). This mirrors the default optimize rule; kept explicit for safety.
+# Enums read back from strings via valueOf().
 -keepclassmembers enum * {
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
 
-# Keep Room database implementations (crucial for WorkManager / androidx.work.impl.WorkDatabase)
+# Keep Room database implementations (used internally by WorkManager)
 -keep class * extends androidx.room.RoomDatabase { *; }
 -keep class androidx.room.** { *; }
 -dontwarn androidx.room.**
 
-# Keep WorkManager classes
+# Keep WorkManager and AndroidX Startup classes
 -keep class androidx.work.** { *; }
 -dontwarn androidx.work.**
-
-# Keep AndroidX Startup classes
 -keep class androidx.startup.** { *; }
 
 # Keep BouncyCastle JCA provider mappings and SPI classes loaded dynamically via Class.forName
-# by BouncyCastleProvider, bcpkix (X.509 self-signed cert) and bctls (TLS 1.3 ADB inalámbrico).
 -keep class org.bouncycastle.jce.provider.** { *; }
 -keep class org.bouncycastle.jcajce.provider.config.** { *; }
 -keep class org.bouncycastle.jcajce.provider.util.** { *; }
@@ -73,10 +60,9 @@
 -keep class org.bouncycastle.jcajce.provider.symmetric.Poly1305$* { *; }
 -keep class org.bouncycastle.jcajce.provider.symmetric.TLSKDF$* { *; }
 -dontwarn org.bouncycastle.**
+-dontwarn com.samsung.android.knox.**
 
-# Google Tink (via androidx.security.crypto / EncryptedSharedPreferences) references
-# compile-only annotations that are not on the runtime classpath. They are safe to
-# ignore; these are the rules R8 itself generates in missing_rules.txt.
+# Google Tink (via androidx.security.crypto / EncryptedSharedPreferences) compile-only annotations
 -dontwarn com.google.errorprone.annotations.CanIgnoreReturnValue
 -dontwarn com.google.errorprone.annotations.CheckReturnValue
 -dontwarn com.google.errorprone.annotations.Immutable

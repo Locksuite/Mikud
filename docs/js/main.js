@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var STORAGE_KEY = "nivut-lang";
+  var STORAGE_KEY = "mikud-lang";
   var root = document.documentElement;
 
   var META = {

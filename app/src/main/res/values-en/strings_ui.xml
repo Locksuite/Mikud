@@ -64,7 +64,7 @@
     <string name="ui_dash_apply">Apply</string>
     <string name="ui_dash_apps">Apps</string>
     <string name="ui_dash_auto_evade_in_settings">Auto-evade in Settings</string>
-    <string name="ui_dash_backup_nivut_imported_saved_and">✅ Backup (.nivut) imported, saved and applied successfully.</string>
+    <string name="ui_dash_backup_mikud_imported_saved_and">✅ Backup (.mikud) imported, saved and applied successfully.</string>
     <string name="ui_dash_block">Block</string>
     <string name="ui_dash_block_account_changes">Block account changes</string>
     <string name="ui_dash_block_adb_and_developer_options">Block ADB and developer options</string>
@@ -131,7 +131,7 @@
     <string name="ui_dash_could_not_hide_the_app">Could not hide the app</string>
     <string name="ui_dash_could_not_open_the_accessibility">Could not open the Accessibility settings. Open them manually.</string>
     <string name="ui_dash_could_not_start_the_uninstall">Could not start the uninstall</string>
-    <string name="ui_dash_could_not_suspend_nivut">Could not suspend Mikud.</string>
+    <string name="ui_dash_could_not_suspend_mikud">Could not suspend Mikud.</string>
     <string name="ui_dash_could_not_suspend_the_app">Could not suspend the app</string>
     <string name="ui_dash_could_not_turn_on_kiosk">Could not turn on kiosk mode.</string>
     <string name="ui_dash_could_not_turn_the_suspension">Could not turn the suspension off.</string>
@@ -205,8 +205,8 @@
     <string name="ui_dash_if_the_device_is_factory">If the device is factory reset from the recovery menu, it will require signing in with the administrator\'s Google account to be activated.</string>
     <string name="ui_dash_if_this_phone_has_no">⚠️ If this phone has no D-pad or navigation keys, the home screen can only be managed from the admin panel.\n\n</string>
     <string name="ui_dash_if_you_have_been_testing">If you have been testing apps, review the audit first: a false positive can leave an app not working with no message explaining why.</string>
-    <string name="ui_dash_import_backup_nivut">Import backup (.nivut)</string>
-    <string name="ui_dash_important_if_the_phone_dialer">⚠️ IMPORTANT: if the phone dialer is NOT on the allowed list, you will not be able to dial the recovery code *#*#78742#*#* on this device.</string>
+    <string name="ui_dash_import_backup_mikud">Import backup (.mikud)</string>
+    <string name="ui_dash_important_if_the_phone_dialer">⚠️ IMPORTANT: if the phone dialer is NOT on the allowed list, you will not be able to dial the recovery code *#*#76700#*#* on this device.</string>
     <string name="ui_dash_imported_profile">Imported profile</string>
     <string name="ui_dash_inactive">INACTIVE</string>
     <string name="ui_dash_inactive_reopen_the_app_to">⚠️ INACTIVE — reopen the app to restart it</string>
@@ -217,7 +217,7 @@
     <string name="ui_dash_keypad_phone_mode">Keypad phone mode</string>
     <string name="ui_dash_kiosk_mode_pin_to_the">Kiosk mode (pin to the kosher launcher)</string>
     <string name="ui_dash_last_close">Last closed: %1$s</string>
-    <string name="ui_dash_load_nivut_file">Load .nivut file</string>
+    <string name="ui_dash_load_mikud_file">Load .mikud file</string>
     <string name="ui_dash_manageable_apps">Manageable apps (%1$d)</string>
     <string name="ui_dash_mdm_permissions_qr_no_pc">MDM permissions (QR / no PC)</string>
     <string name="ui_dash_mdm_permissions_revoked_successfully">MDM permissions revoked successfully.</string>
@@ -227,10 +227,10 @@
     <string name="ui_dash_net_blocked_in">Internet blocked in %1$s.</string>
     <string name="ui_dash_network_filtering_vpn_dns">Network filtering (VPN DNS)</string>
     <string name="ui_dash_new_pin">New PIN</string>
-    <string name="ui_dash_nivut_is_suspended">Mikud is suspended</string>
-    <string name="ui_dash_nivut_status">Mikud status</string>
-    <string name="ui_dash_nivut_suspended">⚠ Mikud SUSPENDED</string>
-    <string name="ui_dash_nivut_suspended_the_device_has">Mikud suspended. The device has no restrictions.</string>
+    <string name="ui_dash_mikud_is_suspended">Mikud is suspended</string>
+    <string name="ui_dash_mikud_status">Mikud status</string>
+    <string name="ui_dash_mikud_suspended">⚠ Mikud SUSPENDED</string>
+    <string name="ui_dash_mikud_suspended_the_device_has">Mikud suspended. The device has no restrictions.</string>
     <string name="ui_dash_no_apps_found">No apps found.</string>
     <string name="ui_dash_no_apps_match_the_search">No apps match the search or filter.</string>
     <string name="ui_dash_no_dns_activity_in_this">No DNS activity in this time window.\n</string>
@@ -246,7 +246,7 @@
     <string name="ui_dash_on">ON</string>
     <string name="ui_dash_on_simulation_the_whitelist_tab">On (simulation). The Whitelist tab is available on this device.</string>
     <string name="ui_dash_on_strict_only_the_domains">On (strict). Only the domains in your whitelist will resolve.</string>
-    <string name="ui_dash_once_a_day_it_checks">Once a day it checks api.github.com (repository nivut/nivut) and shows a notification. It does not download or install anything.</string>
+    <string name="ui_dash_once_a_day_it_checks">Once a day it checks api.github.com (repository mikud/mikud) and shows a notification. It does not download or install anything.</string>
     <string name="ui_dash_only_on">Only on</string>
     <string name="ui_dash_open_an_app_and_come">Open an app and come back here to see its domains.</string>
     <string name="ui_dash_open_whitelist">Open Whitelist →</string>
@@ -303,7 +303,7 @@
     <string name="ui_dash_search_app">Search app…</string>
     <string name="ui_dash_search_domain">Search domain…</string>
     <string name="ui_dash_search_policy">Search policy…</string>
-    <string name="ui_dash_select_a_nivut_backup_file">Select a .nivut backup file. The file is verified cryptographically with HMAC SHA-256 to detect tampering.</string>
+    <string name="ui_dash_select_a_mikud_backup_file">Select a .mikud backup file. The file is verified cryptographically with HMAC SHA-256 to detect tampering.</string>
     <string name="ui_dash_service_filters">Service filters</string>
     <string name="ui_dash_services">Services</string>
     <string name="ui_dash_setup_period_is_active">Setup period is active</string>
@@ -324,8 +324,8 @@
     <string name="ui_dash_sub_stealth">Hides the Mikud icon from the app list.</string>
     <string name="ui_dash_suspend">Suspend</string>
     <string name="ui_dash_suspend_all_apps_while_it">Suspend ALL apps while it is off</string>
-    <string name="ui_dash_suspend_nivut">Suspend Mikud</string>
-    <string name="ui_dash_suspend_nivut_2">Suspend Mikud?</string>
+    <string name="ui_dash_suspend_mikud">Suspend Mikud</string>
+    <string name="ui_dash_suspend_mikud_2">Suspend Mikud?</string>
     <string name="ui_dash_suspended_since">Suspended since: %1$s</string>
     <string name="ui_dash_suspension_on">Suspension on</string>
     <string name="ui_dash_suspension_on_applying">Suspension on (applying…)</string>
@@ -368,7 +368,7 @@
     <string name="ui_dash_unlocks_play_store_and_lifts">Unlocks Play Store and lifts the installation restrictions for the chosen time. When it ends, everything automatically returns to its previous settings.</string>
     <string name="ui_dash_unsupported_android">Not supported on Android %1$s (requires API %2$d).</string>
     <string name="ui_dash_use_the_default_administrator_id">Use the default administrator ID</string>
-    <string name="ui_dash_used_for_the_emergency_purge">Used for the emergency purge (*#*#78742#*#*) if the PIN is forgotten. Write it down somewhere safe: it is not stored on any server.</string>
+    <string name="ui_dash_used_for_the_emergency_purge">Used for the emergency purge (*#*#76700#*#*) if the PIN is forgotten. Write it down somewhere safe: it is not stored on any server.</string>
     <string name="ui_dash_vpn_dns_filter_turned_on">VPN DNS filter turned on successfully.</string>
     <string name="ui_dash_vpn_error">Error setting up the permanent VPN: %1$s</string>
     <string name="ui_dash_vpn_is_on_and_network">VPN is on and network settings were locked automatically (Lockdown).</string>

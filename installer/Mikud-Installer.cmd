@@ -6,11 +6,11 @@ rem  readable PowerShell code below the "PAYLOAD" marker line. Nothing is
 rem  downloaded and executed, nothing is obfuscated: open the file and read it.
 rem ============================================================================
 setlocal
-set "NIVUT_SELF=%~f0"
-set "NIVUT_DIR=%~dp0"
-set "NIVUT_WS=Hidden"
-if defined NIVUT_HEADLESS set "NIVUT_WS=Normal"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle %NIVUT_WS% -Command "$t=[IO.File]::ReadAllText($env:NIVUT_SELF,[Text.Encoding]::UTF8);$m='##PS'+'-PAYLOAD##';$i=$t.LastIndexOf($m);& ([scriptblock]::Create($t.Substring($i)))"
+set "MIKUD_SELF=%~f0"
+set "MIKUD_DIR=%~dp0"
+set "MIKUD_WS=Hidden"
+if defined MIKUD_HEADLESS set "MIKUD_WS=Normal"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle %MIKUD_WS% -Command "$t=[IO.File]::ReadAllText($env:MIKUD_SELF,[Text.Encoding]::UTF8);$m='##PS'+'-PAYLOAD##';$i=$t.LastIndexOf($m);& ([scriptblock]::Create($t.Substring($i)))"
 exit /b %errorlevel%
 ##PS-PAYLOAD##
 # ============================================================================
@@ -21,21 +21,21 @@ $ErrorActionPreference = 'Stop'
 # ----------------------------------------------------------------------------
 #  CONFIG BLOCK  -  the ONLY place with app component names
 # ----------------------------------------------------------------------------
-$ScriptDir = $env:NIVUT_DIR
+$ScriptDir = $env:MIKUD_DIR
 if ([string]::IsNullOrEmpty($ScriptDir)) { $ScriptDir = (Get-Location).Path }
 $ScriptDir = $ScriptDir.TrimEnd('\')
 
 $Cfg = @{
-    Pkg              = 'org.nivut.app'
-    AdminReceiver    = 'org.nivut.app/.receiver.NivutAdminReceiver'
-    A11yService      = 'org.nivut.app/org.nivut.app.service.NivutAccessibilityService'
-    ApkName          = 'nivut.apk'
-    ApkUrl           = 'https://github.com/nivut/nivut/releases/latest/download/nivut.apk'
+    Pkg              = 'org.mikud.app'
+    AdminReceiver    = 'org.mikud.app/.receiver.MikudAdminReceiver'
+    A11yService      = 'org.mikud.app/org.mikud.app.service.MikudAccessibilityService'
+    ApkName          = 'mikud.apk'
+    ApkUrl           = 'https://github.com/mikud/mikud/releases/latest/download/mikud.apk'
     PlatformToolsUrl = 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip'
     # Account authenticators that are paused for a few seconds while Device Owner is set.
     GatePackages     = @('com.google.android.gms','com.google.android.gsf','com.google.android.gm','com.android.vending','com.samsung.android.mobileservice')
     # Packages that are NEVER touched, whatever dumpsys says.
-    NeverTouch       = @('com.whatsapp','com.whatsapp.w4b','org.nivut.app','android','com.android.settings','com.android.systemui','com.android.phone','com.android.shell','com.android.providers.settings','com.android.providers.contacts','com.android.server.telecom')
+    NeverTouch       = @('com.whatsapp','com.whatsapp.w4b','org.mikud.app','android','com.android.settings','com.android.systemui','com.android.phone','com.android.shell','com.android.providers.settings','com.android.providers.contacts','com.android.server.telecom')
     Version          = '1.0.0'
     RebootWait       = 240
     DataDir          = (Join-Path $env:LOCALAPPDATA 'Mikud')
@@ -109,13 +109,13 @@ $T['en'] = @{
     adb_dl_fail = 'Could not download ADB: {0}\n\nCheck your internet connection or download platform-tools manually from developer.android.com and put adb.exe next to this file.'
     adb_used    = 'Using ADB: {0}'
     adb_bad     = 'ADB was found but does not start: {0}'
-    apk_missing = 'No Mikud APK was found next to this file (nivut.apk).\n\nDownload the latest APK from GitHub now?\n\nSource: github.com/nivut/nivut (releases)\n\nOr press No and use the "Browse..." button to choose a file you already have.'
+    apk_missing = 'No Mikud APK was found next to this file (mikud.apk).\n\nDownload the latest APK from GitHub now?\n\nSource: github.com/mikud/mikud (releases)\n\nOr press No and use the "Browse..." button to choose a file you already have.'
     apk_dl_start = 'Downloading the APK...'
     apk_dl_ok   = 'APK saved: {0}'
     apk_dl_fail = 'Could not download the APK: {0}'
     apk_sha     = 'APK: {0}  ({1} MB)\nSHA-256: {2}'
     apk_sha_hint = 'Compare this SHA-256 with the one published where you got the file.'
-    apk_none    = 'No APK selected. Press "Browse..." and choose nivut.apk.'
+    apk_none    = 'No APK selected. Press "Browse..." and choose mikud.apk.'
     no_device   = 'No phone detected.\n\n1. Connect the phone with a USB cable that carries data.\n2. On the phone: Settings > About phone > tap "Build number" 7 times, then Settings > Developer options > turn on "USB debugging".\n3. If the phone asks, choose "File transfer" mode.\n4. Accept the "Allow USB debugging?" prompt on the phone.\n5. Some PCs need the phone maker USB driver.\n\nThen press "Refresh".'
     unauthorized = 'USB debugging not authorized: accept the prompt on the phone.\n\nThe phone is connected but NOT authorized.\n\nLook at the phone screen and tap "Allow" on the "Allow USB debugging?" (RSA key) prompt. Tick "Always allow from this computer". If no prompt appears: unplug, then Developer options > "Revoke USB debugging authorizations", and plug in again.'
     offline     = 'The phone shows as "offline". Unplug and re-plug the cable, toggle USB debugging off and on, and try again.'
@@ -328,13 +328,13 @@ $T['he'] = @{
     adb_dl_fail = 'לא ניתן להוריד את ADB: {0}\n\nבדוק את חיבור האינטרנט, או הורד platform-tools ידנית מ-developer.android.com ושים את adb.exe ליד הקובץ הזה.'
     adb_used    = 'משתמש ב-ADB: {0}'
     adb_bad     = 'נמצא ADB אך הוא לא עולה: {0}'
-    apk_missing = 'לא נמצא קובץ APK של מיקוד ליד הקובץ הזה (nivut.apk).\n\nלהוריד עכשיו את ה-APK העדכני מ-GitHub?\n\nמקור: github.com/nivut/nivut (releases)\n\nאו לחץ "לא" ובחר קובץ קיים בכפתור "עיון...".'
+    apk_missing = 'לא נמצא קובץ APK של מיקוד ליד הקובץ הזה (mikud.apk).\n\nלהוריד עכשיו את ה-APK העדכני מ-GitHub?\n\nמקור: github.com/mikud/mikud (releases)\n\nאו לחץ "לא" ובחר קובץ קיים בכפתור "עיון...".'
     apk_dl_start = 'מוריד את ה-APK...'
     apk_dl_ok   = 'ה-APK נשמר: {0}'
     apk_dl_fail = 'לא ניתן להוריד את ה-APK: {0}'
     apk_sha     = 'APK: {0}  ({1} MB)\nSHA-256: {2}'
     apk_sha_hint = 'השווה את ה-SHA-256 לזה שפורסם במקום שממנו הורדת את הקובץ.'
-    apk_none    = 'לא נבחר קובץ APK. לחץ "עיון..." ובחר את nivut.apk.'
+    apk_none    = 'לא נבחר קובץ APK. לחץ "עיון..." ובחר את mikud.apk.'
     no_device   = 'לא זוהה טלפון.\n\n1. חבר את הטלפון בכבל USB שתומך בהעברת נתונים.\n2. בטלפון: הגדרות > אודות הטלפון > הקש 7 פעמים על "מספר Build", ואז הגדרות > אפשרויות מפתח > הפעל "ניפוי באגים ב-USB".\n3. אם הטלפון שואל, בחר מצב "העברת קבצים".\n4. אשר את החלון "לאפשר ניפוי באגים ב-USB?" בטלפון.\n5. בחלק מהמחשבים נדרש דרייבר USB של יצרן הטלפון.\n\nלאחר מכן לחץ "רענן".'
     unauthorized = 'ניפוי באגים ב-USB לא מאושר: אשר את החלון בטלפון.\n\nהטלפון מחובר אך לא מאושר.\n\nהסתכל על מסך הטלפון ולחץ "אפשר" בחלון "לאפשר ניפוי באגים ב-USB?" (מפתח RSA). סמן "אפשר תמיד מהמחשב הזה". אם החלון לא מופיע: נתק, ואז באפשרויות מפתח לחץ "ביטול הרשאות ניפוי באגים ב-USB" וחבר שוב.'
     offline     = 'הטלפון מופיע כ"offline". נתק וחבר מחדש את הכבל, כבה והפעל מחדש את ניפוי הבאגים ב-USB ונסה שוב.'
@@ -502,8 +502,8 @@ $Shared.Abort    = $false
 $Shared.GateActive = $false
 $Shared.Retry = $false
 $Shared.KnownSerials = [hashtable]::Synchronized(@{})
-$Shared.Headless = [bool]$env:NIVUT_HEADLESS
-$Shared.LogFile  = Join-Path $Cfg.LogDir ('nivut-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+$Shared.Headless = [bool]$env:MIKUD_HEADLESS
+$Shared.LogFile  = Join-Path $Cfg.LogDir ('mikud-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 
 # ============================================================================
 #  WORKER FUNCTIONS  (these also run inside the background runspace)
@@ -554,8 +554,8 @@ function Post-Health([int]$I, $Ok) { Post @{ t = 'health'; i = $I; ok = $Ok } }
 function Ask-User([string]$Title, [string]$Text, [string]$Buttons = 'OK', [string]$Icon = 'Information') {
     $Text = Mask-Text $Text
     Write-Log ("[{0}] {1}" -f $Title, $Text) 'warn'
-    if ($Shared.Headless -and $env:NIVUT_ANS) { return $env:NIVUT_ANS }
-    if ($Shared.Headless) { if ($Buttons -eq 'YesNo') { if ($env:NIVUT_YES) { return 'Yes' }; return 'No' }; if ($Buttons -eq 'RetryCancel' -or $Buttons -eq 'OKCancel') { return 'Cancel' }; return 'OK' }
+    if ($Shared.Headless -and $env:MIKUD_ANS) { return $env:MIKUD_ANS }
+    if ($Shared.Headless) { if ($Buttons -eq 'YesNo') { if ($env:MIKUD_YES) { return 'Yes' }; return 'No' }; if ($Buttons -eq 'RetryCancel' -or $Buttons -eq 'OKCancel') { return 'Cancel' }; return 'OK' }
     $ev  = New-Object Threading.ManualResetEvent($false)
     $ans = @{ v = 'Cancel' }
     Post @{ t = 'ask'; title = $Title; text = $Text; buttons = $Buttons; icon = $Icon; ev = $ev; ans = $ans }
@@ -566,7 +566,7 @@ function Ask-User([string]$Title, [string]$Text, [string]$Buttons = 'OK', [strin
 # Risk warning with a checkbox gate (UI thread shows the dialog). Kind: 'short' or 'full'.
 function Confirm-Risk([string]$Kind) {
     if ($Shared.Headless) {
-        if ($env:NIVUT_WARN -eq 'Cancel') { Write-Log (S 'warn_cancelled') 'warn'; return $false }
+        if ($env:MIKUD_WARN -eq 'Cancel') { Write-Log (S 'warn_cancelled') 'warn'; return $false }
         Write-Log (S 'warn_accepted' $Kind (Get-Date -Format 's')) 'ok'; return $true
     }
     $ev = New-Object Threading.ManualResetEvent($false)
@@ -580,10 +580,10 @@ function Confirm-Risk([string]$Kind) {
 
 # Show a message and abort the running operation.
 function Stop-Op([string]$Text, [string]$Icon = 'Warning') {
-    if ($Icon -eq 'Information') { [void](Ask-User (S 'app_title') $Text 'OK' $Icon); throw 'NIVUT_STOP' }
+    if ($Icon -eq 'Information') { [void](Ask-User (S 'app_title') $Text 'OK' $Icon); throw 'MIKUD_STOP' }
     $a = Ask-User (S 'app_title') ($Text + "`n`n" + (S 'retry_hint')) 'RetryCancel' $Icon
     if ($a -eq 'Retry') { $Shared.Retry = $true }
-    throw 'NIVUT_STOP'
+    throw 'MIKUD_STOP'
 }
 
 function Quote-Arg([string]$a) {
@@ -669,7 +669,7 @@ function Install-PlatformTools {
     Post-Status (S 'adb_dl_start'); Write-Log (S 'adb_dl_start')
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $zip = Join-Path $env:TEMP 'nivut-platform-tools.zip'
+        $zip = Join-Path $env:TEMP 'mikud-platform-tools.zip'
         $wc = New-Object Net.WebClient
         $wc.DownloadFile($Cfg.PlatformToolsUrl, $zip)
         Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -688,7 +688,7 @@ function Install-PlatformTools {
     }
 }
 
-# Finds adb (or offers the official download), starts the server. Throws NIVUT_STOP when not possible.
+# Finds adb (or offers the official download), starts the server. Throws MIKUD_STOP when not possible.
 function Ensure-Adb {
     Post-Status (S 'st_adb')
     $adb = $null
@@ -697,7 +697,7 @@ function Ensure-Adb {
         $a = Ask-User (S 'app_title') (S 'adb_ask_dl' (Join-Path $Cfg.DataDir 'platform-tools')) 'YesNo' 'Question'
         if ($a -ne 'Yes') { Stop-Op (S 'adb_declined') }
         $adb = Install-PlatformTools
-        if (-not $adb) { throw 'NIVUT_STOP' }
+        if (-not $adb) { throw 'MIKUD_STOP' }
     }
     $Shared.Adb = $adb
     Post @{ t = 'adb'; path = $adb }
@@ -729,7 +729,7 @@ function Get-Apk-Download {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $dir = Join-Path $Cfg.DataDir 'download'
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        $tmp = Join-Path $dir 'nivut.apk.part'
+        $tmp = Join-Path $dir 'mikud.apk.part'
         $dst = Join-Path $dir $Cfg.ApkName
         $wc = New-Object Net.WebClient
         $wc.DownloadFile($Cfg.ApkUrl, $tmp)
@@ -749,7 +749,7 @@ function Ensure-Apk {
         $a = Ask-User (S 'app_title') (S 'apk_missing') 'YesNo' 'Question'
         if ($a -ne 'Yes') { Stop-Op (S 'apk_none') }
         $apk = Get-Apk-Download
-        if (-not $apk) { throw 'NIVUT_STOP' }
+        if (-not $apk) { throw 'MIKUD_STOP' }
     }
     $Shared.Apk = $apk
     Post @{ t = 'apk'; path = $apk }
@@ -781,7 +781,7 @@ function Get-Prop([string]$Name) {
     return $r.Out.Trim()
 }
 
-# Detect + validate the phone. Returns info hashtable; throws NIVUT_STOP with a message otherwise.
+# Detect + validate the phone. Returns info hashtable; throws MIKUD_STOP with a message otherwise.
 function Do-Preflight {
     Post-Status (S 'st_pre')
     $devs = Get-Devices
@@ -1071,7 +1071,7 @@ function Invoke-AccountCleanerHook {
     return $false
 }
 
-# Returns 'ok' or 'already'; throws NIVUT_STOP on definitive failure.
+# Returns 'ok' or 'already'; throws MIKUD_STOP on definitive failure.
 function Set-DeviceOwner([int]$Sdk = 0) {
     Post-Status (S 'st_owner')
     # Level 1: direct
@@ -1089,7 +1089,7 @@ function Set-DeviceOwner([int]$Sdk = 0) {
     # Level 3: reboot with services paused (Android 14/15)
     if ($useL3) {
         Write-Log (S 'lvl_try' 3 (S 'lvl3_desc')) 'info'
-        if (-not (Confirm-Risk 'short')) { throw 'NIVUT_STOP' }
+        if (-not (Confirm-Risk 'short')) { throw 'MIKUD_STOP' }
         $a = Ask-User (S 'app_title') (S 'n3_q') 'YesNo' 'Question'
         if ($a -eq 'Yes') {
             $res = Try-RebootCascade
@@ -1100,20 +1100,20 @@ function Set-DeviceOwner([int]$Sdk = 0) {
     # Level 4: remaining accounts must be removed by the user
     Write-Log (S 'lvl_try' 4 (S 'lvl4_desc')) 'info'
     [void](Invoke-AccountCleanerHook)
-    if (-not (Confirm-Risk 'full')) { throw 'NIVUT_STOP' }
+    if (-not (Confirm-Risk 'full')) { throw 'MIKUD_STOP' }
     for ($loops = 0; $loops -lt 5; $loops++) {
         $acc = Get-AccountList
         $list = if ($acc.Count -gt 0) { $acc -join "`n" } else { S 'acct_none' }
         Write-Log ('Remaining accounts (masked): ' + $acc.Count) 'warn'
         $a = Ask-User (S 'app_title') (S 'acct_manual' $list) 'RetryCancel' 'Warning'
-        if ($a -ne 'Retry') { throw 'NIVUT_STOP' }
+        if ($a -ne 'Retry') { throw 'MIKUD_STOP' }
         $res = Invoke-DpmDirect
         $r = Resolve-Dpm $res 4; if ($r -ne 'next') { return $r }
         $res = Try-SetOwnerWithGate 'owner'
         $r = Resolve-Dpm $res 4; if ($r -ne 'next') { return $r }
         Write-Log (S 'lvl_fail' 4 (Why-Dpm $res.Outcome) (S 'next_l4')) 'warn'
     }
-    throw 'NIVUT_STOP'
+    throw 'MIKUD_STOP'
 }
 
 # ---- Install / grants ------------------------------------------------------
@@ -1145,12 +1145,12 @@ function Install-Apk([string]$Apk) {
         if ($r.All -match 'INSTALL_FAILED_USER_RESTRICTED|INSTALL_FAILED_ABORTED|Install canceled by user') {
             $a = Ask-User (S 'xiaomi_title') (S 'err_user_restricted') 'RetryCancel' 'Warning'
             if ($a -eq 'Retry') { continue }
-            throw 'NIVUT_STOP'
+            throw 'MIKUD_STOP'
         }
         foreach ($k in $map.Keys) { if ($r.All -match $k) { Stop-Op (S $map[$k]) 'Error' } }
         Stop-Op (S 'err_install' $r.All) 'Error'
     }
-    throw 'NIVUT_STOP'
+    throw 'MIKUD_STOP'
 }
 
 function Apply-Grants([int]$Sdk) {
@@ -1172,7 +1172,7 @@ function Apply-Grants([int]$Sdk) {
 
 function Normalize-Svc([string]$s) {
     $s = $s.Trim()
-    return ($s -replace '^(org\.nivut\.app)/\.', '$1/org.nivut.app.').ToLowerInvariant()
+    return ($s -replace '^(org\.mikud\.app)/\.', '$1/org.mikud.app.').ToLowerInvariant()
 }
 
 # APPENDS our service to enabled_accessibility_services (never overwrites others).
@@ -1268,14 +1268,14 @@ function Op-Install([bool]$Update) {
     $apk = Ensure-Apk
     $info = Do-Preflight
     if (-not $Update) {
-        if (-not (Confirm-Risk 'short')) { throw 'NIVUT_STOP' }
+        if (-not (Confirm-Risk 'short')) { throw 'MIKUD_STOP' }
         $defDir = Get-DefaultBackupDir
         $a = Ask-User (S 'app_title') (S 'ct_ask' $defDir) 'YesNo' 'Question'
         if ($a -eq 'Yes') {
             $n = Backup-Contacts $defDir
             if ($n -gt 0) { [void](Ask-User (S 'app_title') (S 'ct_done' $n $defDir) 'OK' 'Information') }
             elseif ($n -eq 0) { [void](Ask-User (S 'app_title') (S 'ct_zero') 'OK' 'Information') }
-            else { if ((Ask-User (S 'app_title') (S 'ct_cont') 'YesNo' 'Warning') -ne 'Yes') { throw 'NIVUT_STOP' } }
+            else { if ((Ask-User (S 'app_title') (S 'ct_cont') 'YesNo' 'Warning') -ne 'Yes') { throw 'MIKUD_STOP' } }
         }
     }
     $isXiaomi = ($info.Manufacturer -match '(?i)xiaomi|redmi|poco|blackshark')
@@ -1502,7 +1502,7 @@ function Op-Diag([bool]$Export) {
     [void]$rep.Add('Accessibility bound: ' + (Test-A11yBound))
     foreach ($l in $rep) { Write-Log $l 'ok' }
     if ($Export) {
-        $f = Join-Path $Cfg.LogDir ('nivut-report-{0}.txt' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+        $f = Join-Path $Cfg.LogDir ('mikud-report-{0}.txt' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
         [IO.File]::WriteAllText($f, (Mask-Text (($rep -join "`r`n") + "`r`n")), (New-Object Text.UTF8Encoding($true)))
         [void](Ask-User (S 'dg_title') (S 'dg_saved' (Mask-Text $f)) 'OK' 'Information')
     }
@@ -1640,7 +1640,7 @@ function Invoke-Op([string]$Op) {
             'dlapk'   { $apk = Get-Apk-Download; if ($apk) { $Shared.Apk = $apk; Post @{ t = 'apk'; path = $apk }; $ok = $true } }
         }
     } catch {
-        if ($_.Exception.Message -ne 'NIVUT_STOP') {
+        if ($_.Exception.Message -ne 'MIKUD_STOP') {
             Write-Log ('EXCEPTION: ' + $_.Exception.ToString()) 'err' -FileOnly
             Write-Log (S 'err_unexpected' $Shared.LogFile) 'err'
             if (-not $Shared.Headless) { [void](Ask-User (S 'app_title') (S 'err_unexpected' $Shared.LogFile) 'OK' 'Error') }
@@ -1658,16 +1658,16 @@ function Invoke-Op([string]$Op) {
 $Script:WorkerFns = @(Get-ChildItem Function: | Where-Object { $Script:FnBefore -notcontains $_.Name })
 
 # ============================================================================
-#  HEADLESS MODE (testing without a GUI):  set NIVUT_HEADLESS=1 [NIVUT_OP=install|update|remove|refresh]
+#  HEADLESS MODE (testing without a GUI):  set MIKUD_HEADLESS=1 [MIKUD_OP=install|update|remove|refresh]
 # ============================================================================
 if ($Shared.Headless) {
     $Shared.Lang = 'en'
-    if ($env:NIVUT_LANG) { $Shared.Lang = $env:NIVUT_LANG }
-    if ($env:NIVUT_ADB) { $Shared.Adb = $env:NIVUT_ADB }
-    if ($env:NIVUT_APK) { $Shared.Apk = $env:NIVUT_APK }
-    $Shared.Params = @{ Pair = $env:NIVUT_PAIR; Code = $env:NIVUT_CODE; Conn = $env:NIVUT_CONN; BackupDir = $env:NIVUT_BACKUPDIR }
-    if ($env:NIVUT_REBOOT_WAIT) { $Cfg.RebootWait = [int]$env:NIVUT_REBOOT_WAIT }
-    $op = $env:NIVUT_OP; if (-not $op) { $op = 'install' }
+    if ($env:MIKUD_LANG) { $Shared.Lang = $env:MIKUD_LANG }
+    if ($env:MIKUD_ADB) { $Shared.Adb = $env:MIKUD_ADB }
+    if ($env:MIKUD_APK) { $Shared.Apk = $env:MIKUD_APK }
+    $Shared.Params = @{ Pair = $env:MIKUD_PAIR; Code = $env:MIKUD_CODE; Conn = $env:MIKUD_CONN; BackupDir = $env:MIKUD_BACKUPDIR }
+    if ($env:MIKUD_REBOOT_WAIT) { $Cfg.RebootWait = [int]$env:MIKUD_REBOOT_WAIT }
+    $op = $env:MIKUD_OP; if (-not $op) { $op = 'install' }
     Write-Host ("Mikud installer headless test, op=$op, log=" + $Shared.LogFile)
     Invoke-Op $op
     exit 0
@@ -2067,8 +2067,8 @@ $form.Add_Shown({
     Start-Op 'init' $true
 })
 
-# Optional self-test hook: NIVUT_GUITEST=<folder> renders both languages to PNG and exits.
-if ($env:NIVUT_GUITEST) {
+# Optional self-test hook: MIKUD_GUITEST=<folder> renders both languages to PNG and exits.
+if ($env:MIKUD_GUITEST) {
     $form.Show()
     for ($k = 0; $k -lt 10; $k++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
     foreach ($lg in @('he', 'en')) {
@@ -2078,7 +2078,7 @@ if ($env:NIVUT_GUITEST) {
         [Windows.Forms.Application]::DoEvents()
         $bmp = New-Object Drawing.Bitmap($form.Width, $form.Height)
         $form.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $form.Width, $form.Height)))
-        $bmp.Save((Join-Path $env:NIVUT_GUITEST ("ui-$lg.png")), [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+        $bmp.Save((Join-Path $env:MIKUD_GUITEST ("ui-$lg.png")), [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
     }
     $timer.Stop(); $Shared.Abort = $true
     exit 0

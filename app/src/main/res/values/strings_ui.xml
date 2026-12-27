@@ -64,7 +64,7 @@
     <string name="ui_dash_apply">החלה</string>
     <string name="ui_dash_apps">אפליקציות</string>
     <string name="ui_dash_auto_evade_in_settings">התחמקות אוטומטית בהגדרות</string>
-    <string name="ui_dash_backup_nivut_imported_saved_and">✅ הגיבוי (.nivut) יובא, נשמר והופעל בהצלחה.</string>
+    <string name="ui_dash_backup_mikud_imported_saved_and">✅ הגיבוי (.mikud) יובא, נשמר והופעל בהצלחה.</string>
     <string name="ui_dash_block">חסימה</string>
     <string name="ui_dash_block_account_changes">חסימת שינוי חשבונות</string>
     <string name="ui_dash_block_adb_and_developer_options">חסימת ADB ואפשרויות מפתח</string>
@@ -131,7 +131,7 @@
     <string name="ui_dash_could_not_hide_the_app">הסתרת האפליקציה נכשלה</string>
     <string name="ui_dash_could_not_open_the_accessibility">לא ניתן היה לפתוח את הגדרות הנגישות. פתחו אותן ידנית.</string>
     <string name="ui_dash_could_not_start_the_uninstall">ההסרה לא התחילה</string>
-    <string name="ui_dash_could_not_suspend_nivut">לא ניתן היה להשהות את מיקוד.</string>
+    <string name="ui_dash_could_not_suspend_mikud">לא ניתן היה להשהות את מיקוד.</string>
     <string name="ui_dash_could_not_suspend_the_app">השהיית האפליקציה נכשלה</string>
     <string name="ui_dash_could_not_turn_on_kiosk">לא ניתן היה להפעיל את מצב הקיוסק.</string>
     <string name="ui_dash_could_not_turn_the_suspension">לא ניתן היה לבטל את ההשהיה.</string>
@@ -205,8 +205,8 @@
     <string name="ui_dash_if_the_device_is_factory">אם המכשיר יאופס להגדרות יצרן דרך תפריט השחזור (Recovery), יידרש להתחבר עם חשבון Google של המנהל כדי להפעיל אותו.</string>
     <string name="ui_dash_if_this_phone_has_no">⚠️ אם בטלפון הזה אין מקשי ניווט, אפשר יהיה לשלוט במסך הבית רק מלוח הניהול.\n\n</string>
     <string name="ui_dash_if_you_have_been_testing">אם אתם בודקים אפליקציות, עברו קודם על התיעוד: חסימה שגויה עלולה לגרום לאפליקציה להפסיק לעבוד בלי שום הסבר.</string>
-    <string name="ui_dash_import_backup_nivut">ייבוא גיבוי (.nivut)</string>
-    <string name="ui_dash_important_if_the_phone_dialer">⚠️ חשוב: אם החייגן לא ברשימה המותרת, לא יהיה אפשר לחייג במכשיר את קוד השחזור *#*#78742#*#*.</string>
+    <string name="ui_dash_import_backup_mikud">ייבוא גיבוי (.mikud)</string>
+    <string name="ui_dash_important_if_the_phone_dialer">⚠️ חשוב: אם החייגן לא ברשימה המותרת, לא יהיה אפשר לחייג במכשיר את קוד השחזור *#*#76700#*#*.</string>
     <string name="ui_dash_imported_profile">פרופיל מיובא</string>
     <string name="ui_dash_inactive">לא פעיל</string>
     <string name="ui_dash_inactive_reopen_the_app_to">⚠️ לא פעיל — פתחו את האפליקציה מחדש כדי להפעיל אותו</string>
@@ -217,7 +217,7 @@
     <string name="ui_dash_keypad_phone_mode">מצב טלפון עם מקשים</string>
     <string name="ui_dash_kiosk_mode_pin_to_the">מצב קיוסק (נעילה למשגר הכשר)</string>
     <string name="ui_dash_last_close">סגירה אחרונה: %1$s</string>
-    <string name="ui_dash_load_nivut_file">טעינת קובץ .nivut</string>
+    <string name="ui_dash_load_mikud_file">טעינת קובץ .mikud</string>
     <string name="ui_dash_manageable_apps">אפליקציות הניתנות לניהול (%1$d)</string>
     <string name="ui_dash_mdm_permissions_qr_no_pc">הרשאות MDM (QR / בלי מחשב)</string>
     <string name="ui_dash_mdm_permissions_revoked_successfully">הרשאות ה-MDM בוטלו בהצלחה.</string>
@@ -227,10 +227,10 @@
     <string name="ui_dash_net_blocked_in">האינטרנט נחסם ב-%1$s.</string>
     <string name="ui_dash_network_filtering_vpn_dns">סינון רשת (VPN DNS)</string>
     <string name="ui_dash_new_pin">קוד PIN חדש</string>
-    <string name="ui_dash_nivut_is_suspended">מיקוד מושהה</string>
-    <string name="ui_dash_nivut_status">מצב מיקוד</string>
-    <string name="ui_dash_nivut_suspended">⚠ מיקוד מושהה</string>
-    <string name="ui_dash_nivut_suspended_the_device_has">מיקוד הושהה. המכשיר ללא הגבלות.</string>
+    <string name="ui_dash_mikud_is_suspended">מיקוד מושהה</string>
+    <string name="ui_dash_mikud_status">מצב מיקוד</string>
+    <string name="ui_dash_mikud_suspended">⚠ מיקוד מושהה</string>
+    <string name="ui_dash_mikud_suspended_the_device_has">מיקוד הושהה. המכשיר ללא הגבלות.</string>
     <string name="ui_dash_no_apps_found">לא נמצאו אפליקציות.</string>
     <string name="ui_dash_no_apps_match_the_search">אין אפליקציות שמתאימות לחיפוש או לסינון.</string>
     <string name="ui_dash_no_dns_activity_in_this">אין פעילות DNS בטווח הזמן הזה.\n</string>
@@ -246,7 +246,7 @@
     <string name="ui_dash_on">מופעל</string>
     <string name="ui_dash_on_simulation_the_whitelist_tab">פעיל (הדמיה). לשונית הרשימה הלבנה זמינה במכשיר הזה.</string>
     <string name="ui_dash_on_strict_only_the_domains">פעיל (קפדני). רק דומיינים מהרשימה הלבנה שלכם יעבדו.</string>
-    <string name="ui_dash_once_a_day_it_checks">פעם ביום בודק ב-api.github.com (המאגר nivut/nivut) ומציג התראה. לא מוריד ולא מתקין דבר.</string>
+    <string name="ui_dash_once_a_day_it_checks">פעם ביום בודק ב-api.github.com (המאגר mikud/mikud) ומציג התראה. לא מוריד ולא מתקין דבר.</string>
     <string name="ui_dash_only_on">רק פעילות</string>
     <string name="ui_dash_open_an_app_and_come">פתחו אפליקציה וחזרו לכאן כדי לראות את הדומיינים שלה.</string>
     <string name="ui_dash_open_whitelist">פתיחת הרשימה הלבנה ←</string>
@@ -303,7 +303,7 @@
     <string name="ui_dash_search_app">חיפוש אפליקציה…</string>
     <string name="ui_dash_search_domain">חיפוש דומיין…</string>
     <string name="ui_dash_search_policy">חיפוש מדיניות…</string>
-    <string name="ui_dash_select_a_nivut_backup_file">בחרו קובץ גיבוי .nivut. הקובץ נבדק באמצעות HMAC SHA-256 כדי לוודא שלא שונה.</string>
+    <string name="ui_dash_select_a_mikud_backup_file">בחרו קובץ גיבוי .mikud. הקובץ נבדק באמצעות HMAC SHA-256 כדי לוודא שלא שונה.</string>
     <string name="ui_dash_service_filters">מסנני שירותים</string>
     <string name="ui_dash_services">שירותים</string>
     <string name="ui_dash_setup_period_is_active">תקופת הסתגלות פעילה</string>
@@ -324,8 +324,8 @@
     <string name="ui_dash_sub_stealth">מסתיר את הסמל של מיקוד ממסך האפליקציות.</string>
     <string name="ui_dash_suspend">השהיה</string>
     <string name="ui_dash_suspend_all_apps_while_it">השהיית כל האפליקציות כל עוד הנגישות כבויה</string>
-    <string name="ui_dash_suspend_nivut">השהיית מיקוד</string>
-    <string name="ui_dash_suspend_nivut_2">להשהות את מיקוד?</string>
+    <string name="ui_dash_suspend_mikud">השהיית מיקוד</string>
+    <string name="ui_dash_suspend_mikud_2">להשהות את מיקוד?</string>
     <string name="ui_dash_suspended_since">מושהה מאז: %1$s</string>
     <string name="ui_dash_suspension_on">השהיה פעילה</string>
     <string name="ui_dash_suspension_on_applying">השהיה פעילה (מחיל…)</string>
@@ -368,7 +368,7 @@
     <string name="ui_dash_unlocks_play_store_and_lifts">פותח את Play Store ומבטל את הגבלות ההתקנה למשך הזמן שנבחר. בסיום הכול חוזר אוטומטית להגדרות הקודמות.</string>
     <string name="ui_dash_unsupported_android">לא נתמך ב-Android %1$s (נדרש API %2$d).</string>
     <string name="ui_dash_use_the_default_administrator_id">שימוש במזהה ברירת המחדל של המנהל</string>
-    <string name="ui_dash_used_for_the_emergency_purge">משמש לאיפוס חירום (*#*#78742#*#*) אם שוכחים את קוד ה-PIN. רשמו אותו במקום בטוח: הוא לא נשמר בשום שרת.</string>
+    <string name="ui_dash_used_for_the_emergency_purge">משמש לאיפוס חירום (*#*#76700#*#*) אם שוכחים את קוד ה-PIN. רשמו אותו במקום בטוח: הוא לא נשמר בשום שרת.</string>
     <string name="ui_dash_vpn_dns_filter_turned_on">מסנן ה-VPN DNS הופעל בהצלחה.</string>
     <string name="ui_dash_vpn_error">שגיאה בהגדרת VPN קבוע: %1$s</string>
     <string name="ui_dash_vpn_is_on_and_network">ה-VPN פעיל והגדרות הרשת ננעלו אוטומטית (Lockdown).</string>

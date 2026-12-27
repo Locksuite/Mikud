@@ -4,7 +4,6 @@
     <string name="app_label_admin">מיקוד – מנהל מכשיר</string>
     <string name="device_admin_description">מחיל את מדיניות ההגבלות של מיקוד ומגן עליה מפני שינוי או הסרה.</string>
     <string name="accessibility_description">מאפשר למיקוד לשמור על הגדרות האבטחה שלו ולמנוע עקיפה או הסרה לא מורשית של האפליקציה.</string>
-    <string name="knox_license_key" translatable="false">YOUR_KPE_STANDARD_LICENSE_HERE</string>
 
     <!-- Profile 1 / Profile 2, setup period, internet list and PIN -->
     <string name="profile_channel_name">פרופיל מיקוד</string>
@@ -162,9 +161,9 @@
     <string name="upd_channel_desc">התקדמות העדכונים וההתקנות של אפליקציות</string>
     <string name="upd_label_default">האפליקציה</string>
     <string name="upd_installer_unknown">לא ידוע (APK בודד, ADB או מותקן מראש)</string>
-    <string name="upd_installer_nivut_store">חנות מיקוד</string>
+    <string name="upd_installer_mikud_store">חנות מיקוד</string>
     <string name="upd_err_no_pkg">לא צוינה אפליקציה.</string>
-    <string name="upd_err_nivut_suspended">מיקוד מושעה: Google Play פנויה, אפשר לעדכן את האפליקציה ישירות.</string>
+    <string name="upd_err_mikud_suspended">מיקוד מושעה: Google Play פנויה, אפשר לעדכן את האפליקציה ישירות.</string>
     <string name="upd_err_update_running_same">כבר מתבצע עדכון של האפליקציה הזו.</string>
     <string name="upd_err_install_running_same">כבר מתבצעת התקנה של האפליקציה הזו.</string>
     <string name="upd_err_update_running_other">כבר מתבצע עדכון (%1$s). המתינו לסיומו או בטלו אותו.</string>
@@ -250,7 +249,7 @@
     <string name="upd_play_state">Google Play %1$s</string>
     <string name="upd_step_play_not_visible">Google Play לא מופיעה; בחזית נמצא: %1$s.</string>
     <string name="upd_absence_front">בחזית היה: %1$s</string>
-    <string name="upd_front_nivut">מסך של מיקוד</string>
+    <string name="upd_front_mikud">מסך של מיקוד</string>
     <string name="upd_front_system_dialog">חלון מערכת (אולי «Google Play הפסיקה לפעול»)</string>
     <string name="upd_front_home">מסך הבית</string>
     <string name="upd_err_play_not_opened">Google Play לא נפתחה במכשיר הזה.</string>
@@ -409,7 +408,7 @@
     <!-- Temp install window close reasons and domain rejections -->
     <string name="close_cancelled">בוטל</string>
     <string name="close_cancelled_phone">בוטל מהטלפון</string>
-    <string name="close_nivut_suspended">מיקוד הושהה</string>
+    <string name="close_mikud_suspended">מיקוד הושהה</string>
     <string name="close_full_purge">ניקוי מלא</string>
     <string name="close_invalid_state">מצב לא תקין</string>
     <string name="close_expired">הזמן הסתיים</string>
@@ -452,4 +451,39 @@
     <string name="cks_update_invalid">לקובץ העדכון יש sha256 לא תקין (%1$s). ההתקנה לא בוצעה.</string>
     <string name="cks_update_mismatch">קובץ העדכון אינו תואם לקובץ שפורסם. ההתקנה לא בוצעה.</string>
     <string name="ui_dash_frp_how_to_get_id">יש להזין את מזהה חשבון הגוגל המספרי (כ-21 ספרות), לא כתובת האימייל. איך משיגים אותו: היכנסו לחשבון הגוגל שתרצו, פתחו את דף הבדיקה של People API בכתובת developers.google.com/people/api/rest/v1/people/get, בשדה resourceName כתבו people/me ולחצו Execute. המספר שמופיע אחרי "people/" בתשובה הוא המזהה. אפשר להזין כמה חשבונות מופרדים בפסיק.</string>
+
+    <string name="profile_3_label">פרופיל 3 — אינטרנט מסונן לכל האפליקציות (סינון DNS)</string>
+    <string name="profile_3_summary">כל האפליקציות מחוברות לאינטרנט דרך מסנן ה־DNS של מיקוד (חסימת דפדפנים, מדיה לפי מתגים, פרסומות, מעקבים ורשימות חסימה/היתר).</string>
+    <string name="profile_3_warning">אפליקציות המשתמשות בחיבור IP ישיר ללא DNS עדיין כפופות לחסימת דפדפנים ו־WebView מובנה.</string>
+    <string name="restr_assistContent_label">חסימת שליחת תוכן מסך לעוזר / Circle to Search</string>
+    <string name="restr_assistContent_desc">מונע מאנדרואיד 15+ לשלוח תוכן מסך ל־Google Assistant, Gemini או Circle to Search.</string>
+    <string name="restr_addCloneProfile_label">חסימת שכפול אפליקציות (פרופיל משוכפל)</string>
+    <string name="restr_addCloneProfile_desc">מונע יצירת פרופיל שכפול אפליקציות באנדרואיד 14+ שעלול לעקוף הגבלות.</string>
+    <string name="restr_addPrivateSpace_label">חסימת מרחב פרטי (Private Space)</string>
+    <string name="restr_addPrivateSpace_desc">מונע יצירת מרחב פרטי נפרד באנדרואיד 15+ להתקנת אפליקציות מוסתרות.</string>
+    <string name="toast_assistant_blocked">העוזר הקולי וחיפוש המסך חסומים על ידי מיקוד</string>
+    <string name="ui_dash_block_media_shein">SHEIN: חסימת תמונות וסרטוני מוצרים (DNS)</string>
+    <string name="ui_dash_block_media_aliexpress">AliExpress: חסימת תמונות וסרטוני מוצרים (DNS)</string>
+    <string name="ui_dash_chrome_safe_policy">כרום מנוהל: SafeSearch, יוטיוב מחמיר וללא גלישה בסתר</string>
+    <string name="ui_dash_chrome_safe_policy_sub">מדיניות Device Owner רשמית ל־Chrome (משבית גם DNS מוצפן DoH ודפדפן סמסונג).</string>
+    <string name="ui_dash_chrome_whitelist_only">כרום מנוהל: גישה לרשימה הלבנה בלבד</string>
+    <string name="ui_dash_chrome_whitelist_only_sub">חוסם את כל האתרים בכרום מלבד הדומיינים המורשים ברשימה הלבנה ובכללי ה־DNS.</string>
+    <string name="ui_emerg_sos_copy_challenge">העתק קוד אתגר (MSOS1C)</string>
+    <string name="ui_emerg_sos_copied">קוד האתגר הועתק ללוח</string>
+    <string name="ui_emerg_sos_paste_button">הזן קוד תגובה ידנית (MSOS1R)</string>
+    <string name="ui_emerg_sos_paste_title">הזנת קוד שחרור חירום</string>
+    <string name="ui_emerg_sos_paste_hint">הדבק כאן קוד המתחיל ב־MSOS1R:</string>
+    <string name="ui_login_forgot_pin_sos">שכחת קוד PIN? שחרור חירום (SOS)</string>
+    <string name="ui_login_protection_paused">ההגנה מושהית זמנית</string>
+    <string name="ui_login_setup_needed">נדרשת השלמת הפעלה (Device Owner)</string>
+    <string name="ui_ps_safe_guard_explain">פותח אך ורק את דף האפליקציה שנבחרה ב־Google Play ללא תמונות או סמלים (חסימת DNS). יציאה מהדף או גלילה מעבר לכותרת סוגרת ונועלת מיד את החנות.</string>
+    <string name="ui_ps_active_session">דף Google Play פתוח כעת: %1$s</string>
+    <string name="ui_ps_cancel_session">סגור ונעל את Google Play כעת</string>
+    <string name="ui_ps_open_approved_btn">פתח אפליקציה מאושרת ב־Google Play (ללא תמונות)</string>
+    <string name="ui_ps_custom_pkg_hint">מזהה חבילה (למשל com.waze)</string>
+    <string name="ui_ps_open_pkg_short">פתח</string>
+    <string name="ui_ps_picker_title">בחירת אפליקציה לפתיחה בטוחה ב־Google Play</string>
+    <string name="ui_ps_badge_update">מותקן / עדכון</string>
+    <string name="ui_ps_badge_install">התקנה</string>
+    <string name="ui_ps_invalid_pkg">מזהה חבילה לא תקין או שהאפליקציה אסורה (דפדפן).</string>
 </resources>

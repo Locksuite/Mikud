@@ -48,7 +48,7 @@
       <span data-l="he">אפליקציה חינמית שהופכת טלפון אנדרואיד רגיל לטלפון מסונן ונעול – הכול בתוך המכשיר, בלי אינטרנט, בלי חשבון ובלי מנוי.</span>
       <span data-l="en">A free app that turns a regular Android phone into a filtered, locked phone – all on the device, with no internet, no account and no subscription.</span>
     </p>
-    <a class="btn-download" href="https://github.com/nivut/nivut/releases/latest/download/nivut.apk">
+    <a class="btn-download" href="https://github.com/mikud/mikud/releases/latest/download/mikud.apk">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11 3h2v9.6l3.3-3.3 1.4 1.4L12 16.4 6.3 10.7l1.4-1.4L11 12.6V3zM5 18h14v2H5z"/></svg>
       <span data-l="he">הורדת מיקוד (APK)</span><span data-l="en">Download Mikud (APK)</span>
     </a>
@@ -166,9 +166,9 @@
         <details>
           <summary><span data-l="he">למתקדמים: מה יש בתוך קוד ה-QR</span><span data-l="en">Advanced: what's inside the QR code</span></summary>
           <div class="codebox"><pre><code>{
-  "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": "org.nivut.app/.receiver.NivutAdminReceiver",
-  "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": "https://github.com/nivut/nivut/releases/latest/download/nivut.apk",
-  "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": "SIGNATURE_CHECKSUM_PLACEHOLDER",
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": "org.mikud.app/.receiver.MikudAdminReceiver",
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": "https://github.com/mikud/mikud/releases/latest/download/mikud.apk",
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": "sxRYbBa1b0L_brUp8duZBByfTWHRbqP01ifxy5wg50Y",
   "android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED": true
 }</code></pre></div>
         </details>
@@ -186,12 +186,12 @@
         <ol class="steps">
           <li><span data-l="he">הפעילו "אפשרויות למפתחים": בהגדרות ← אודות הטלפון, הקישו 7 פעמים על "מספר Build".</span><span data-l="en">Turn on "Developer options": in Settings → About phone, tap "Build number" 7 times.</span></li>
           <li><span data-l="he">באפשרויות למפתחים הפעילו "ניפוי באגים ב-USB".</span><span data-l="en">In Developer options, turn on "USB debugging".</span></li>
-          <li><span data-l="he">הורידו את <code>nivut.apk</code> למחשב (הכפתור למעלה) וחברו את הטלפון בכבל. אשרו בטלפון את ההודעה "לאפשר ניפוי באגים ב-USB?".</span><span data-l="en">Download <code>nivut.apk</code> to the computer (button above) and connect the phone by cable. On the phone, approve "Allow USB debugging?".</span></li>
+          <li><span data-l="he">הורידו את <code>mikud.apk</code> למחשב (הכפתור למעלה) וחברו את הטלפון בכבל. אשרו בטלפון את ההודעה "לאפשר ניפוי באגים ב-USB?".</span><span data-l="en">Download <code>mikud.apk</code> to the computer (button above) and connect the phone by cable. On the phone, approve "Allow USB debugging?".</span></li>
           <li><span data-l="he">בחלון פקודות, בתיקייה שבה נמצאים ADB והקובץ, התקינו את האפליקציה:</span><span data-l="en">In a terminal, in the folder with ADB and the file, install the app:</span>
-            <div class="codebox"><pre><code>adb install nivut.apk</code></pre></div>
+            <div class="codebox"><pre><code>adb install mikud.apk</code></pre></div>
           </li>
           <li><span data-l="he">הפכו את מיקוד למנהלת המכשיר:</span><span data-l="en">Make Mikud the Device Owner:</span>
-            <div class="codebox"><pre><code>adb shell dpm set-device-owner org.nivut.app/.receiver.NivutAdminReceiver</code></pre></div>
+            <div class="codebox"><pre><code>adb shell dpm set-device-owner org.mikud.app/.receiver.MikudAdminReceiver</code></pre></div>
             <span data-l="he">אם מופיעה המילה <code>Success</code> – זה עבד.</span><span data-l="en">If you see <code>Success</code>, it worked.</span>
           </li>
           <li><span data-l="he">פתחו את מיקוד בטלפון ובחרו קוד PIN. עכשיו אפשר לנתק את הכבל.</span><span data-l="en">Open Mikud on the phone and choose a PIN. Now you can unplug the cable.</span></li>
@@ -209,7 +209,7 @@
         <p><span data-l="he">מיקוד יודעת להפעיל את עצמה כמנהלת המכשיר דרך "ניפוי באגים אלחוטי" של אנדרואיד, ישירות מהטלפון. צריך רק רשת Wi-Fi.</span><span data-l="en">Mikud can make itself the Device Owner using Android's built-in "Wireless debugging", right from the phone. All you need is a Wi-Fi network.</span></p>
         <ol class="steps">
           <li><span data-l="he">מומלץ להתחיל מטלפון בלי חשבונות (או מיד אחרי איפוס). התחברו ל-Wi-Fi.</span><span data-l="en">Best to start from a phone with no accounts (or right after a reset). Connect to Wi-Fi.</span></li>
-          <li><span data-l="he">הורידו את <code>nivut.apk</code> בטלפון והתקינו אותו. אם תתבקשו, אשרו "התקנת אפליקציות לא מוכרות" לאפליקציה שממנה פתחתם את הקובץ.</span><span data-l="en">Download <code>nivut.apk</code> on the phone and install it. If asked, allow "Install unknown apps" for the app you opened the file from.</span></li>
+          <li><span data-l="he">הורידו את <code>mikud.apk</code> בטלפון והתקינו אותו. אם תתבקשו, אשרו "התקנת אפליקציות לא מוכרות" לאפליקציה שממנה פתחתם את הקובץ.</span><span data-l="en">Download <code>mikud.apk</code> on the phone and install it. If asked, allow "Install unknown apps" for the app you opened the file from.</span></li>
           <li><span data-l="he">הפעילו "אפשרויות למפתחים" (7 הקשות על "מספר Build" בהגדרות ← אודות הטלפון).</span><span data-l="en">Turn on "Developer options" (tap "Build number" 7 times in Settings → About phone).</span></li>
           <li><span data-l="he">פתחו את מיקוד ובחרו בהפעלה דרך <strong>ניפוי באגים אלחוטי</strong>. אשרו הצגת התראות כשתתבקשו.</span><span data-l="en">Open Mikud and choose setup through <strong>Wireless debugging</strong>. Allow notifications when asked.</span></li>
           <li><span data-l="he">באפשרויות למפתחים הפעילו "ניפוי באגים אלחוטי" והקישו על "התאמת מכשיר באמצעות קוד התאמה".</span><span data-l="en">In Developer options, turn on "Wireless debugging" and tap "Pair device with pairing code".</span></li>
@@ -270,19 +270,19 @@
     <h2 id="h-verify"><span data-l="he">אימות ההורדה</span><span data-l="en">Verify the download</span></h2>
     <p><span data-l="he">כדי לוודא שהקובץ שהורדתם הוא בדיוק הקובץ הרשמי ושלא שונה בדרך, השוו את "טביעת האצבע" שלו (SHA-256) לערך הזה:</span><span data-l="en">To make sure the file you downloaded is exactly the official one and wasn't changed along the way, compare its fingerprint (SHA-256) with this value:</span></p>
     <div class="hash-box">
-      <span class="label">nivut.apk · SHA-256</span>
+      <span class="label">mikud.apk · SHA-256</span>
       <code id="sha256">SHA256_PLACEHOLDER</code>
     </div>
     <h3>Windows</h3>
     <p><span data-l="he">פתחו את שורת הפקודה (cmd) בתיקיית ההורדות והריצו:</span><span data-l="en">Open Command Prompt (cmd) in your Downloads folder and run:</span></p>
-    <div class="codebox"><pre><code>certutil -hashfile nivut.apk SHA256</code></pre></div>
+    <div class="codebox"><pre><code>certutil -hashfile mikud.apk SHA256</code></pre></div>
     <h3>Linux / Mac</h3>
-    <div class="codebox"><pre><code>sha256sum nivut.apk
-shasum -a 256 nivut.apk</code></pre></div>
+    <div class="codebox"><pre><code>sha256sum mikud.apk
+shasum -a 256 mikud.apk</code></pre></div>
     <p><span data-l="he">הפקודה הראשונה ל-Linux, השנייה ל-Mac.</span><span data-l="en">The first command is for Linux, the second for Mac.</span></p>
     <h3><span data-l="he">אנדרואיד</span><span data-l="en">Android</span></h3>
     <p><span data-l="he">ממחשב עם ADB, כשהקובץ בתיקיית ההורדות של הטלפון:</span><span data-l="en">From a computer with ADB, with the file in the phone's Downloads folder:</span></p>
-    <div class="codebox"><pre><code>adb shell sha256sum /sdcard/Download/nivut.apk</code></pre></div>
+    <div class="codebox"><pre><code>adb shell sha256sum /sdcard/Download/mikud.apk</code></pre></div>
     <p><span data-l="he">או בתוך הטלפון, בכל מנהל קבצים או אפליקציית מסוף שמציגים SHA-256 של קובץ.</span><span data-l="en">Or on the phone itself, with any file manager or terminal app that can show a file's SHA-256.</span></p>
     <div class="note warn">
       <span data-l="he"><strong>אם הערכים לא זהים</strong>אל תתקינו את הקובץ. מחקו אותו והורידו שוב, רק מהכפתור שבעמוד הזה.</span>
@@ -352,7 +352,7 @@ shasum -a 256 nivut.apk</code></pre></div>
   <div class="wrap">
     <img src="assets/logo-icon.svg" alt="" width="40" height="40">
     <p>© The Mikud Authors. All rights reserved.</p>
-    <p><a href="https://github.com/nivut/nivut"><span data-l="he">הקוד והגרסאות ב-GitHub</span><span data-l="en">Source code and releases on GitHub</span></a></p>
+    <p><a href="https://github.com/mikud/mikud"><span data-l="he">הקוד והגרסאות ב-GitHub</span><span data-l="en">Source code and releases on GitHub</span></a></p>
   </div>
 </footer>
 

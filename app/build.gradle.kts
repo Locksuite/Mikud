@@ -1,31 +1,29 @@
 import java.util.Properties
 
 plugins {
-  alias(libs.plugins.android.application)
-  alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.compose.compiler)
 }
 
 android {
-    namespace = "org.nivut.app"
+    namespace = "org.mikud.app"
     compileSdk = 36
     defaultConfig {
-        applicationId = "org.nivut.app"
+        applicationId = "org.mikud.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.05"
+        versionCode = 2
+        versionName = "1.0.0"
 
         ndk {
-            // 64 bits (arm64-v8a) y 32 bits (armeabi-v7a): muchos equipos económicos
-            // siguen siendo de 32 bits.
+            // Support both 64-bit (arm64-v8a) and 32-bit (armeabi-v7a) devices.
             abiFilters.addAll(setOf("arm64-v8a", "armeabi-v7a"))
         }
 
         // Default Factory Reset Protection account id(s), comma-separated Google
         // numeric account ids. Injected from local.properties (NOT committed); the
         // repo keeps it empty. Empty => no default FRP account, app falls back to
-        // standard Android FRP. NOTE: whatever is set here ships inside the APK and
-        // can be extracted; do not treat it as a secret.
+        // standard Android FRP.
         run {
             val props = Properties()
             val f = project.rootProject.file("local.properties")
@@ -35,10 +33,16 @@ android {
 
             // Ed25519 public key (base64 of 32 raw bytes) for the signed emergency
             // Device-Owner release (SOS). The matching PRIVATE key lives only in the
-            // support's offline signer tool, NEVER in this repo or the APK. Empty here =>
-            // the SOS feature is inert (no emergency release is possible on that build).
-            val sosPubKey = props.getProperty("SOS_RELEASE_PUBKEY", "")
+            // support offline signer tool, NEVER in this repo or the APK.
+            val defaultSosPubKey = "0IXFElv/X5mSRBxRhzshe1mcrS42oppQfWaI/ZtNC24="
+            val sosPubKey = props.getProperty("SOS_RELEASE_PUBKEY", defaultSosPubKey).ifBlank { defaultSosPubKey }
             buildConfigField("String", "SOS_RELEASE_PUBKEY", "\"$sosPubKey\"")
+
+            // Optional GitHub "owner/repo" slug for daily release notifications.
+            // Blank by default so standalone builds make zero background update calls
+            // unless explicitly configured at build time.
+            val updateRepo = props.getProperty("MIKUD_UPDATE_REPO", "")
+            buildConfigField("String", "MIKUD_UPDATE_REPO", "\"$updateRepo\"")
         }
     }
 
@@ -46,7 +50,6 @@ android {
         // The release signing config is created ONLY when a keystore is configured in
         // local.properties and the file exists. That lets a fresh clone run assembleDebug and
         // ./gradlew test with no keystore at all (debug falls back to the default debug keystore).
-        // The release keystore is only needed to produce an installable release build.
         val releaseProps = Properties()
         val localPropertiesFile = project.rootProject.file("local.properties")
         if (localPropertiesFile.exists()) {
@@ -66,19 +69,13 @@ android {
     buildTypes {
         val releaseSigning = signingConfigs.findByName("release")
         release {
-            // R8 activado: las reglas de conservación están en proguard-rules.pro.
-            // Antes de publicar un release, probarlo en un equipo real (VPN,
-            // accesibilidad, actualización de apps, presets), no solo que compile.
+            // R8 shrinking & obfuscation enabled; keep rules live in proguard-rules.pro.
             isMinifyEnabled = true
             isShrinkResources = true
-            // Firmado cuando hay keystore de release configurado; si no, el APK de release queda
-            // SIN firmar (compila, pero no se puede instalar — un release real exige el keystore).
             signingConfig = releaseSigning
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
-            // Usa la clave de release cuando está disponible (mantiene estable la firma para las
-            // pruebas de alta como Device Owner); en un clon sin keystore, usa el debug keystore.
             if (releaseSigning != null) signingConfig = releaseSigning
         }
     }
@@ -100,9 +97,6 @@ android {
     }
 
     lint {
-        // Corre lint (incluido en builds de release) y reporta, pero no frena el build por
-        // hallazgos, para que una nimiedad nunca bloquee un release. Ver el informe en
-        // build/reports/lint-results-*.
         checkReleaseBuilds = true
         abortOnError = false
     }
@@ -138,11 +132,11 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
-    // Local tests: jUnit, coroutines, Android runner
+    // Local tests: JUnit, coroutines
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 
-    // Instrumented tests: jUnit rules and runners
+    // Instrumented tests
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
@@ -151,18 +145,18 @@ dependencies {
     // Security (EncryptedSharedPreferences)
     implementation(libs.androidx.security.crypto)
 
-    // WorkManager (Watchdog y chequeo diario de versión nueva en GitHub)
+    // WorkManager (Watchdog and optional update/blocklist refresh jobs)
     implementation(libs.androidx.work.runtime.ktx)
 
-    // Escáner de QR del microvisor de verificaciones de Google.
-    // CameraX para la vista previa y los cuadros; ZXing (solo Java, sin servicios de
-    // Google ni red) para leer el QR. Ver ui/verification/GoogleQrScanner.kt.
+    // Built-in QR scanner & confined WebView for Google account verification challenges.
+    // CameraX provides camera preview/frame analysis; ZXing decodes QR codes completely offline.
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.zxing.core)
     implementation(libs.androidx.webkit)
-    // ADB inalámbrico (emparejamiento TLS 1.3 y SPAKE2) para el alta como Device Owner.
+
+    // Wireless ADB TLS 1.3 + SPAKE2 pairing & Ed25519 SOS verification.
     implementation(libs.bouncycastle.bcprov)
     implementation(libs.bouncycastle.bcpkix)
     implementation(libs.bouncycastle.bctls)
