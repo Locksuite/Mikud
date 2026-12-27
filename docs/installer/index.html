@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מתקין WebADB למיקוד | התקנה מדפדפן בלי שרתים</title>
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+<script src="../js/lang-early.js"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand-group">
+      <a class="brand" href="../index.html">
+        <img src="../assets/logo-icon.svg" alt="" width="32" height="32">
+        <span id="txt-brand">מיקוד</span>
+      </a>
+      <a class="back-link" href="../index.html" id="txt-nav-back">← חזרה לדף הראשי</a>
+    </div>
+    <button type="button" id="lang-toggle" class="lang-toggle" lang="en" aria-label="Switch to English">English</button>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="wrap">
+    <h1 id="txt-hero-title">מתקין WebADB למיקוד</h1>
+    <p id="txt-hero-lead"></p>
+    <span class="pill" id="txt-privacy-pill"></span>
+  </div>
+</div>
+
+<main class="wrap">
+  <div id="webusb-warning" class="alert err hidden">
+    <strong id="txt-webusb-title"></strong>
+    <span id="txt-webusb-body"></span>
+  </div>
+
+  <!-- Step 1: APK Selection -->
+  <section class="card">
+    <h2 id="txt-step1-title"></h2>
+    <div id="apk-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Select APK file">
+      <div class="title" id="txt-apk-drop-title"></div>
+      <div class="sub" id="txt-apk-drop-sub"></div>
+      <input type="file" id="apk-file-input" accept=".apk,application/vnd.android.package-archive" class="hidden">
+    </div>
+    <div class="row">
+      <input type="text" id="apk-url-input" class="input-url" value="./downloads/mikud.apk" aria-label="APK URL">
+      <button type="button" class="btn" id="btn-load-url"></button>
+    </div>
+    <div class="muted" id="txt-apk-default-hint" style="margin-top:.35rem"></div>
+    <div id="apk-info" class="sha-box hidden"></div>
+    <div id="apk-error" class="alert err hidden"></div>
+  </section>
+
+  <!-- Step 2: Connect Device -->
+  <section class="card">
+    <h2 id="txt-step2-title"></h2>
+    <p class="muted" id="txt-adb-close-hint"></p>
+    <div class="row">
+      <button type="button" class="btn primary" id="btn-connect"></button>
+      <button type="button" class="btn hidden" id="btn-disconnect"></button>
+      <button type="button" class="btn hidden" id="btn-rescan"></button>
+      <span id="conn-badge" class="status-badge"></span>
+    </div>
+    <div id="device-meta" class="alert ok hidden"></div>
+    <div id="conn-error" class="alert err hidden"></div>
+  </section>
+
+  <!-- Step 3: Pre-flight & OEM Guide -->
+  <section class="card">
+    <h2 id="txt-step3-title"></h2>
+    <div class="oem-grid">
+      <div class="oem-card" id="oem-xiaomi">
+        <h3 id="txt-oem-xiaomi-title"></h3>
+        <p id="txt-oem-xiaomi-body"></p>
+      </div>
+      <div class="oem-card" id="oem-samsung">
+        <h3 id="txt-oem-samsung-title"></h3>
+        <p id="txt-oem-samsung-body"></p>
+      </div>
+      <div class="oem-card" id="oem-generic">
+        <h3 id="txt-oem-generic-title"></h3>
+        <p id="txt-oem-generic-body"></p>
+      </div>
+    </div>
+
+    <div class="check-list">
+      <div class="check-item" id="chk-owner">—</div>
+      <div class="check-item" id="chk-users">—</div>
+      <div class="check-item" id="chk-accounts">—</div>
+    </div>
+
+    <div class="poll-bar">
+      <button type="button" class="btn hidden" id="btn-open-accounts"></button>
+      <button type="button" class="btn small hidden" id="btn-toggle-poll"></button>
+      <span class="muted hidden" id="poll-status"></span>
+    </div>
+    <div class="row hidden" id="auto-advance-row">
+      <label class="checkbox-row">
+        <input type="checkbox" id="chk-auto-advance" checked>
+        <span id="txt-auto-advance"></span>
+      </label>
+    </div>
+  </section>
+
+  <!-- Step 4: Install & Health Check -->
+  <section class="card">
+    <h2 id="txt-step4-title"></h2>
+    <div class="row">
+      <button type="button" class="btn primary" id="btn-install" disabled></button>
+    </div>
+    <div id="progress-wrap" class="progress-wrap hidden">
+      <div id="progress-bar" class="progress-bar"></div>
+    </div>
+    <div id="install-status" class="alert hidden"></div>
+
+    <div id="hc-section" class="hidden">
+      <h3 id="txt-hc-title" style="margin:1.1rem 0 .4rem;font-size:1.02rem;color:#fff"></h3>
+      <div class="hc-grid" id="hc-grid"></div>
+    </div>
+  </section>
+
+  <!-- Activity Log -->
+  <section class="card">
+    <h2 id="txt-log-title"></h2>
+    <div class="row" style="margin-top:0;margin-bottom:.65rem">
+      <button type="button" class="btn small" id="btn-copy-log"></button>
+      <button type="button" class="btn small" id="btn-clear-log"></button>
+    </div>
+    <div id="log-box" class="log-box"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap" id="txt-footer"></div>
+</footer>
+
+<script src="js/webadb.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/adb-flow.js"></script>
+</body>
+</html>

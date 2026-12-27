@@ -1,0 +1,854 @@
+(function () {
+  "use strict";
+
+  var PKG = "org.mikud.app";
+  var ADMIN_COMPONENT = "org.mikud.app/.receiver.MikudAdminReceiver";
+  var A11Y_FULL = "org.mikud.app/org.mikud.app.service.MikudAccessibilityService";
+  var LOGIN_ACTIVITY = "org.mikud.app/.ui.auth.LoginActivity";
+  var REMOTE_TMP_APK = "/data/local/tmp/mikud.apk";
+  var POLL_INTERVAL_MS = 3000;
+
+  var state = {
+    lang: window.MikudI18n.detectLang(),
+    adb: null,
+    transport: null,
+    deviceSerial: "",
+    apkBlob: null,
+    apkName: "",
+    apkSha256: "",
+    meta: null,
+    ownerState: "unknown", // unknown | none | ours | other
+    ownerValue: "",
+    extraUsers: [],
+    accounts: [],
+    busy: false,
+    pollTimer: null,
+    pollEnabled: true,
+    wasWaitingForAccounts: false,
+    autoAdvancing: false,
+    logEntries: [],
+    adbQueue: Promise.resolve()
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function t(key, vars) {
+    return window.MikudI18n.t(state.lang, key, vars);
+  }
+
+  function maskText(s) {
+    var out = String(s == null ? "" : s);
+    out = out.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email]");
+    if (state.deviceSerial && state.deviceSerial.length > 4) {
+      var tail = state.deviceSerial.slice(-4);
+      out = out.split(state.deviceSerial).join("***" + tail);
+    }
+    return out;
+  }
+
+  function log(msg, level) {
+    var ts = new Date().toISOString().slice(11, 19);
+    var safe = maskText(msg);
+    state.logEntries.push("[" + ts + "] " + safe);
+    var box = $("log-box");
+    var span = document.createElement("div");
+    if (level === "err") span.className = "log-err";
+    else if (level === "ok") span.className = "log-ok";
+    else if (level === "warn") span.className = "log-warn";
+    span.textContent = "[" + ts + "] " + safe;
+    box.appendChild(span);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function setText(id, key, vars) {
+    var el = $(id);
+    if (el) el.textContent = t(key, vars);
+  }
+
+  function applyLang() {
+    var root = document.documentElement;
+    root.setAttribute("lang", state.lang);
+    root.setAttribute("dir", t("dir"));
+    document.title = t("pageTitle");
+
+    var map = {
+      "txt-brand": "brand",
+      "txt-nav-back": "navBack",
+      "lang-toggle": "langToggle",
+      "txt-hero-title": "heroTitle",
+      "txt-hero-lead": "heroLead",
+      "txt-privacy-pill": "privacyPill",
+      "txt-webusb-title": "webusbWarnTitle",
+      "txt-webusb-body": "webusbWarnBody",
+      "txt-step1-title": "step1Title",
+      "txt-apk-drop-title": "apkDropTitle",
+      "txt-apk-drop-sub": "apkDropSub",
+      "btn-load-url": "apkLoadUrl",
+      "txt-apk-default-hint": "apkDefaultHint",
+      "txt-step2-title": "step2Title",
+      "txt-adb-close-hint": "adbCloseHint",
+      "btn-connect": "btnConnect",
+      "btn-disconnect": "btnDisconnect",
+      "btn-rescan": "btnRescan",
+      "txt-step3-title": "step3Title",
+      "txt-oem-xiaomi-title": "oemXiaomiTitle",
+      "txt-oem-xiaomi-body": "oemXiaomiBody",
+      "txt-oem-samsung-title": "oemSamsungTitle",
+      "txt-oem-samsung-body": "oemSamsungBody",
+      "txt-oem-generic-title": "oemGenericTitle",
+      "txt-oem-generic-body": "oemGenericBody",
+      "btn-open-accounts": "btnOpenAccounts",
+      "txt-auto-advance": "autoAdvanceLabel",
+      "txt-step4-title": "step4Title",
+      "txt-hc-title": "hcTitle",
+      "txt-log-title": "logTitle",
+      "btn-copy-log": "btnCopyLog",
+      "btn-clear-log": "btnClearLog",
+      "txt-footer": "footer"
+    };
+    Object.keys(map).forEach(function (id) { setText(id, map[id]); });
+
+    var toggle = $("lang-toggle");
+    if (toggle) {
+      toggle.setAttribute("aria-label", t("langToggleAria"));
+      toggle.setAttribute("lang", state.lang === "he" ? "en" : "he");
+    }
+
+    renderApkInfo();
+    renderConnectionState();
+    renderPreflight();
+    updateInstallButton();
+  }
+
+  function renderApkInfo() {
+    var box = $("apk-info");
+    if (!state.apkBlob) {
+      box.classList.add("hidden");
+      return;
+    }
+    var mb = (state.apkBlob.size / (1024 * 1024)).toFixed(2);
+    box.textContent = t("apkLoaded", { name: state.apkName, mb: mb }) + "\n" +
+      t("apkShaLabel") + ": " + state.apkSha256;
+    box.classList.remove("hidden");
+  }
+
+  function setApkError(msg) {
+    var el = $("apk-error");
+    if (!msg) {
+      el.classList.add("hidden");
+      el.textContent = "";
+    } else {
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+  }
+
+  async function computeSha256Hex(blob) {
+    var buf = await blob.arrayBuffer();
+    var digest = await window.crypto.subtle.digest("SHA-256", buf);
+    var arr = new Uint8Array(digest);
+    var hex = "";
+    for (var i = 0; i < arr.length; i++) {
+      hex += arr[i].toString(16).padStart(2, "0");
+    }
+    return hex;
+  }
+
+  async function setApkBlob(blob, name) {
+    setApkError("");
+    try {
+      var hash = await computeSha256Hex(blob);
+      state.apkBlob = blob;
+      state.apkName = name || "mikud.apk";
+      state.apkSha256 = hash;
+      renderApkInfo();
+      updateInstallButton();
+      log("APK ready: " + state.apkName + " (" + (blob.size / 1048576).toFixed(2) + " MB) SHA-256=" + hash, "ok");
+    } catch (e) {
+      setApkError(String(e.message || e));
+    }
+  }
+
+  async function loadApkFromUrl(url, silentIfMissing) {
+    setApkError("");
+    if (!silentIfMissing) log("Fetching APK from " + url);
+    try {
+      var res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      var blob = await res.blob();
+      if (blob.size < 1024) throw new Error("file too small");
+      var parts = url.split("/");
+      await setApkBlob(blob, parts[parts.length - 1] || "mikud.apk");
+    } catch (e) {
+      if (!silentIfMissing) {
+        setApkError(t("apkLoadFail", { url: url, err: String(e.message || e) }));
+        log("APK fetch failed: " + (e.message || e), "warn");
+      }
+    }
+  }
+
+  function renderConnectionState() {
+    var badge = $("conn-badge");
+    var btnConn = $("btn-connect");
+    var btnDisc = $("btn-disconnect");
+    var btnRescan = $("btn-rescan");
+    var metaBox = $("device-meta");
+
+    if (state.adb) {
+      badge.textContent = t("statusConnected");
+      badge.className = "status-badge ok";
+      btnConn.classList.add("hidden");
+      btnDisc.classList.remove("hidden");
+      btnRescan.classList.remove("hidden");
+      if (state.meta) {
+        metaBox.textContent = t("deviceInfo", state.meta);
+        metaBox.classList.remove("hidden");
+      }
+    } else {
+      badge.textContent = t("statusDisconnected");
+      badge.className = "status-badge";
+      btnConn.classList.remove("hidden");
+      btnDisc.classList.add("hidden");
+      btnRescan.classList.add("hidden");
+      metaBox.classList.add("hidden");
+      highlightOem("");
+    }
+  }
+
+  function highlightOem(mfg) {
+    var m = (mfg || "").toLowerCase();
+    $("oem-xiaomi").classList.toggle("active", /xiaomi|redmi|poco/.test(m));
+    $("oem-samsung").classList.toggle("active", /samsung/.test(m));
+    $("oem-generic").classList.toggle("active", !!m && !/xiaomi|redmi|poco|samsung/.test(m));
+  }
+
+  function enqueueAdb(fn) {
+    var p = state.adbQueue.then(fn, fn);
+    state.adbQueue = p.catch(function () {});
+    return p;
+  }
+
+  async function readAllStreamText(stream) {
+    var decoder = new TextDecoder("utf-8", { fatal: false });
+    var out = "";
+    try {
+      while (true) {
+        var res = await stream.receive();
+        if (!res) break;
+        if (res.cmd === "WRTE") {
+          if (res.data) out += decoder.decode(res.data, { stream: true });
+          await stream.send("OKAY");
+        } else if (res.cmd === "CLSE") {
+          break;
+        }
+      }
+      out += decoder.decode();
+    } catch (e) {
+      // Stream ended
+    }
+    try { await stream.close(); } catch (e) {}
+    return out;
+  }
+
+  function shell(cmd) {
+    if (!state.adb) return Promise.reject(new Error("Not connected"));
+    return enqueueAdb(async function () {
+      var stream = await state.adb.shell(cmd);
+      return await readAllStreamText(stream);
+    });
+  }
+
+  async function pushApk(blob, remotePath, onProgress) {
+    if (!state.adb) throw new Error("Not connected");
+    return enqueueAdb(async function () {
+      var stream = await state.adb.sync();
+      try {
+        await stream.push(blob, remotePath, 0o100644, onProgress);
+      } finally {
+        try { await stream.quit(); } catch (e) {}
+        try { await stream.close(); } catch (e) {}
+      }
+    });
+  }
+
+  function parseUsers(raw) {
+    var users = [];
+    var lines = String(raw || "").split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var m = lines[i].match(/UserInfo\{(\d+):([^:]*):([0-9a-fA-Fx]+)\}/);
+      if (!m) continue;
+      var id = parseInt(m[1], 10);
+      var name = m[2] || ("User " + id);
+      if (id !== 0) users.push({ id: id, name: name });
+    }
+    return users;
+  }
+
+  function parseAccounts(raw) {
+    var out = [];
+    var seen = {};
+    var lines = String(raw || "").split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var m = lines[i].match(/Account\s*\{\s*name=([^,}]+),\s*type=([^}\s]+)\s*\}/);
+      if (!m) continue;
+      var type = m[2].trim();
+      var name = m[1].trim();
+      var key = type + "::" + name;
+      if (seen[key]) continue;
+      seen[key] = true;
+      var masked = name.indexOf("@") >= 0 ? "[email]" : (name.length > 3 ? name.slice(0, 2) + "***" : "***");
+      out.push({ type: type, label: type + " (" + masked + ")" });
+    }
+    return out;
+  }
+
+  function parseOwners(raw) {
+    var text = String(raw || "");
+    if (!/Device Owner/i.test(text)) return { state: "none", value: "" };
+    var m = text.match(/admin=ComponentInfo\{([^}]+)\}/i) || text.match(/packageName=([^\s,]+)/i);
+    var val = m ? m[1] : "unknown";
+    if (val.indexOf(PKG) === 0 || text.indexOf(PKG) >= 0) {
+      return { state: "ours", value: PKG };
+    }
+    return { state: "other", value: val };
+  }
+
+  function renderPreflight() {
+    var ownerEl = $("chk-owner");
+    var usersEl = $("chk-users");
+    var acctEl = $("chk-accounts");
+    var btnOpenAcct = $("btn-open-accounts");
+    var btnTogglePoll = $("btn-toggle-poll");
+    var pollStatus = $("poll-status");
+    var autoRow = $("auto-advance-row");
+
+    if (!state.adb) {
+      ownerEl.className = "check-item";
+      ownerEl.textContent = "—";
+      usersEl.className = "check-item";
+      usersEl.textContent = "—";
+      acctEl.className = "check-item";
+      acctEl.textContent = "—";
+      btnOpenAcct.classList.add("hidden");
+      btnTogglePoll.classList.add("hidden");
+      pollStatus.classList.add("hidden");
+      autoRow.classList.add("hidden");
+      return;
+    }
+
+    if (state.ownerState === "none") {
+      ownerEl.className = "check-item ok";
+      ownerEl.textContent = "✓ " + t("ownerNone");
+    } else if (state.ownerState === "ours") {
+      ownerEl.className = "check-item ok";
+      ownerEl.textContent = "✓ " + t("ownerOurs");
+    } else if (state.ownerState === "other") {
+      ownerEl.className = "check-item err";
+      ownerEl.textContent = "✗ " + t("ownerOther", { owner: state.ownerValue });
+    } else {
+      ownerEl.className = "check-item";
+      ownerEl.textContent = t("ownerChecking");
+    }
+
+    usersEl.innerHTML = "";
+    if (state.extraUsers.length === 0) {
+      usersEl.className = "check-item ok";
+      usersEl.textContent = "✓ " + t("usersOk");
+    } else {
+      usersEl.className = "check-item warn";
+      var label = state.extraUsers.map(function (u) {
+        return u.name + " (id " + u.id + ")";
+      }).join(", ");
+      var txt = document.createElement("div");
+      txt.textContent = "⚠ " + t("usersWarn", { list: label });
+      usersEl.appendChild(txt);
+
+      if (state.ownerState !== "ours") {
+        var actions = document.createElement("div");
+        actions.className = "user-actions";
+        state.extraUsers.forEach(function (u) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "btn danger small";
+          b.textContent = t("btnRemoveUser", { id: u.id });
+          b.addEventListener("click", function () { removeExtraUser(u.id); });
+          actions.appendChild(b);
+        });
+        usersEl.appendChild(actions);
+      }
+    }
+
+    if (state.accounts.length === 0) {
+      acctEl.className = "check-item ok";
+      acctEl.textContent = "✓ " + t("accountsOk");
+    } else {
+      acctEl.className = "check-item warn";
+      var listText = state.accounts.map(function (a) { return a.label; }).join(", ");
+      acctEl.textContent = "⚠ " + t("accountsWarn", { count: state.accounts.length, list: listText });
+    }
+
+    var needsWait = state.ownerState === "none" && (state.accounts.length > 0 || state.extraUsers.length > 0);
+    btnOpenAcct.classList.toggle("hidden", state.ownerState !== "none");
+    btnTogglePoll.classList.toggle("hidden", !needsWait);
+    pollStatus.classList.toggle("hidden", !needsWait);
+    autoRow.classList.toggle("hidden", !needsWait);
+    if (needsWait) {
+      btnTogglePoll.textContent = state.pollEnabled ? t("btnPausePoll") : t("btnResumePoll");
+      pollStatus.textContent = state.pollEnabled ? t("pollingOn") : t("pollingOff");
+    }
+  }
+
+  function updateInstallButton() {
+    var btn = $("btn-install");
+    if (!btn) return;
+    if (state.ownerState === "ours") {
+      btn.textContent = t("btnUpdateRepair");
+    } else {
+      btn.textContent = t("btnInstall");
+    }
+    var blocked = !state.adb || state.busy || !state.apkBlob || state.ownerState === "other";
+    btn.disabled = blocked;
+  }
+
+  function stopPolling() {
+    if (state.pollTimer) {
+      clearInterval(state.pollTimer);
+      state.pollTimer = null;
+    }
+  }
+
+  function startPollingIfNeeded() {
+    stopPolling();
+    if (!state.adb || !state.pollEnabled || state.ownerState !== "none") return;
+    if (state.accounts.length === 0 && state.extraUsers.length === 0) return;
+    state.wasWaitingForAccounts = true;
+    state.pollTimer = setInterval(function () {
+      if (!state.adb || state.busy || !state.pollEnabled || state.autoAdvancing) return;
+      runPreflight(true);
+    }, POLL_INTERVAL_MS);
+  }
+
+  async function removeExtraUser(id) {
+    if (!window.confirm(t("confirmRemoveUser", { id: id }))) return;
+    try {
+      log("Running: pm remove-user " + id);
+      var out = await shell("pm remove-user " + id);
+      if (/success/i.test(out)) {
+        log(t("userRemoved", { id: id }), "ok");
+      } else {
+        log(t("userRemoveFail", { id: id, err: out.trim() }), "err");
+      }
+      await runPreflight(false);
+    } catch (e) {
+      log(t("userRemoveFail", { id: id, err: e.message || e }), "err");
+    }
+  }
+
+  async function runPreflight(fromPoll) {
+    if (!state.adb || state.busy) return;
+    try {
+      if (!fromPoll) {
+        var props = await shell(
+          "echo MFG=$(getprop ro.product.manufacturer); " +
+          "echo MOD=$(getprop ro.product.model); " +
+          "echo REL=$(getprop ro.build.version.release); " +
+          "echo SDK=$(getprop ro.build.version.sdk); " +
+          "echo PATCH=$(getprop ro.build.version.security_patch)"
+        );
+        var kv = {};
+        props.split(/\r?\n/).forEach(function (line) {
+          var idx = line.indexOf("=");
+          if (idx > 0) kv[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+        });
+        state.meta = {
+          mfg: kv.MFG || "Android",
+          model: kv.MOD || "",
+          rel: kv.REL || "?",
+          sdk: kv.SDK || "?",
+          patch: kv.PATCH || "unknown"
+        };
+        highlightOem(state.meta.mfg);
+        renderConnectionState();
+        log("Device: " + state.meta.mfg + " " + state.meta.model + " Android " + state.meta.rel + " (SDK " + state.meta.sdk + ")");
+
+        var ownersRaw = await shell("dpm list-owners");
+        var owner = parseOwners(ownersRaw);
+        state.ownerState = owner.state;
+        state.ownerValue = owner.value;
+        log("Owners: " + owner.state + (owner.value ? " (" + owner.value + ")" : ""));
+      }
+
+      var usersRaw = await shell("pm list users");
+      state.extraUsers = parseUsers(usersRaw);
+
+      var acctRaw = await shell("dumpsys account");
+      state.accounts = parseAccounts(acctRaw);
+
+      if (!fromPoll) {
+        log("Extra users: " + state.extraUsers.length + " | Active accounts: " + state.accounts.length);
+      }
+
+      renderPreflight();
+      updateInstallButton();
+
+      var clearNow = state.ownerState === "none" && state.extraUsers.length === 0 && state.accounts.length === 0;
+      if (clearNow) {
+        stopPolling();
+        if (state.wasWaitingForAccounts && $("chk-auto-advance").checked && state.apkBlob && !state.autoAdvancing) {
+          state.wasWaitingForAccounts = false;
+          state.autoAdvancing = true;
+          log(t("pollReadyAuto"), "ok");
+          setInstallStatus(t("pollReadyAuto"), "ok");
+          setTimeout(function () {
+            state.autoAdvancing = false;
+            runInstallFlow();
+          }, 500);
+        }
+      } else {
+        startPollingIfNeeded();
+      }
+    } catch (e) {
+      log("Pre-flight error: " + (e.message || e), "err");
+    }
+  }
+
+  function setInstallStatus(msg, kind) {
+    var el = $("install-status");
+    if (!msg) {
+      el.classList.add("hidden");
+      return;
+    }
+    el.textContent = msg;
+    el.className = "alert" + (kind ? " " + kind : "");
+    el.classList.remove("hidden");
+  }
+
+  function setProgress(pct) {
+    var wrap = $("progress-wrap");
+    var bar = $("progress-bar");
+    if (pct === null) {
+      wrap.classList.add("hidden");
+      bar.style.width = "0%";
+      return;
+    }
+    wrap.classList.remove("hidden");
+    bar.style.width = Math.max(0, Math.min(100, pct)) + "%";
+  }
+
+  function translateDpmError(raw) {
+    var s = String(raw || "");
+    if (/already some accounts/i.test(s)) return t("errAlreadyAccounts");
+    if (/already several users/i.test(s)) return t("errSeveralUsers");
+    if (/already set|already.*owner/i.test(s)) return t("errAlreadySet");
+    if (/SecurityException/i.test(s)) return t("errSecExc");
+    if (/Unknown admin|ComponentInfo/i.test(s)) return t("errUnknownAdmin");
+    return t("errGenericDpm", { msg: s.trim() });
+  }
+
+  function mergeAccessibilityServices(currentRaw) {
+    var cur = String(currentRaw || "").trim();
+    if (!cur || cur === "null") return A11Y_FULL;
+    var parts = cur.split(":").map(function (p) { return p.trim(); }).filter(Boolean);
+    var normTarget = A11Y_FULL.toLowerCase();
+    var exists = parts.some(function (p) {
+      var np = p.replace(/^org\.mikud\.app\/\./i, "org.mikud.app/org.mikud.app.").toLowerCase();
+      return np === normTarget;
+    });
+    if (!exists) parts.push(A11Y_FULL);
+    return parts.join(":");
+  }
+
+  async function grantPermissionsAndA11y() {
+    var sdk = state.meta ? parseInt(state.meta.sdk, 10) || 0 : 0;
+    var cmds = [
+      "appops set " + PKG + " SYSTEM_ALERT_WINDOW allow",
+      "pm grant " + PKG + " android.permission.WRITE_SECURE_SETTINGS",
+      "appops set " + PKG + " MANAGE_EXTERNAL_STORAGE allow",
+      "appops set " + PKG + " GET_USAGE_STATS allow",
+      "appops set " + PKG + " PACKAGE_USAGE_STATS allow",
+      "appops set " + PKG + " ACTIVATE_VPN allow",
+      "appops set " + PKG + " REQUEST_INSTALL_PACKAGES allow",
+      "dumpsys deviceidle whitelist +" + PKG
+    ];
+    if (sdk >= 33) {
+      cmds.unshift("appops set " + PKG + " ACCESS_RESTRICTED_SETTINGS allow");
+      cmds.push("pm grant " + PKG + " android.permission.POST_NOTIFICATIONS");
+    }
+
+    for (var i = 0; i < cmds.length; i++) {
+      try {
+        await shell(cmds[i]);
+      } catch (e) {
+        log("Best-effort command skipped: " + cmds[i] + " (" + (e.message || e) + ")", "warn");
+      }
+    }
+
+    var currentA11y = await shell("settings get secure enabled_accessibility_services");
+    var merged = mergeAccessibilityServices(currentA11y);
+    // Double-quote merged value so ':' and '/' are passed cleanly without shell splitting
+    await shell('settings put secure enabled_accessibility_services "' + merged.replace(/"/g, "") + '"');
+    await shell("settings put secure accessibility_enabled 1");
+    log("Accessibility appended and enabled.", "ok");
+  }
+
+  async function runHealthCheck() {
+    var pkgOut = await shell("pm list packages " + PKG);
+    var hasPkg = pkgOut.indexOf("package:" + PKG) >= 0;
+
+    var ownerOut = await shell("dpm list-owners");
+    var hasOwner = parseOwners(ownerOut).state === "ours";
+
+    var dumpsysPkg = await shell("dumpsys package " + PKG);
+    var hasWss = /android\.permission\.WRITE_SECURE_SETTINGS:\s*granted=true/i.test(dumpsysPkg);
+
+    var opSaw = await shell("appops get " + PKG + " SYSTEM_ALERT_WINDOW");
+    var hasOverlay = /allow/i.test(opSaw);
+
+    var a11yOut = await shell("dumpsys accessibility");
+    var hasA11yBound = /Service\[.*org\.mikud\.app/i.test(a11yOut) ||
+      /org\.mikud\.app.*MikudAccessibilityService/i.test(a11yOut);
+
+    var items = [
+      { label: t("hcPkg"), ok: hasPkg, state: hasPkg ? "ok" : "err" },
+      { label: t("hcOwner"), ok: hasOwner, state: hasOwner ? "ok" : "err" },
+      { label: t("hcWss"), ok: hasWss, state: hasWss ? "ok" : "warn" },
+      { label: t("hcOverlay"), ok: hasOverlay, state: hasOverlay ? "ok" : "warn" },
+      { label: t("hcA11y"), ok: hasA11yBound, state: hasA11yBound ? "ok" : "warn" }
+    ];
+
+    var grid = $("hc-grid");
+    grid.innerHTML = "";
+    items.forEach(function (it) {
+      var div = document.createElement("div");
+      div.className = "hc-item " + it.state;
+      var l = document.createElement("span");
+      l.textContent = it.label;
+      var v = document.createElement("span");
+      v.className = "val";
+      v.textContent = it.state === "ok" ? "✓ " + t("hcPass") : (it.state === "warn" ? "⚠ " + t("hcWarn") : "✗ " + t("hcFail"));
+      div.appendChild(l);
+      div.appendChild(v);
+      grid.appendChild(div);
+    });
+    $("hc-section").classList.remove("hidden");
+    log("Health check: pkg=" + hasPkg + " owner=" + hasOwner + " wss=" + hasWss + " overlay=" + hasOverlay + " a11y=" + hasA11yBound, hasPkg && hasOwner ? "ok" : "warn");
+  }
+
+  async function runInstallFlow() {
+    if (!state.adb || state.busy) return;
+    if (!state.apkBlob) {
+      setInstallStatus(t("installNeedApk"), "err");
+      return;
+    }
+    if (state.ownerState === "other") {
+      setInstallStatus(t("installBlockedOther"), "err");
+      return;
+    }
+    if (state.ownerState === "none" && (state.accounts.length > 0 || state.extraUsers.length > 0)) {
+      setInstallStatus(t("installBlockedAccounts"), "warn");
+      return;
+    }
+
+    stopPolling();
+    state.busy = true;
+    updateInstallButton();
+    var isUpdate = state.ownerState === "ours";
+
+    try {
+      setInstallStatus(t("installBusy"), "");
+      setProgress(0);
+      log("Pushing APK to " + REMOTE_TMP_APK + "...");
+      await pushApk(state.apkBlob, REMOTE_TMP_APK, function (sent, total) {
+        var pct = total > 0 ? Math.round((sent / total) * 100) : 0;
+        setProgress(pct);
+        setInstallStatus(t("pushingApk", { pct: pct }), "");
+      });
+
+      setProgress(100);
+      setInstallStatus(t("installingApk"), "");
+      log("Running: pm install -r -g " + REMOTE_TMP_APK);
+      var instOut = await shell("pm install -r -g " + REMOTE_TMP_APK + "; rc=$?; rm -f " + REMOTE_TMP_APK + "; echo __RC=$rc");
+      if (!/Success/i.test(instOut) || !/__RC=0/.test(instOut)) {
+        throw new Error(t("errInstall", { msg: instOut.replace(/__RC=\d+/g, "").trim() }));
+      }
+      log("APK installed successfully.", "ok");
+
+      if (!isUpdate) {
+        setInstallStatus(t("settingOwner"), "");
+        log("Running: dpm set-device-owner " + ADMIN_COMPONENT);
+        var dpmOut = await shell("dpm set-device-owner " + ADMIN_COMPONENT);
+        if (!/Success/i.test(dpmOut)) {
+          throw new Error(translateDpmError(dpmOut));
+        }
+        state.ownerState = "ours";
+        state.ownerValue = PKG;
+        log("Device Owner activated!", "ok");
+      }
+
+      setInstallStatus(t("grantingPerms"), "");
+      await grantPermissionsAndA11y();
+
+      setInstallStatus(t("launchingApp"), "");
+      await shell("am start -n " + LOGIN_ACTIVITY);
+      log("Launched LoginActivity.", "ok");
+
+      await new Promise(function (r) { setTimeout(r, 1200); });
+      await runHealthCheck();
+
+      setProgress(null);
+      setInstallStatus(isUpdate ? t("updateDone") : t("installDone"), "ok");
+      renderPreflight();
+    } catch (e) {
+      setProgress(null);
+      var msg = String(e.message || e);
+      setInstallStatus(msg, "err");
+      log("ERROR: " + msg, "err");
+    } finally {
+      state.busy = false;
+      updateInstallButton();
+    }
+  }
+
+  async function connectDevice() {
+    $("conn-error").classList.add("hidden");
+    try {
+      $("conn-badge").textContent = t("statusAuthorizing");
+      $("conn-badge").className = "status-badge warn";
+      log("Opening WebUSB picker...");
+      var transport = await window.Adb.open("WebUSB");
+      state.transport = transport;
+      state.deviceSerial = (transport.device && transport.device.serialNumber) || "";
+      var adb = await transport.connectAdb("host::", function () {
+        $("conn-badge").textContent = t("statusAuthorizing");
+      });
+      state.adb = adb;
+      log("Connected via WebUSB ADB.", "ok");
+      renderConnectionState();
+      await runPreflight(false);
+    } catch (e) {
+      state.adb = null;
+      state.transport = null;
+      renderConnectionState();
+      var el = $("conn-error");
+      el.textContent = String(e.message || e);
+      el.classList.remove("hidden");
+      log("Connection error: " + (e.message || e), "err");
+    }
+  }
+
+  async function disconnectDevice() {
+    stopPolling();
+    try {
+      if (state.transport) await state.transport.close();
+    } catch (e) {}
+    state.adb = null;
+    state.transport = null;
+    state.meta = null;
+    state.ownerState = "unknown";
+    state.ownerValue = "";
+    state.extraUsers = [];
+    state.accounts = [];
+    state.wasWaitingForAccounts = false;
+    state.deviceSerial = "";
+    renderConnectionState();
+    renderPreflight();
+    updateInstallButton();
+    log("Disconnected.");
+  }
+
+  function wireEvents() {
+    $("lang-toggle").addEventListener("click", function () {
+      state.lang = state.lang === "he" ? "en" : "he";
+      window.MikudI18n.saveLang(state.lang);
+      applyLang();
+    });
+
+    var drop = $("apk-dropzone");
+    var fileInput = $("apk-file-input");
+    drop.addEventListener("click", function () { fileInput.click(); });
+    drop.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+    });
+    fileInput.addEventListener("change", function () {
+      if (fileInput.files && fileInput.files[0]) setApkBlob(fileInput.files[0], fileInput.files[0].name);
+    });
+    drop.addEventListener("dragover", function (e) { e.preventDefault(); drop.classList.add("dragover"); });
+    drop.addEventListener("dragleave", function () { drop.classList.remove("dragover"); });
+    drop.addEventListener("drop", function (e) {
+      e.preventDefault();
+      drop.classList.remove("dragover");
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+        var f = e.dataTransfer.files[0];
+        setApkBlob(f, f.name);
+      }
+    });
+
+    $("btn-load-url").addEventListener("click", function () {
+      loadApkFromUrl($("apk-url-input").value.trim(), false);
+    });
+    $("btn-connect").addEventListener("click", connectDevice);
+    $("btn-disconnect").addEventListener("click", disconnectDevice);
+    $("btn-rescan").addEventListener("click", function () { runPreflight(false); });
+    $("btn-open-accounts").addEventListener("click", async function () {
+      if (!state.adb) return;
+      try {
+        await shell("am start -a android.settings.SYNC_SETTINGS");
+        log("Opened Account Settings on device.", "ok");
+        state.pollEnabled = true;
+        startPollingIfNeeded();
+        renderPreflight();
+      } catch (e) {
+        log("Failed to open Account Settings: " + (e.message || e), "err");
+      }
+    });
+    $("btn-toggle-poll").addEventListener("click", function () {
+      state.pollEnabled = !state.pollEnabled;
+      if (state.pollEnabled) startPollingIfNeeded();
+      else stopPolling();
+      renderPreflight();
+    });
+    $("btn-install").addEventListener("click", runInstallFlow);
+
+    $("btn-copy-log").addEventListener("click", async function () {
+      var text = state.logEntries.join("\n");
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (e) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); } catch (err) {}
+        document.body.removeChild(ta);
+      }
+      log(t("logCopied"), "ok");
+    });
+    $("btn-clear-log").addEventListener("click", function () {
+      state.logEntries = [];
+      $("log-box").innerHTML = "";
+    });
+
+    if (navigator.usb) {
+      navigator.usb.addEventListener("disconnect", function (ev) {
+        if (state.transport && state.transport.device === ev.device) {
+          disconnectDevice();
+        }
+      });
+    }
+  }
+
+  function init() {
+    applyLang();
+    wireEvents();
+    if (!("usb" in navigator)) {
+      $("webusb-warning").classList.remove("hidden");
+      $("btn-connect").disabled = true;
+    }
+    // Silent check if ./downloads/mikud.apk is hosted alongside the page
+    loadApkFromUrl("./downloads/mikud.apk", true);
+  }
+
+  init();
+})();
