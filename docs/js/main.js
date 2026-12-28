@@ -6,9 +6,9 @@
 
   var QR_CONFIG = {
     component: "org.mikud.app/.receiver.MikudAdminReceiver",
-    defaultUrl: "https://github.com/mikud/mikud/releases/latest/download/mikud.apk",
-    signatureChecksum: "_rh1_oCN36SwVfMrdd40gbhFtCFgdSErDPCHpaOdGOQ",
-    packageChecksum: "oeWeizeVZvrh7xOmE8zGYVGm537KbYRI9P6XpxXxHEI"
+    defaultUrl: "https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk",
+    signatureChecksum: "BM89bZZW32eeu9LaHYEwbH6CbWPiIMFIAPj1mcHys9E",
+    packageChecksum: "4f2SWC0N5SWh9envv5uckuRU8KTbk6CRUeQNiRlFxP0"
   };
 
   var META = {

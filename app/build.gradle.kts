@@ -34,7 +34,7 @@ android {
             // Ed25519 public key (base64 of 32 raw bytes) for the signed emergency
             // Device-Owner release (SOS). The matching PRIVATE key lives only in the
             // support offline signer tool, NEVER in this repo or the APK.
-            val defaultSosPubKey = "E3sHO6UVRPuoQZ4ubtEDU8kfUegznuEqZvol8ZRjneM="
+            val defaultSosPubKey = "sW3zSj6z5J+Zjj45rlWiX0uA5MRfSwrkd67t/Dcok20="
             val sosPubKey = props.getProperty("SOS_RELEASE_PUBKEY", defaultSosPubKey).ifBlank { defaultSosPubKey }
             buildConfigField("String", "SOS_RELEASE_PUBKEY", "\"$sosPubKey\"")
 
