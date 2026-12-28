@@ -2,6 +2,16 @@
   "use strict";
 
   var PKG = "org.mikud.app";
+  var APP_VERSION = "1.0.0";
+  var EXPECTED_APK_SHA256 = "480c7fea3a491fa32661b65232b557857c0095b272e9c74a471392f3e93ee8e8";
+  var APK_FETCH_TIMEOUT_MS = 12000;
+  var APK_LOCAL_PATH = "./downloads/mikud.apk";
+  var APK_FALLBACK_URLS = [
+    "https://locksuite.github.io/Mikud/installer/downloads/mikud.apk",
+    "https://cdn.jsdelivr.net/gh/Locksuite/Mikud@main/docs/installer/downloads/mikud.apk",
+    "https://fastly.jsdelivr.net/gh/Locksuite/Mikud@main/docs/installer/downloads/mikud.apk",
+    "https://raw.githubusercontent.com/Locksuite/Mikud/main/docs/installer/downloads/mikud.apk"
+  ];
   var ADMIN_COMPONENT = "org.mikud.app/.receiver.MikudAdminReceiver";
   var A11Y_FULL = "org.mikud.app/org.mikud.app.service.MikudAccessibilityService";
   var LOGIN_ACTIVITY = "org.mikud.app/.ui.auth.LoginActivity";
@@ -16,6 +26,11 @@
     apkBlob: null,
     apkName: "",
     apkSha256: "",
+    apkSource: "", // "" | "builtin" | "custom"
+    apkLoadState: "idle", // "idle" | "loading" | "ready" | "error"
+    apkFetchPromise: null,
+    apkProgressListener: null,
+    apkSelectionSeq: 0,
     meta: null,
     ownerState: "unknown", // unknown | none | ours | other
     ownerValue: "",
@@ -78,19 +93,23 @@
       "txt-hero-title": "heroTitle",
       "txt-hero-lead": "heroLead",
       "txt-privacy-pill": "privacyPill",
+      "btn-download-apk": "btnDownloadApk",
       "txt-webusb-title": "webusbWarnTitle",
       "txt-webusb-body": "webusbWarnBody",
       "txt-step1-title": "step1Title",
+      "txt-apk-adv-summary": "apkAdvSummary",
+      "txt-apk-adv-desc": "apkAdvDesc",
+      "btn-fallback-dl-local": "btnFallbackDlLocal",
+      "btn-fallback-dl-gh": "btnFallbackDlGh",
       "txt-apk-drop-title": "apkDropTitle",
       "txt-apk-drop-sub": "apkDropSub",
       "btn-load-url": "apkLoadUrl",
       "txt-apk-default-hint": "apkDefaultHint",
-      "txt-step2-title": "step2Title",
       "txt-adb-close-hint": "adbCloseHint",
       "btn-connect": "btnConnect",
       "btn-disconnect": "btnDisconnect",
       "btn-rescan": "btnRescan",
-      "txt-step3-title": "step3Title",
+      "txt-step2-title": "step2Title",
       "txt-oem-xiaomi-title": "oemXiaomiTitle",
       "txt-oem-xiaomi-body": "oemXiaomiBody",
       "txt-oem-samsung-title": "oemSamsungTitle",
@@ -99,7 +118,7 @@
       "txt-oem-generic-body": "oemGenericBody",
       "btn-open-accounts": "btnOpenAccounts",
       "txt-auto-advance": "autoAdvanceLabel",
-      "txt-step4-title": "step4Title",
+      "txt-step3-title": "step3Title",
       "txt-hc-title": "hcTitle",
       "txt-log-title": "logTitle",
       "btn-copy-log": "btnCopyLog",
@@ -121,19 +140,43 @@
   }
 
   function renderApkInfo() {
+    var pill = $("apk-ready-pill");
     var box = $("apk-info");
+    if (pill) {
+      if (state.apkLoadState === "ready" && state.apkBlob) {
+        var mbReady = (state.apkBlob.size / (1024 * 1024)).toFixed(2);
+        pill.className = "pill ok";
+        pill.textContent = state.apkSource === "custom"
+          ? t("apkPillReadyCustom", { name: state.apkName, mb: mbReady })
+          : t("apkPillReady", { mb: mbReady });
+      } else if (state.apkLoadState === "error") {
+        pill.className = "pill warn";
+        pill.textContent = t("apkPillFallback");
+      } else {
+        pill.className = "pill loading";
+        pill.textContent = t("apkPillLoading");
+      }
+    }
+    if (!box) return;
     if (!state.apkBlob) {
       box.classList.add("hidden");
       return;
     }
     var mb = (state.apkBlob.size / (1024 * 1024)).toFixed(2);
-    box.textContent = t("apkLoaded", { name: state.apkName, mb: mb }) + "\n" +
-      t("apkShaLabel") + ": " + state.apkSha256;
+    var lines = [t("apkLoaded", { name: state.apkName, mb: mb })];
+    if (state.apkSha256) {
+      lines.push(t("apkShaLabel") + ": " + state.apkSha256);
+      if (state.apkSha256.toLowerCase() === EXPECTED_APK_SHA256) {
+        lines.push("✓ " + t("apkVerifiedBadge"));
+      }
+    }
+    box.textContent = lines.join("\n");
     box.classList.remove("hidden");
   }
 
   function setApkError(msg) {
     var el = $("apk-error");
+    if (!el) return;
     if (!msg) {
       el.classList.add("hidden");
       el.textContent = "";
@@ -144,6 +187,7 @@
   }
 
   async function computeSha256Hex(blob) {
+    if (!window.crypto || !window.crypto.subtle) return "";
     var buf = await blob.arrayBuffer();
     var digest = await window.crypto.subtle.digest("SHA-256", buf);
     var arr = new Uint8Array(digest);
@@ -154,36 +198,199 @@
     return hex;
   }
 
-  async function setApkBlob(blob, name) {
+  async function isValidApkBlob(blob) {
+    if (!blob || blob.size < 1000000) return false;
+    var header = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+    return header.length === 4 &&
+      header[0] === 0x50 &&
+      header[1] === 0x4b &&
+      header[2] === 0x03 &&
+      header[3] === 0x04;
+  }
+
+  async function fetchWithTimeout(url, options, timeoutMs) {
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, timeoutMs || APK_FETCH_TIMEOUT_MS);
+    try {
+      var opts = Object.assign({}, options || {}, { signal: controller.signal });
+      return await fetch(url, opts);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function downloadStreamWithProgress(resp, onProgress) {
+    if (!resp.body || !resp.body.getReader) {
+      var directBlob = await resp.blob();
+      if (onProgress) onProgress(directBlob.size, directBlob.size);
+      return directBlob;
+    }
+    var reader = resp.body.getReader();
+    var lenHeader = resp.headers.get("Content-Length");
+    var total = lenHeader ? parseInt(lenHeader, 10) : 0;
+    var received = 0;
+    var chunks = [];
+    while (true) {
+      var part = await reader.read();
+      if (part.done) break;
+      chunks.push(part.value);
+      received += part.value.length;
+      if (onProgress) onProgress(received, total);
+    }
+    return new Blob(chunks, { type: "application/vnd.android.package-archive" });
+  }
+
+  async function setApkBlob(blob, name, source) {
     setApkError("");
     try {
+      if (!(await isValidApkBlob(blob))) {
+        throw new Error("Invalid APK file (too small or missing ZIP/APK header)");
+      }
       var hash = await computeSha256Hex(blob);
       state.apkBlob = blob;
       state.apkName = name || "mikud.apk";
       state.apkSha256 = hash;
+      state.apkSource = source || "custom";
+      state.apkLoadState = "ready";
       renderApkInfo();
       updateInstallButton();
-      log("APK ready: " + state.apkName + " (" + (blob.size / 1048576).toFixed(2) + " MB) SHA-256=" + hash, "ok");
+      log("APK ready: " + state.apkName + " (" + (blob.size / 1048576).toFixed(2) + " MB)" +
+        (hash ? " SHA-256=" + hash : ""), "ok");
+      return true;
     } catch (e) {
       setApkError(String(e.message || e));
+      log("APK validation failed: " + (e.message || e), "warn");
+      return false;
     }
   }
 
-  async function loadApkFromUrl(url, silentIfMissing) {
-    setApkError("");
-    if (!silentIfMissing) log("Fetching APK from " + url);
-    try {
-      var res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      var blob = await res.blob();
-      if (blob.size < 1024) throw new Error("file too small");
-      var parts = url.split("/");
-      await setApkBlob(blob, parts[parts.length - 1] || "mikud.apk");
-    } catch (e) {
-      if (!silentIfMissing) {
-        setApkError(t("apkLoadFail", { url: url, err: String(e.message || e) }));
-        log("APK fetch failed: " + (e.message || e), "warn");
+  function buildApkSources() {
+    var sources = [];
+    var seen = {};
+    function add(url, label) {
+      if (!url) return;
+      var norm = url.split("?")[0];
+      if (seen[norm]) return;
+      seen[norm] = true;
+      sources.push({ url: url, label: label });
+    }
+
+    if (window.location.protocol !== "file:") {
+      try {
+        var resolvedLocal = new URL(APK_LOCAL_PATH, window.location.href).href;
+        add(resolvedLocal, "Same-origin (v" + APP_VERSION + ")");
+      } catch (e) {
+        add(APK_LOCAL_PATH, "Same-origin (v" + APP_VERSION + ")");
       }
+    }
+
+    for (var i = 0; i < APK_FALLBACK_URLS.length; i++) {
+      add(APK_FALLBACK_URLS[i], "Mirror " + (i + 1));
+    }
+    return sources;
+  }
+
+  async function fetchApkBlobWithFallbacks(silentOnFail) {
+    var startSeq = state.apkSelectionSeq;
+    state.apkLoadState = "loading";
+    renderApkInfo();
+
+    var sources = buildApkSources();
+    for (var i = 0; i < sources.length; i++) {
+      if (state.apkSelectionSeq !== startSeq && state.apkBlob) {
+        return state.apkBlob;
+      }
+      var src = sources[i];
+      try {
+        log("Fetching built-in APK from " + src.label + "...");
+        var res = await fetchWithTimeout(src.url, { cache: "no-store" }, APK_FETCH_TIMEOUT_MS);
+        if (!res.ok) {
+          log("APK fetch HTTP " + res.status + " from " + src.label, "warn");
+          continue;
+        }
+        var ctype = (res.headers.get("Content-Type") || "").toLowerCase();
+        if (ctype.indexOf("text/html") >= 0) {
+          log("Rejected HTML response from " + src.label, "warn");
+          continue;
+        }
+        var blob = await downloadStreamWithProgress(res, function (received, total) {
+          if (state.apkProgressListener) state.apkProgressListener(received, total);
+        });
+        if (!(await isValidApkBlob(blob))) {
+          log("Rejected invalid/incomplete APK from " + src.label, "warn");
+          continue;
+        }
+        if (state.apkSelectionSeq !== startSeq && state.apkBlob) {
+          return state.apkBlob;
+        }
+        var ok = await setApkBlob(blob, "mikud.apk", "builtin");
+        if (ok) return state.apkBlob;
+      } catch (e) {
+        log("APK fetch failed from " + src.label + ": " + (e.message || e), "warn");
+      }
+    }
+
+    if (state.apkSelectionSeq !== startSeq && state.apkBlob) {
+      return state.apkBlob;
+    }
+
+    state.apkLoadState = "error";
+    renderApkInfo();
+    var adv = $("apk-advanced-details");
+    if (adv) adv.open = true;
+    setApkError(t("apkAutoFail"));
+    if (!silentOnFail) throw new Error(t("apkAutoFail"));
+    return null;
+  }
+
+  function preloadBuiltInApk() {
+    if (state.apkBlob) return Promise.resolve(state.apkBlob);
+    if (state.apkFetchPromise) return state.apkFetchPromise;
+    var p = fetchApkBlobWithFallbacks(true).finally(function () {
+      if (state.apkFetchPromise === p) state.apkFetchPromise = null;
+    });
+    state.apkFetchPromise = p;
+    return p;
+  }
+
+  async function ensureApkReady(onProgress) {
+    if (state.apkBlob) return state.apkBlob;
+    state.apkProgressListener = typeof onProgress === "function" ? onProgress : null;
+    try {
+      if (state.apkFetchPromise) {
+        await state.apkFetchPromise;
+      }
+      if (!state.apkBlob) {
+        var p = fetchApkBlobWithFallbacks(false).finally(function () {
+          if (state.apkFetchPromise === p) state.apkFetchPromise = null;
+        });
+        state.apkFetchPromise = p;
+        await p;
+      }
+      if (!state.apkBlob) throw new Error(t("apkAutoFail"));
+      return state.apkBlob;
+    } finally {
+      state.apkProgressListener = null;
+    }
+  }
+
+  async function loadApkFromUrl(url) {
+    setApkError("");
+    if (!url) return;
+    log("Fetching APK from " + url);
+    try {
+      var res = await fetchWithTimeout(url, { cache: "no-store" }, APK_FETCH_TIMEOUT_MS);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      var ctype = (res.headers.get("Content-Type") || "").toLowerCase();
+      if (ctype.indexOf("text/html") >= 0) throw new Error("HTML response received");
+      var blob = await downloadStreamWithProgress(res, null);
+      if (!(await isValidApkBlob(blob))) throw new Error("invalid or incomplete APK");
+      state.apkSelectionSeq++;
+      var parts = url.split("?")[0].split("/");
+      await setApkBlob(blob, parts[parts.length - 1] || "mikud.apk", "custom");
+    } catch (e) {
+      setApkError(t("apkLoadFail", { url: url, err: String(e.message || e) }));
+      log("APK fetch failed: " + (e.message || e), "warn");
     }
   }
 
@@ -406,7 +613,7 @@
     } else {
       btn.textContent = t("btnInstall");
     }
-    var blocked = !state.adb || state.busy || !state.apkBlob || state.ownerState === "other";
+    var blocked = !state.adb || state.busy || state.ownerState === "other";
     btn.disabled = blocked;
   }
 
@@ -494,7 +701,7 @@
       var clearNow = state.ownerState === "none" && state.extraUsers.length === 0 && state.accounts.length === 0;
       if (clearNow) {
         stopPolling();
-        if (state.wasWaitingForAccounts && $("chk-auto-advance").checked && state.apkBlob && !state.autoAdvancing) {
+        if (state.wasWaitingForAccounts && $("chk-auto-advance").checked && !state.autoAdvancing) {
           state.wasWaitingForAccounts = false;
           state.autoAdvancing = true;
           log(t("pollReadyAuto"), "ok");
@@ -636,10 +843,6 @@
 
   async function runInstallFlow() {
     if (!state.adb || state.busy) return;
-    if (!state.apkBlob) {
-      setInstallStatus(t("installNeedApk"), "err");
-      return;
-    }
     if (state.ownerState === "other") {
       setInstallStatus(t("installBlockedOther"), "err");
       return;
@@ -655,6 +858,21 @@
     var isUpdate = state.ownerState === "ours";
 
     try {
+      if (!state.apkBlob) {
+        setProgress(0);
+        setInstallStatus(t("apkLoading"), "");
+        await ensureApkReady(function (received, total) {
+          if (total > 0) {
+            var dlPct = Math.round((received / total) * 100);
+            setProgress(dlPct);
+            setInstallStatus(t("downloadingApk", { pct: dlPct }), "");
+          } else {
+            var dlMb = (received / 1048576).toFixed(2);
+            setInstallStatus(t("downloadingApkBytes", { mb: dlMb }), "");
+          }
+        });
+      }
+
       setInstallStatus(t("installBusy"), "");
       setProgress(0);
       log("Pushing APK to " + REMOTE_TMP_APK + "...");
@@ -770,7 +988,10 @@
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
     });
     fileInput.addEventListener("change", function () {
-      if (fileInput.files && fileInput.files[0]) setApkBlob(fileInput.files[0], fileInput.files[0].name);
+      if (fileInput.files && fileInput.files[0]) {
+        state.apkSelectionSeq++;
+        setApkBlob(fileInput.files[0], fileInput.files[0].name, "custom");
+      }
     });
     drop.addEventListener("dragover", function (e) { e.preventDefault(); drop.classList.add("dragover"); });
     drop.addEventListener("dragleave", function () { drop.classList.remove("dragover"); });
@@ -779,12 +1000,13 @@
       drop.classList.remove("dragover");
       if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
         var f = e.dataTransfer.files[0];
-        setApkBlob(f, f.name);
+        state.apkSelectionSeq++;
+        setApkBlob(f, f.name, "custom");
       }
     });
 
     $("btn-load-url").addEventListener("click", function () {
-      loadApkFromUrl($("apk-url-input").value.trim(), false);
+      loadApkFromUrl($("apk-url-input").value.trim());
     });
     $("btn-connect").addEventListener("click", connectDevice);
     $("btn-disconnect").addEventListener("click", disconnectDevice);
@@ -846,8 +1068,8 @@
       $("webusb-warning").classList.remove("hidden");
       $("btn-connect").disabled = true;
     }
-    // Silent check if ./downloads/mikud.apk is hosted alongside the page
-    loadApkFromUrl("./downloads/mikud.apk", true);
+    // Preload built-in mikud.apk so connect + install works immediately without manual file selection
+    preloadBuiltInApk();
   }
 
   init();

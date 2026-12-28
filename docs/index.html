@@ -49,17 +49,17 @@
       <span data-l="en">A free app that turns a regular Android phone into a filtered, locked phone – all on the device, with no external server, no account and no subscription.</span>
     </p>
     <div class="hero-actions">
-      <a class="btn-download" href="https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk">
+      <a class="btn-download" href="./installer/downloads/mikud.apk" download="mikud.apk">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11 3h2v9.6l3.3-3.3 1.4 1.4L12 16.4 6.3 10.7l1.4-1.4L11 12.6V3zM5 18h14v2H5z"/></svg>
         <span data-l="he">הורדת מיקוד (APK)</span><span data-l="en">Download Mikud (APK)</span>
       </a>
       <a class="btn-secondary" href="./installer/">
-        <span data-l="he">התקנה ישירה מהדפדפן (WebADB)</span><span data-l="en">Browser Installer (WebADB)</span>
+        <span data-l="he">חיבור ב-USB והתקנה ישירה (WebADB)</span><span data-l="en">Connect USB &amp; Install Directly (WebADB)</span>
       </a>
     </div>
     <p class="small">
-      <span data-l="he">חינם לגמרי · אנדרואיד 7.0 ומעלה · לפני ההתקנה כדאי לקרוא את <a href="#install">הוראות ההתקנה</a></span>
-      <span data-l="en">Completely free · Android 7.0 and up · Please read the <a href="#install">install guide</a> first</span>
+      <span data-l="he">חינם לגמרי · גרסה v1.0.0 · אנדרואיד 7.0 ומעלה · לפני ההתקנה כדאי לקרוא את <a href="#install">הוראות ההתקנה</a></span>
+      <span data-l="en">Completely free · v1.0.0 · Android 7.0 and up · Please read the <a href="#install">install guide</a> first</span>
     </p>
   </div>
 </div>
@@ -170,7 +170,7 @@
             <span data-l="he">כתובת הורדת <code>mikud.apk</code> בתוך ה-QR (מתעדכן בזמן אמת אופליין):</span>
             <span data-l="en"><code>mikud.apk</code> download URL inside the QR (updates live offline):</span>
           </label>
-          <input id="qr-apk-url" class="qr-url-input" type="url" value="https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk">
+          <input id="qr-apk-url" class="qr-url-input" type="url" value="https://locksuite.github.io/Mikud/installer/downloads/mikud.apk">
           <div class="qr-controls">
             <button type="button" class="btn-chip" id="qr-preset-gh"><span data-l="he">GitHub Release</span><span data-l="en">GitHub Release</span></button>
             <button type="button" class="btn-chip" id="qr-preset-self"><span data-l="he">כתובת עצמית (דף זה)</span><span data-l="en">Self-hosted (this page)</span></button>
@@ -187,7 +187,7 @@
           <summary><span data-l="he">למתקדמים: תוכן ה-JSON שבתוך קוד ה-QR</span><span data-l="en">Advanced: JSON payload inside the QR code</span></summary>
           <div class="codebox"><pre><code id="qr-json-code">{
   "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": "org.mikud.app/.receiver.MikudAdminReceiver",
-  "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": "https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk",
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": "https://locksuite.github.io/Mikud/installer/downloads/mikud.apk",
   "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": "BM89bZZW32eeu9LaHYEwbH6CbWPiIMFIAPj1mcHys9E",
   "android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED": true
 }</code></pre></div>
@@ -201,7 +201,7 @@
         <span class="badge"><span data-l="he">קל</span><span data-l="en">Easy</span></span>
       </summary>
       <div class="method-body">
-        <p><span data-l="he">עובד ב-Chrome או Edge במחשב (Windows / Mac / Linux), 100% אופליין מתוך הדפדפן. כולל בדיקה חיה של חשבונות, פרופילים נוספים (Dual Apps / Secure Folder / Private Space), הנחיות Xiaomi/Samsung, פתיחת הגדרות חשבונות בלחיצה ובדיקה אוטומטית כל 3 שניות.</span><span data-l="en">Works in desktop Chrome or Edge (Windows / Mac / Linux), 100% offline in your browser. Includes live account/user detection, Xiaomi/Samsung tips, 1-click Account Settings button and 3-second auto-polling.</span></p>
+        <p><span data-l="he">קובץ <code>mikud.apk</code> כבר מוכן בתוך הדף: פשוט מחברים את הטלפון ב-USB ולוחצים התקנה (אין צורך להעלות קובץ ידנית). עובד ב-Chrome או Edge במחשב (Windows / Mac / Linux), כולל בדיקה חיה של חשבונות ופרופילים נוספים, הנחיות Xiaomi/Samsung, פתיחת הגדרות חשבונות בלחיצה ובדיקה אוטומטית כל 3 שניות.</span><span data-l="en"><code>mikud.apk</code> is already ready inside the page: just connect the phone via USB and click Install (no manual APK upload required). Works in desktop Chrome or Edge (Windows / Mac / Linux), with live account/user detection, Xiaomi/Samsung tips, 1-click Account Settings button and 3-second auto-polling.</span></p>
         <p><a class="btn-download" href="./installer/" style="font-size:1.02rem;padding:.7rem 1.35rem;min-height:46px"><span data-l="he">פתיחת מתקין WebADB →</span><span data-l="en">Open WebADB Installer →</span></a></p>
       </div>
     </details>
@@ -284,7 +284,7 @@
     <p><span data-l="he">כדי לוודא שהקובץ שהורדתם הוא בדיוק הקובץ הרשמי ושלא שונה בדרך, השוו את "טביעת האצבע" שלו (SHA-256) לערך הזה:</span><span data-l="en">To make sure the file you downloaded is exactly the official one and wasn't modified, compare its SHA-256 fingerprint with this value:</span></p>
     <div class="hash-box">
       <span class="label">mikud.apk · SHA-256</span>
-      <code id="sha256">e1fd92582d0de525a1f5e9efbf9b9c92e454f0a4db93a09151e40d891945c4fd</code>
+      <code id="sha256">480c7fea3a491fa32661b65232b557857c0095b272e9c74a471392f3e93ee8e8</code>
     </div>
     <div class="hash-box" style="margin-top:.65rem">
       <span class="label">Signing certificate · SHA-256</span>

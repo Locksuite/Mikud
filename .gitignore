@@ -12,6 +12,7 @@ google-services.json
 captures/
 .cxx/
 *.apk
+!docs/installer/downloads/mikud.apk
 *.aab
 !local.properties.example
 .kotlin/

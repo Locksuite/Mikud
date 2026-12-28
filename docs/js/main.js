@@ -6,9 +6,10 @@
 
   var QR_CONFIG = {
     component: "org.mikud.app/.receiver.MikudAdminReceiver",
-    defaultUrl: "https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk",
+    defaultUrl: "https://locksuite.github.io/Mikud/installer/downloads/mikud.apk",
+    githubReleaseUrl: "https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk",
     signatureChecksum: "BM89bZZW32eeu9LaHYEwbH6CbWPiIMFIAPj1mcHys9E",
-    packageChecksum: "4f2SWC0N5SWh9envv5uckuRU8KTbk6CRUeQNiRlFxP0"
+    packageChecksum: "SAx_6jpJH6MmYbZSMrVXhXwAlbJy6cdKRxOS8-k-6Og"
   };
 
   var META = {
@@ -159,7 +160,7 @@
     if (usePkgChk) usePkgChk.addEventListener("change", render);
     if (btnPresetGh) {
       btnPresetGh.addEventListener("click", function () {
-        if (urlInput) { urlInput.value = QR_CONFIG.defaultUrl; render(); }
+        if (urlInput) { urlInput.value = QR_CONFIG.githubReleaseUrl; render(); }
       });
     }
     if (btnPresetSelf) {

@@ -29,6 +29,10 @@
     <h1 id="txt-hero-title">מתקין WebADB למיקוד</h1>
     <p id="txt-hero-lead"></p>
     <span class="pill" id="txt-privacy-pill"></span>
+    <div class="hero-apk-bar">
+      <span class="pill loading" id="apk-ready-pill"></span>
+      <a class="btn small hero-dl-btn" id="btn-download-apk" href="./downloads/mikud.apk" download="mikud.apk"></a>
+    </div>
   </div>
 </div>
 
@@ -38,26 +42,9 @@
     <span id="txt-webusb-body"></span>
   </div>
 
-  <!-- Step 1: APK Selection -->
+  <!-- Step 1: Connect Device -->
   <section class="card">
     <h2 id="txt-step1-title"></h2>
-    <div id="apk-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Select APK file">
-      <div class="title" id="txt-apk-drop-title"></div>
-      <div class="sub" id="txt-apk-drop-sub"></div>
-      <input type="file" id="apk-file-input" accept=".apk,application/vnd.android.package-archive" class="hidden">
-    </div>
-    <div class="row">
-      <input type="text" id="apk-url-input" class="input-url" value="./downloads/mikud.apk" aria-label="APK URL">
-      <button type="button" class="btn" id="btn-load-url"></button>
-    </div>
-    <div class="muted" id="txt-apk-default-hint" style="margin-top:.35rem"></div>
-    <div id="apk-info" class="sha-box hidden"></div>
-    <div id="apk-error" class="alert err hidden"></div>
-  </section>
-
-  <!-- Step 2: Connect Device -->
-  <section class="card">
-    <h2 id="txt-step2-title"></h2>
     <p class="muted" id="txt-adb-close-hint"></p>
     <div class="row">
       <button type="button" class="btn primary" id="btn-connect"></button>
@@ -69,9 +56,9 @@
     <div id="conn-error" class="alert err hidden"></div>
   </section>
 
-  <!-- Step 3: Pre-flight & OEM Guide -->
+  <!-- Step 2: Pre-flight & OEM Guide -->
   <section class="card">
-    <h2 id="txt-step3-title"></h2>
+    <h2 id="txt-step2-title"></h2>
     <div class="oem-grid">
       <div class="oem-card" id="oem-xiaomi">
         <h3 id="txt-oem-xiaomi-title"></h3>
@@ -106,9 +93,9 @@
     </div>
   </section>
 
-  <!-- Step 4: Install & Health Check -->
+  <!-- Step 3: Direct Install & Health Check -->
   <section class="card">
-    <h2 id="txt-step4-title"></h2>
+    <h2 id="txt-step3-title"></h2>
     <div class="row">
       <button type="button" class="btn primary" id="btn-install" disabled></button>
     </div>
@@ -122,6 +109,30 @@
       <div class="hc-grid" id="hc-grid"></div>
     </div>
   </section>
+
+  <!-- Optional: Custom APK / Manual Download Fallback -->
+  <details class="card collapsible" id="apk-advanced-details">
+    <summary id="txt-apk-adv-summary"></summary>
+    <div class="collapsible-body">
+      <p class="muted" id="txt-apk-adv-desc"></p>
+      <div class="fallback-links">
+        <a class="btn small hero-dl-btn" id="btn-fallback-dl-local" href="./downloads/mikud.apk" download="mikud.apk"></a>
+        <a class="btn small hero-dl-btn" id="btn-fallback-dl-gh" href="https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk" target="_blank" rel="noopener"></a>
+      </div>
+      <div id="apk-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Select APK file">
+        <div class="title" id="txt-apk-drop-title"></div>
+        <div class="sub" id="txt-apk-drop-sub"></div>
+        <input type="file" id="apk-file-input" accept=".apk,application/vnd.android.package-archive" class="hidden">
+      </div>
+      <div class="row">
+        <input type="text" id="apk-url-input" class="input-url" value="./downloads/mikud.apk" aria-label="APK URL">
+        <button type="button" class="btn" id="btn-load-url"></button>
+      </div>
+      <div class="muted" id="txt-apk-default-hint" style="margin-top:.35rem"></div>
+      <div id="apk-info" class="sha-box hidden"></div>
+      <div id="apk-error" class="alert err hidden"></div>
+    </div>
+  </details>
 
   <!-- Activity Log -->
   <section class="card">

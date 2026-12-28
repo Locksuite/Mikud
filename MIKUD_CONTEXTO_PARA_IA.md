@@ -117,8 +117,9 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
 
 | Ruta | Qué es |
 |---|---|
-| `docs/index.html` + `docs/js/{main.js,qr.js,lang-early.js}` | Sitio público bilingüe HE/EN (GitHub Pages desde `main` / `docs/`): descargas, guía de 4 métodos, generador QR offline (`provisioning-qr.svg`) y hashes SHA-256 del APK y del certificado. |
-| `docs/installer/` | Instalador WebADB 100 % local en Chrome/Edge (HE/EN), detección en vivo de cuentas/usuarios, guías OEM y polling cada 3 s. |
+| `docs/index.html` + `docs/js/{main.js,qr.js,lang-early.js}` | Sitio público bilingüe HE/EN (GitHub Pages en `https://locksuite.github.io/Mikud/`): descarga directa de `mikud.apk` (`./installer/downloads/mikud.apk`), guía de 4 métodos, generador QR offline (`provisioning-qr.svg`) y hashes SHA-256 del APK y del certificado. |
+| `docs/installer/` | Instalador WebADB 100 % local en Chrome/Edge (`https://locksuite.github.io/Mikud/installer/`, HE/EN): flujo connect-first con precarga automática y fallbacks (`./downloads/mikud.apk` → Pages → jsDelivr → GitHub Raw), botón de descarga directa, detección en vivo de cuentas/usuarios, guías OEM, polling cada 3 s y sección colapsable para APK local/manual. |
+| `docs/installer/downloads/mikud.apk` | Copia oficial firmada del release `v1.0.0` (`5,682,121 B`, permitida explícitamente en `.gitignore`) para descarga directa y WebADB same-origin sin CORS. **En cada release futuro, actualizar este archivo junto con `#sha256`, `packageChecksum` y `provisioning-qr.svg`.** |
 | `installer/Mikud-Installer.cmd` | Instalador de escritorio Windows (HE/EN) con concesión de permisos (incluido `MANAGE_EXTERNAL_STORAGE`). |
 | `support/sos-signer.html` | Herramienta offline de archivo único (TweetNaCl 1.0.3 embebido, sin clave privada) para generar par Ed25519 y firmar desafíos `MSOS1C:` → `MSOS1R:`. |
 | `.github/workflows/release.yml` | Al pushear tag `v*`: corre `:app:testDebugUnitTest`, arma APK release firmado con GitHub Secrets, verifica con `apksigner`, calcula SHA-256 + `packageChecksum` y publica el GitHub Release con `mikud.apk` y `mikud.apk.sha256`. |
@@ -134,8 +135,9 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
   - `SOS_RELEASE_PUBKEY` (`defaultSosPubKey` en `app/build.gradle.kts`): `sW3zSj6z5J+Zjj45rlWiX0uA5MRfSwrkd67t/Dcok20=`
   - `PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM`: `BM89bZZW32eeu9LaHYEwbH6CbWPiIMFIAPj1mcHys9E`
   - SHA-256 del certificado DER: `04cf3d6d9656df679ebbd2da1d81306c7e826d63e220c14800f8f599c1f2b3d1`
-  - SHA-256 del APK release local (`5,683,813 B`): `e1fd92582d0de525a1f5e9efbf9b9c92e454f0a4db93a09151e40d891945c4fd`
-  - `PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM`: `4f2SWC0N5SWh9envv5uckuRU8KTbk6CRUeQNiRlFxP0`
+  - SHA-256 del APK oficial `v1.0.0` (`docs/installer/downloads/mikud.apk` y GitHub Release `v1.0.0`, `5,682,121 B`): `480c7fea3a491fa32661b65232b557857c0095b272e9c74a471392f3e93ee8e8`
+  - `PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM`: `SAx_6jpJH6MmYbZSMrVXhXwAlbJy6cdKRxOS8-k-6Og`
+  - URL de descarga directa (same-origin Pages / QR por defecto): `https://locksuite.github.io/Mikud/installer/downloads/mikud.apk`
   - URL de releases: `https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk`
 - **GitHub Secrets requeridos para `.github/workflows/release.yml`:**
   - `MIKUD_KEYSTORE_BASE64`, `MIKUD_KEYSTORE_PASSWORD`, `MIKUD_KEY_ALIAS` (`mikud`), `MIKUD_KEY_PASSWORD`
@@ -175,7 +177,7 @@ node --check docs\installer\js\*.js
 
 *(Tachar / marcar **[RESUELTO fecha]** únicamente cuando esté confirmado arreglado Y probado en equipo real.)*
 
-**B.1 — Claves propias, firma release y publicación `v1.0.0`.** Generar keystore y par Ed25519 en `C:\Users\israe\mikud-keys\`, estampar valores públicos (`defaultSosPubKey`, `signatureChecksum`, `cert-sha256`, `packageChecksum`, `sha256`, `provisioning-qr.svg`), cargar GitHub Secrets, activar GitHub Pages (`main` / `docs/`) y crear/pushear el tag `v1.0.0` verificando que el Release suba `mikud.apk` y `mikud.apk.sha256`.
+**~~B.1 — Claves propias, firma release y publicación `v1.0.0`.~~** **[RESUELTO 28/12/2026 en PC/GitHub]** Keystore y par Ed25519 generados en `C:\Users\israe\mikud-keys\`, valores públicos estampados, 5 GitHub Secrets cargados, GitHub Pages activo (`https://locksuite.github.io/Mikud/`), GitHub Release `v1.0.0` publicado (`mikud.apk` + `mikud.apk.sha256`) y copia oficial `v1.0.0` integrada en `docs/installer/downloads/mikud.apk` con instalador WebADB connect-first.
 
 **B.2 — Probar Perfiles 1, 2, 3 y período de gracia de 3 días en equipo real.** Confirmar en dispositivo físico: Perfil 1 (`sin_internet`) corta Wi-Fi y datos dejando llamadas/SMS; Perfil 2 (`apps_con_internet`) deja salir únicamente apps de la lista (Gmail/Waze + agregadas) sin filtrar navegadores ni Play Store; Perfil 3 (`internet_filtrado`) aplica DNS/HaGeZi/filtros media; Gracia de 3 días vence con doble reloj (incluso atrasando la hora o reiniciando).
 
@@ -200,11 +202,14 @@ node --check docs\installer\js\*.js
 
 *(Se reemplaza en cada cierre de sesión, no se acumula.)*
 
-**27/12 — Separación de carpeta local (`E:\Documentos\Mikud`), claves propias en `C:\Users\israe\mikud-keys\` y creación de `MIKUD_CONTEXTO_PARA_IA.md`.**
+**28/12 — APK oficial `v1.0.0` integrado en GitHub Pages e instalador WebADB connect-first.**
 
-- Repositorio clonado en su propia carpeta `E:\Documentos\Mikud` (independiente de otros proyectos), verificado en `d1c9557` y apuntando a `https://github.com/Locksuite/Mikud`.
-- Generados en `C:\Users\israe\mikud-keys\` (ACL restringido a `israe`, fuera de git): `mikud-release.jks` (PKCS12, RSA 2048, alias `mikud`), `keystore_password.txt`, `sos_private_seed.b64` y `sos_public_key.b64` (verificado contra TweetNaCl en `support/sos-signer.html`).
-- Creado `local.properties` local (ignorado por git) y estampados `defaultSosPubKey`, `signatureChecksum`, SHA-256 del certificado, `sha256` + `packageChecksum` del APK y URL `https://github.com/Locksuite/Mikud` en `app/build.gradle.kts`, `docs/js/main.js`, `docs/index.html`, `docs/assets/provisioning-qr.svg` e `installer/Mikud-Installer.cmd`.
-- Verificado en PC: `:app:testDebugUnitTest` **604/604 PASS** (`57` suites, `0` fallos), `:app:assembleRelease` firmado OK (`5,683,813 B`, `apksigner` OK, `Ed25519Signer` y `Ed25519PublicKeyParameters` presentes en `classes.dex`), `node --check` OK en `6/6` JS.
-- Nota: el build local en Windows pasó `-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT` por `JAVA_TOOL_OPTIONS` sin modificar `gradle.properties` (para no romper GitHub Actions en Linux).
-- Siguiente paso inmediato: cargar GitHub Secrets (`gh secret set`), activar GitHub Pages (`main` / `docs/`) y publicar el tag `v1.0.0` (`.github/workflows/release.yml`). Después quedan las pruebas físicas `B.2`–`B.7`.
+- Descargado el `mikud.apk` oficial del GitHub Release `v1.0.0` (`5,682,121 B`, cert SHA-256 `04cf3d6d9656df679ebbd2da1d81306c7e826d63e220c14800f8f599c1f2b3d1`, SHA-256 `480c7fea3a491fa32661b65232b557857c0095b272e9c74a471392f3e93ee8e8`, `packageChecksum` `SAx_6jpJH6MmYbZSMrVXhXwAlbJy6cdKRxOS8-k-6Og`) en `docs/installer/downloads/mikud.apk` y habilitada solo esa excepción en `.gitignore`.
+- Actualizada la landing (`docs/index.html`, `docs/js/main.js`, `docs/assets/provisioning-qr.svg`) para descarga directa en 1 clic desde `./installer/downloads/mikud.apk`, URL de QR same-origin (`https://locksuite.github.io/Mikud/installer/downloads/mikud.apk`) y hashes exactos de `v1.0.0` (manteniendo el preset GitHub Release).
+- Rediseñado `docs/installer/` (`index.html`, `css/style.css`, `js/i18n.js`, `js/adb-flow.js`) al flujo connect-first:
+  - Barra en el hero con estado del APK integrado y botón de descarga directa `mikud.apk (v1.0.0)`.
+  - Pasos simplificados: **1. Conectar USB → 2. Pre-flight / OEM → 3. Instalar directo** (botón Instalar habilitado al conectar sin exigir subir archivo).
+  - Precarga automática en segundo plano y descarga bajo demanda con timeout, progreso por streaming, validación `PK\x03\x04` (> 1 MB), rechazo de respuestas HTML y fallbacks (`./downloads/mikud.apk` → Pages → jsDelivr → Fastly jsDelivr → GitHub Raw).
+  - Sección colapsable opcional para descarga manual (sitio / GitHub Releases) o carga de un APK local personalizado.
+- Verificado localmente: `apksigner` OK, `node --check` `6/6`, paridad i18n HE/EN (`105` claves), IDs HTML (`65`) y claves `t()` (`64`) OK, grep cero rastros (`0` prohibidos; `Locksuite` solo en URLs del repo).
+- Siguiente paso: probar en equipo físico real los puntos `B.2`–`B.7` (pendientes sin tachar).
