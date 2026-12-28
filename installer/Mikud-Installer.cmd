@@ -1158,6 +1158,7 @@ function Apply-Grants([int]$Sdk) {
     $p = $Cfg.Pkg
     if ($Sdk -ge 33) { [void](Invoke-AdbShell "appops set $p ACCESS_RESTRICTED_SETTINGS allow") }
     [void](Invoke-AdbShell "pm grant $p android.permission.WRITE_SECURE_SETTINGS")
+    [void](Invoke-AdbShell "appops set $p MANAGE_EXTERNAL_STORAGE allow")
     [void](Invoke-AdbShell "appops set $p GET_USAGE_STATS allow")
     [void](Invoke-AdbShell "appops set $p PACKAGE_USAGE_STATS allow")
     [void](Invoke-AdbShell "appops set $p SYSTEM_ALERT_WINDOW allow")

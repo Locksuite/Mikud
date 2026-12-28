@@ -1,85 +1,112 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mikud SOS signer (offline)</title>
+<title>מיקוד — חותם SOS אופליין | Mikud SOS Signer</title>
 <style>
   :root { color-scheme: light; }
-  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; max-width: 760px;
-         margin: 0 auto; padding: 24px; color: #1a1a1a; background: #f6f7f9; }
-  h1 { font-size: 20px; } h2 { font-size: 16px; margin-top: 28px; }
-  .card { background: #fff; border: 1px solid #e2e4e8; border-radius: 10px; padding: 16px; margin: 14px 0; }
-  .warn { background: #fff4e5; border: 1px solid #ffcf99; border-radius: 8px; padding: 12px; font-size: 13px; }
-  .danger { background: #fdecec; border: 1px solid #f3b4b4; border-radius: 8px; padding: 12px; font-size: 13px; }
-  label { display: block; font-weight: 600; font-size: 13px; margin: 10px 0 4px; }
+  html[lang="he"] [data-l="en"],
+  html[lang="en"] [data-l="he"] { display: none !important; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Hebrew", Arial, sans-serif; max-width: 780px;
+         margin: 0 auto; padding: 20px 24px 36px; color: #162230; background: #f2f5f9; line-height: 1.55; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  h1 { font-size: 21px; margin: 0; color: #0a1d33; }
+  h2 { font-size: 16px; margin-top: 26px; color: #0f2a47; }
+  .lang-btn { background: #0f2a47; color: #fff; border: 0; border-radius: 999px; padding: 7px 14px; font-weight: 700; cursor: pointer; font-size: 13px; margin: 0; }
+  .card { background: #fff; border: 1px solid #d7e0ea; border-radius: 12px; padding: 16px; margin: 12px 0; }
+  .danger { background: #fdecec; border: 1px solid #f3b4b4; border-radius: 10px; padding: 12px 14px; font-size: 13px; color: #7a1c17; }
+  label { display: block; font-weight: 700; font-size: 13px; margin: 10px 0 4px; }
   textarea, input { width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, Consolas, monospace;
-                    font-size: 13px; padding: 8px; border: 1px solid #c9cdd4; border-radius: 6px; }
+                    font-size: 13px; padding: 9px; border: 1px solid #b8c5d6; border-radius: 8px; direction: ltr; text-align: left; }
   textarea { resize: vertical; }
-  button { background: #0a66c2; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px;
-           font-size: 14px; font-weight: 600; cursor: pointer; margin: 8px 6px 0 0; }
-  button.secondary { background: #e9edf2; color: #1a1a1a; }
-  code { background: #eef0f3; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  button { background: #0a66c2; color: #fff; border: 0; border-radius: 8px; padding: 9px 15px;
+           font-size: 13.5px; font-weight: 700; cursor: pointer; margin: 8px 6px 0 0; }
+  button.secondary { background: #e3eaf2; color: #0f2a47; }
+  code { background: #e7edf4; padding: 1px 5px; border-radius: 4px; font-size: 12px; direction: ltr; unicode-bidi: isolate; }
   .out { white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, Menlo, Consolas, monospace;
-         font-size: 12px; background: #f2f4f7; border-radius: 6px; padding: 10px; }
-  .muted { color: #666; font-size: 12px; }
-  canvas { background: #fff; image-rendering: pixelated; border: 1px solid #ddd; margin-top: 10px; }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
-  .ok { color: #1a7f37; font-weight: 600; } .bad { color: #b42318; font-weight: 600; }
+         font-size: 12.5px; background: #f2f5f9; border: 1px solid #d7e0ea; border-radius: 8px; padding: 10px; direction: ltr; text-align: left; }
+  .muted { color: #536579; font-size: 12.5px; }
+  canvas { background: #fff; image-rendering: pixelated; border: 1px solid #cdd7e3; border-radius: 8px; margin-top: 10px; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
+  .ok { color: #157347; font-weight: 700; } .bad { color: #b42318; font-weight: 700; }
 </style>
 </head>
 <body>
-<h1>Mikud — SOS release signer <span class="muted">(offline, single file)</span></h1>
+<header>
+  <h1>
+    <span data-l="he">מיקוד — חותם שחרור SOS <span class="muted">(אופליין, קובץ יחיד)</span></span>
+    <span data-l="en">Mikud — SOS release signer <span class="muted">(offline, single file)</span></span>
+  </h1>
+  <button type="button" class="lang-btn" id="lang-btn" onclick="toggleLang()">English</button>
+</header>
 
 <div class="danger">
-  <b>Private key stays with you.</b> This file does <b>not</b> contain any private key and must never be
-  committed with one. Keep the private key in a local file, offline. Anyone with the private key can release
-  any Mikud device. This page works with no network connection — open it with a double click.
+  <span data-l="he"><b>המפתח הפרטי נשאר רק אצלכם.</b> קובץ זה <b>אינו</b> מכיל מפתח פרטי ואסור לשמור בתוכו או להעלות ל-git מפתח פרטי. שמרו את הזרע הפרטי בקובץ מקומי אופליין. כל מי שמחזיק במפתח הפרטי יכול לשחרר כל מכשיר מיקוד המשויך למפתח הציבורי התואם. הדף עובד ללא אינטרנט — פתחו בלחיצה כפולה.</span>
+  <span data-l="en"><b>Private key stays with you.</b> This file does <b>not</b> contain any private key and must never be committed with one. Keep the private seed in a local offline file. Anyone with the private key can release any Mikud device using the matching public key. Works completely offline — double-click to open.</span>
 </div>
 
-<div id="nocrypto" class="danger" style="display:none">
-  The embedded crypto library failed to load — this file may be corrupted. Re-download it.
+<div id="nocrypto" class="danger" style="display:none;margin-top:10px">
+  <span data-l="he">ספריית ההצפנה המובנית לא נטענה — ייתכן שהקובץ פגום. הורידו אותו מחדש.</span>
+  <span data-l="en">The embedded crypto library failed to load — this file may be corrupted. Re-download it.</span>
 </div>
 
-<h2>1. One-time: create the support key pair</h2>
+<h2>
+  <span data-l="he">1. חד-פעמי: יצירת זוג מפתחות Ed25519</span>
+  <span data-l="en">1. One-time: create an Ed25519 key pair</span>
+</h2>
 <div class="card">
-  <p class="muted">Do this once. Put the <b>public</b> key in <code>local.properties</code> as
-  <code>SOS_RELEASE_PUBKEY</code> and rebuild the app. Save the <b>private</b> key in a local file and guard it.</p>
-  <button onclick="genKeypair()">Generate key pair</button>
+  <p class="muted">
+    <span data-l="he">בצעו פעם אחת. הזינו את המפתח <b>הציבורי</b> ב-<code>local.properties</code> בשדה <code>SOS_RELEASE_PUBKEY</code> ובנו מחדש את האפליקציה. שמרו את המפתח <b>הפרטי</b> מחוץ ל-git.</span>
+    <span data-l="en">Do this once. Put the <b>public</b> key in <code>local.properties</code> as <code>SOS_RELEASE_PUBKEY</code> and rebuild the app. Store the <b>private</b> key offline outside git.</span>
+  </p>
+  <button type="button" onclick="genKeypair()"><span data-l="he">צור זוג מפתחות</span><span data-l="en">Generate key pair</span></button>
   <div id="kpout" style="display:none">
-    <label>Public key — paste into local.properties as SOS_RELEASE_PUBKEY</label>
+    <label><span data-l="he">מפתח ציבורי (<code>SOS_RELEASE_PUBKEY</code>)</span><span data-l="en">Public key (<code>SOS_RELEASE_PUBKEY</code>)</span></label>
     <div class="out" id="pubout"></div>
-    <label>Private key (seed, base64) — SAVE OFFLINE, never in the repo</label>
+    <button type="button" class="secondary" onclick="copyEl('pubout', this)"><span data-l="he">העתק מפתח ציבורי</span><span data-l="en">Copy public key</span></button>
+    <label><span data-l="he">מפתח פרטי (זרע 32 בייט ב-base64) — שמרו אופליין בלבד!</span><span data-l="en">Private key (32-byte seed, base64) — SAVE OFFLINE ONLY!</span></label>
     <div class="out" id="privout"></div>
   </div>
 </div>
 
-<h2>2. Sign a device challenge</h2>
+<h2>
+  <span data-l="he">2. חתימה על אתגר מהטלפון</span>
+  <span data-l="en">2. Sign a device challenge</span>
+</h2>
 <div class="card">
-  <label>Private key (seed, base64)</label>
-  <textarea id="priv" rows="2" placeholder="paste the private key seed (base64)"></textarea>
+  <label><span data-l="he">מפתח פרטי (זרע base64)</span><span data-l="en">Private key (base64 seed)</span></label>
+  <textarea id="priv" rows="2" placeholder="base64 private seed"></textarea>
 
-  <label>Challenge from the phone — paste <code>MSOS1C:…</code> or the dictated code</label>
-  <textarea id="challenge" rows="3" placeholder="MSOS1C:...  (or the dashed dictation code)"></textarea>
+  <label>
+    <span data-l="he">אתגר מהטלפון — הדביקו <code>MSOS1C:…</code> או קוד להקראה</span>
+    <span data-l="en">Challenge from the phone — paste <code>MSOS1C:…</code> or the dictated code</span>
+  </label>
+  <textarea id="challenge" rows="3" placeholder="MSOS1C:..."></textarea>
 
-  <button onclick="sign()">Sign &amp; make response</button>
-  <div id="parsed" class="muted"></div>
+  <button type="button" onclick="sign()"><span data-l="he">חתום וצור תגובה</span><span data-l="en">Sign &amp; make response</span></button>
+  <div id="parsed" class="muted" style="margin-top:8px"></div>
 
   <div id="respwrap" style="display:none">
-    <label>Signed response — show this QR to the phone (Scan signed response)</label>
+    <label>
+      <span data-l="he">תגובה חתומה — הציגו QR זה למצלמת הטלפון או הדביקו את הטקסט</span>
+      <span data-l="en">Signed response — show this QR to the phone or paste the text</span>
+    </label>
     <div class="row">
       <canvas id="qr" width="300" height="300"></canvas>
-      <div style="flex:1; min-width:220px">
+      <div style="flex:1; min-width:240px">
         <div class="out" id="resptext"></div>
-        <div id="selfcheck" class="muted" style="margin-top:8px"></div>
+        <button type="button" class="secondary" onclick="copyEl('resptext', this)"><span data-l="he">העתק MSOS1R</span><span data-l="en">Copy MSOS1R</span></button>
+        <div id="selfcheck" class="muted" style="margin-top:10px"></div>
       </div>
     </div>
   </div>
 </div>
 
-<p class="muted">Format (must match the app): challenge = <code>ver(1)|deviceId(8)|nonce(16)|ts(4)|ttlMin(2)</code>,
-31 bytes, base64url after <code>MSOS1C:</code>. Signed message = ASCII <code>"MIKUD-SOS-v1"</code> + the 31 bytes,
-Ed25519. Response = <code>ver(1)|signature(64)</code>, 65 bytes, base64url after <code>MSOS1R:</code>.</p>
+<p class="muted">
+  <span data-l="he">פורמט: אתגר = <code>ver(1)|deviceId(8)|nonce(16)|ts(4)|ttlMin(2)</code> (31 בייט, base64url אחרי <code>MSOS1C:</code>). הודעה חתומה = ASCII <code>"MIKUD-SOS-v1"</code> + 31 הבייט, Ed25519. תגובה = <code>ver(1)|signature(64)</code> (65 בייט, base64url אחרי <code>MSOS1R:</code>).</span>
+  <span data-l="en">Format: challenge = <code>ver(1)|deviceId(8)|nonce(16)|ts(4)|ttlMin(2)</code> (31 bytes, base64url after <code>MSOS1C:</code>). Signed message = ASCII <code>"MIKUD-SOS-v1"</code> + the 31 bytes, Ed25519. Response = <code>ver(1)|signature(64)</code> (65 bytes, base64url after <code>MSOS1R:</code>).</span>
+</p>
 
 <!-- tweetnacl 1.0.3 (public domain) — vendored inline so this stays a single offline file.
      Source: https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/nacl.min.js
@@ -90,6 +117,42 @@ Ed25519. Response = <code>ver(1)|signature(64)</code>, 65 bytes, base64url after
 "use strict";
 const DOMAIN = "MIKUD-SOS-v1";
 const CHALLENGE_LEN = 31, RESPONSE_LEN = 65, VERSION = 1;
+const LANG_KEY = "mikud-lang";
+
+function detectLang(){
+  try { const s = localStorage.getItem(LANG_KEY); if (s === "he" || s === "en") return s; } catch(e){}
+  const n = (navigator.language || "").toLowerCase();
+  return n.indexOf("en") === 0 ? "en" : "he";
+}
+function applyLang(l){
+  document.documentElement.setAttribute("lang", l);
+  document.documentElement.setAttribute("dir", l === "en" ? "ltr" : "rtl");
+  const btn = document.getElementById("lang-btn");
+  if (btn) btn.textContent = l === "en" ? "עברית" : "English";
+}
+function toggleLang(){
+  const next = document.documentElement.getAttribute("lang") === "en" ? "he" : "en";
+  try { localStorage.setItem(LANG_KEY, next); } catch(e){}
+  applyLang(next);
+}
+function copyEl(id, btn){
+  const el = document.getElementById(id);
+  if (!el) return;
+  const txt = el.textContent.trim();
+  const done = () => {
+    const old = btn.textContent;
+    btn.textContent = document.documentElement.getAttribute("lang") === "en" ? "Copied ✓" : "הועתק ✓";
+    setTimeout(() => { btn.textContent = old; }, 1400);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(txt).then(done, () => { fallbackCopy(txt); done(); });
+  } else { fallbackCopy(txt); done(); }
+}
+function fallbackCopy(txt){
+  const ta = document.createElement("textarea"); ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch(e){} document.body.removeChild(ta);
+}
+applyLang(detectLang());
 
 // ---- base64 helpers ----
 function bytesToB64std(b){ let s=""; for(const x of b) s+=String.fromCharCode(x); return btoa(s); }

@@ -1,0 +1,85 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Run unit tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: Prepare signing keystore and build config
+        env:
+          KEYSTORE_B64: ${{ secrets.MIKUD_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.MIKUD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MIKUD_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.MIKUD_KEY_PASSWORD }}
+          SOS_PUBKEY: ${{ secrets.MIKUD_SOS_RELEASE_PUBKEY }}
+          UPDATE_REPO: ${{ secrets.MIKUD_UPDATE_REPO }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Missing required GitHub Secrets (MIKUD_KEYSTORE_BASE64, MIKUD_KEYSTORE_PASSWORD, MIKUD_KEY_ALIAS, MIKUD_KEY_PASSWORD)."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 --decode > "${RUNNER_TEMP}/mikud-release.jks"
+          {
+            echo "RELEASE_STORE_FILE=${RUNNER_TEMP}/mikud-release.jks"
+            echo "RELEASE_STORE_PASSWORD=${KEYSTORE_PASS}"
+            echo "RELEASE_KEY_ALIAS=${KEY_ALIAS}"
+            echo "RELEASE_KEY_PASSWORD=${KEY_PASS}"
+            if [ -n "$SOS_PUBKEY" ]; then echo "SOS_RELEASE_PUBKEY=${SOS_PUBKEY}"; fi
+            if [ -n "$UPDATE_REPO" ]; then echo "MIKUD_UPDATE_REPO=${UPDATE_REPO}"; fi
+          } > local.properties
+
+      - name: Build signed release APK
+        run: ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Verify APK signature and compute checksums
+        id: verify
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          cp "$APK" mikud.apk
+          APKSIGNER="$(ls -1d "${ANDROID_HOME}"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --print-certs mikud.apk
+          SHA256_HEX="$(sha256sum mikud.apk | awk '{print $1}')"
+          PKG_CHECKSUM="$(python3 -c "import base64,hashlib; print(base64.urlsafe_b64encode(hashlib.sha256(open('mikud.apk','rb').read()).digest()).decode().rstrip('='))")"
+          echo "${SHA256_HEX}  mikud.apk" > mikud.apk.sha256
+          echo "sha256=${SHA256_HEX}" >> "$GITHUB_OUTPUT"
+          echo "pkg_checksum=${PKG_CHECKSUM}" >> "$GITHUB_OUTPUT"
+          echo "APK SHA-256: ${SHA256_HEX}"
+          echo "PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM: ${PKG_CHECKSUM}"
+
+      - name: Clean up ephemeral secrets
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/mikud-release.jks" local.properties
+
+      - name: Upload Release Artifact
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            mikud.apk
+            mikud.apk.sha256
+          body: |
+            Signed release build of Mikud (`org.mikud.app`).
+            - **SHA-256:** `${{ steps.verify.outputs.sha256 }}`
+            - **Package checksum (base64url):** `${{ steps.verify.outputs.pkg_checksum }}`

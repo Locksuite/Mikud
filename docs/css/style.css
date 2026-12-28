@@ -343,7 +343,88 @@ code, pre, kbd { font-family: var(--mono); }
   max-width: 280px;
 }
 .qr-figure img { width: 100%; height: auto; background: #FFFFFF; border-radius: 12px; padding: 10px; }
+.qr-figure .qr-live { background: #FFFFFF; border-radius: 12px; padding: 10px; display: inline-block; line-height: 0; }
+.qr-figure .qr-live svg { width: 240px; height: 240px; max-width: 100%; }
 .qr-figure figcaption { font-size: .9rem; color: var(--muted); margin-top: .4rem; }
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  justify-content: center;
+  align-items: center;
+}
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  background: var(--navy-700);
+  color: var(--text);
+  border: 2px solid var(--cyan);
+  font-weight: 700;
+  font-size: 1.05rem;
+  text-decoration: none;
+  padding: .85rem 1.45rem;
+  border-radius: 999px;
+  min-height: 54px;
+}
+.btn-secondary:hover { background: var(--navy-600); color: #FFFFFF; }
+
+.qr-gen {
+  margin-top: .85rem;
+  padding: .9rem 1rem;
+  background: #06121F;
+  border: 1px solid var(--navy-600);
+  border-radius: 12px;
+}
+.qr-gen label {
+  display: block;
+  font-size: .88rem;
+  color: var(--muted);
+  margin-bottom: .35rem;
+}
+.qr-url-input {
+  width: 100%;
+  direction: ltr;
+  text-align: left;
+  font-family: var(--mono);
+  font-size: .88rem;
+  padding: .55rem .75rem;
+  border-radius: 8px;
+  border: 1px solid var(--navy-600);
+  background: var(--navy-900);
+  color: #FFFFFF;
+}
+.qr-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: .6rem;
+  align-items: center;
+}
+.btn-chip {
+  font: inherit;
+  font-size: .84rem;
+  font-weight: 700;
+  padding: .35rem .78rem;
+  border-radius: 999px;
+  border: 1px solid var(--cyan);
+  background: var(--navy-700);
+  color: #FFFFFF;
+  cursor: pointer;
+}
+.btn-chip:hover { background: var(--cyan); color: var(--navy-900); }
+.qr-check {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  font-size: .85rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+.qr-check input { width: 16px; height: 16px; accent-color: var(--cyan); }
+
+@media (min-width: 820px) { .cards.profiles-grid { grid-template-columns: repeat(3, 1fr); } }
 
 /* FAQ */
 .faq details {
