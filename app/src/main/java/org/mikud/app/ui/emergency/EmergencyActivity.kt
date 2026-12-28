@@ -184,6 +184,7 @@ fun EmergencyScreen(onPurgeSuccess: () -> Unit) {
 
     if (showScanner) {
         GoogleQrScannerScreen(
+            acceptRawPrefix = SosRelease.RESPONSE_PREFIX,
             onVerificationUrl = { handleResponse(it) },
             onCancel = { showScanner = false }
         )

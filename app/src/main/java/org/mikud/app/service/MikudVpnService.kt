@@ -1349,7 +1349,7 @@ class MikudVpnService : VpnService() {
             return
         }
 
-        val queriedDomain = DnsPacketParser.extractQueriedDomain(packet.payload)?.lowercase()?.trimEnd('.')
+        val queriedDomain = DnsPacketParser.extractQueriedDomain(packet.payload)?.lowercase(java.util.Locale.ROOT)?.trimEnd('.')
         if (queriedDomain.isNullOrEmpty()) {
             // This was the ONLY filter path that failed OPEN: a query whose name could not be read was forwarded
             // unfiltered. The system resolver never builds such queries (no name, a compression pointer in the
@@ -1365,7 +1365,7 @@ class MikudVpnService : VpnService() {
             } catch (e: Exception) { }
         }
 
-        var logPackage = "desconocido"
+        var logPackage = "unknown"
 
         // Custom DNS rules: FORCE_BLOCK/FORCE_ALLOW beat any other policy (webview, adblock, gifs, etc.)
         // and are resolved right now. "Normal" BLOCK/ALLOW are NOT resolved here: they stay in

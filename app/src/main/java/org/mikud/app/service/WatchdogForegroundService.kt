@@ -513,7 +513,7 @@ class WatchdogForegroundService : Service() {
                     addAction(Intent.ACTION_POWER_DISCONNECTED)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    registerReceiver(screenReceiver, filter, Context.RECEIVER_EXPORTED)
+                    registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
                 } else {
                     registerReceiver(screenReceiver, filter)
                 }

@@ -40,17 +40,17 @@ import java.security.SecureRandom
 object SosRelease {
 
     // --- Formato (tiene que coincidir byte a byte con support/sos-signer.html) ---
-    private const val VERSION: Byte = 0x01
-    private const val DOMAIN = "MIKUD-SOS-v1" // separación de dominio de la firma
-    private const val CHALLENGE_PREFIX = "MSOS1C:"
-    private const val RESPONSE_PREFIX = "MSOS1R:"
+    internal const val VERSION: Byte = 0x01
+    internal const val DOMAIN = "MIKUD-SOS-v1" // separación de dominio de la firma
+    internal const val CHALLENGE_PREFIX = "MSOS1C:"
+    internal const val RESPONSE_PREFIX = "MSOS1R:"
 
-    private const val DID_LEN = 8
-    private const val NONCE_LEN = 16
-    private const val SIG_LEN = 64
-    private const val PUBKEY_LEN = 32
-    private const val CHALLENGE_LEN = 1 + DID_LEN + NONCE_LEN + 4 + 2 // 31
-    private const val RESPONSE_LEN = 1 + SIG_LEN                      // 65 (ver + firma)
+    internal const val DID_LEN = 8
+    internal const val NONCE_LEN = 16
+    internal const val SIG_LEN = 64
+    internal const val PUBKEY_LEN = 32
+    internal const val CHALLENGE_LEN = 1 + DID_LEN + NONCE_LEN + 4 + 2 // 31
+    internal const val RESPONSE_LEN = 1 + SIG_LEN                      // 65 (ver + firma)
 
     const val TTL_MINUTES = 1440 // 24 horas (decisión del usuario)
 
@@ -99,7 +99,7 @@ object SosRelease {
     //  Desafío
     // --------------------------------------------------------------------------------
 
-    private fun buildChallengeBytes(did: ByteArray, nonce: ByteArray, tsSeconds: Long, ttlMin: Int): ByteArray {
+    internal fun buildChallengeBytes(did: ByteArray, nonce: ByteArray, tsSeconds: Long, ttlMin: Int): ByteArray {
         val buf = ByteBuffer.allocate(CHALLENGE_LEN)
         buf.put(VERSION)
         buf.put(did)
@@ -109,7 +109,7 @@ object SosRelease {
         return buf.array()
     }
 
-    private data class ParsedChallenge(
+    internal data class ParsedChallenge(
         val bytes: ByteArray,
         val did: ByteArray,
         val nonce: ByteArray,
@@ -117,7 +117,7 @@ object SosRelease {
         val ttlMin: Int
     )
 
-    private fun parseChallenge(bytes: ByteArray): ParsedChallenge? {
+    internal fun parseChallenge(bytes: ByteArray): ParsedChallenge? {
         if (bytes.size != CHALLENGE_LEN || bytes[0] != VERSION) return null
         val buf = ByteBuffer.wrap(bytes)
         buf.get() // version
@@ -128,8 +128,7 @@ object SosRelease {
         return ParsedChallenge(bytes, did, nonce, ts, ttl)
     }
 
-    private fun isExpired(c: ParsedChallenge): Boolean {
-        val nowSec = System.currentTimeMillis() / 1000L
+    internal fun isExpired(c: ParsedChallenge, nowSec: Long = System.currentTimeMillis() / 1000L): Boolean {
         return nowSec > c.tsSeconds + c.ttlMin.toLong() * 60L
     }
 
@@ -158,6 +157,7 @@ object SosRelease {
      * de ESTE equipo (así el QR no cambia en mitad del ida y vuelta con el soporte); si no, genera
      * uno nuevo y lo persiste. Un pendiente vencido se descarta y se rota.
      */
+    @Synchronized
     private fun currentChallengeBytes(context: Context): ByteArray {
         val did = deviceId(context)
         val pending = loadPending(context)
@@ -179,6 +179,7 @@ object SosRelease {
         crockford32(currentChallengeBytes(context)).chunked(5).joinToString("-")
 
     /** Fuerza un desafío nuevo (invalida el pendiente). */
+    @Synchronized
     fun regenerate(context: Context) {
         clearPending(context)
         currentChallengeBytes(context)
@@ -200,6 +201,7 @@ object SosRelease {
      * Verifica una respuesta escaneada. Aplica rate-limit (namespace SOS, misma lógica que el PIN).
      * Si valida: consume el nonce (borra el pendiente) y deja listo para ejecutar DeviceRelease.
      */
+    @Synchronized
     fun verifyResponse(context: Context, scanned: String): Result {
         val pub = publicKey() ?: return Result.Failed(FailReason.NOT_CONFIGURED)
 
@@ -240,7 +242,7 @@ object SosRelease {
             return fail(context, FailReason.EXPIRED)
         }
 
-        val signedMessage = DOMAIN.toByteArray(Charsets.US_ASCII) + pending.bytes
+        val signedMessage = buildSignedMessage(pending.bytes)
         if (!verifyEd25519(pub, signedMessage, sig)) return fail(context, FailReason.BAD_SIGNATURE)
 
         // Válido: consumir (un solo uso) ANTES de liberar, y limpiar el rate-limit.
@@ -261,8 +263,11 @@ object SosRelease {
     //  Cripto / utilidades
     // --------------------------------------------------------------------------------
 
-    private fun verifyEd25519(pub: ByteArray, msg: ByteArray, sig: ByteArray): Boolean {
-        if (sig.size != SIG_LEN) return false
+    internal fun buildSignedMessage(challengeBytes: ByteArray): ByteArray =
+        DOMAIN.toByteArray(Charsets.US_ASCII) + challengeBytes
+
+    internal fun verifyEd25519(pub: ByteArray, msg: ByteArray, sig: ByteArray): Boolean {
+        if (pub.size != PUBKEY_LEN || sig.size != SIG_LEN) return false
         return try {
             val params = Ed25519PublicKeyParameters(pub, 0)
             val signer = Ed25519Signer()
@@ -277,7 +282,7 @@ object SosRelease {
     private const val CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
     /** Crockford base32 (sin padding). Para dictar; el canal primario es el QR. */
-    private fun crockford32(data: ByteArray): String {
+    internal fun crockford32(data: ByteArray): String {
         val sb = StringBuilder()
         var buffer = 0
         var bits = 0

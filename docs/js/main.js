@@ -8,7 +8,7 @@
     component: "org.mikud.app/.receiver.MikudAdminReceiver",
     defaultUrl: "https://github.com/mikud/mikud/releases/latest/download/mikud.apk",
     signatureChecksum: "_rh1_oCN36SwVfMrdd40gbhFtCFgdSErDPCHpaOdGOQ",
-    packageChecksum: "1RVpdLxwTtDWFIdqFkyiY8FRg9RPo17etS3UKwhrmkw"
+    packageChecksum: "oeWeizeVZvrh7xOmE8zGYVGm537KbYRI9P6XpxXxHEI"
   };
 
   var META = {
