@@ -537,15 +537,76 @@
     return out;
   }
 
+  var KNOWN_SYSTEM_ADMINS = [
+    "android",
+    "com.google.android.gms",
+    "com.samsung.android.kgclient",
+    "com.sec.enterprise.knox.cloudmdm.smdms",
+    "com.samsung.android.knox.containercore",
+    "com.sec.knox.kccagent",
+    "com.google.android.apps.work.oobconfig"
+  ];
+
+  function parseDpmListOwners(raw) {
+    var lines = String(raw || "").split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!/\bDevice\s*Owner\b/i.test(line)) continue;
+      var m = line.match(/admin=([^\s,]+)/i) ||
+        line.match(/ComponentInfo\{([^}]+)\}/i) ||
+        line.match(/package(?:Name)?=([^\s,]+)/i);
+      if (!m || !m[1]) continue;
+      var pkg = m[1].trim().split("/")[0].trim();
+      if (!pkg || pkg.toLowerCase() === "null" || pkg.toLowerCase() === "none") continue;
+      if (pkg === PKG) return { state: "ours", value: PKG };
+      return { state: "other", value: pkg };
+    }
+    return { state: "none", value: "" };
+  }
+
+  function parseDevicePolicyDump(raw) {
+    var text = String(raw || "");
+    var sectionRe = /(?:^|\r?\n)\s*Device Owner(?:\s*\([^)]*\))?:\s*([^\r\n]*)([\s\S]*?)(?=(?:\r?\n\s{0,2}[A-Z][A-Za-z0-9_\s]+(?:\([^)]*\))?:)|$)/i;
+    var match = text.match(sectionRe);
+    if (!match) return { state: "none", value: "" };
+    var headerValue = (match[1] || "").trim();
+    var lowerHeader = headerValue.toLowerCase();
+    if (lowerHeader === "null" || lowerHeader === "none" || headerValue === "-1") {
+      return { state: "none", value: "" };
+    }
+    var section = (headerValue + "\n" + (match[2] || "")).trim();
+    if (!section) return { state: "none", value: "" };
+    var m = section.match(/admin=ComponentInfo\{([^}]+)\}/i) ||
+      section.match(/ComponentInfo\{([^}]+)\}/i) ||
+      section.match(/package(?:Name)?=([^\s\r\n,]+)/i);
+    if (!m || !m[1]) return { state: "none", value: "" };
+    var pkg = m[1].trim().split("/")[0].trim();
+    if (!pkg || pkg.toLowerCase() === "null" || pkg.toLowerCase() === "none") {
+      return { state: "none", value: "" };
+    }
+    if (KNOWN_SYSTEM_ADMINS.indexOf(pkg) >= 0) return { state: "none", value: "" };
+    if (pkg === PKG) return { state: "ours", value: PKG };
+    return { state: "other", value: pkg };
+  }
+
   function parseOwners(raw) {
     var text = String(raw || "");
-    if (!/Device Owner/i.test(text)) return { state: "none", value: "" };
-    var m = text.match(/admin=ComponentInfo\{([^}]+)\}/i) || text.match(/packageName=([^\s,]+)/i);
-    var val = m ? m[1] : "unknown";
-    if (val.indexOf(PKG) === 0 || text.indexOf(PKG) >= 0) {
-      return { state: "ours", value: PKG };
+    var splitIdx = text.indexOf("__DPM_SPLIT__");
+    if (splitIdx >= 0) {
+      var listPart = text.slice(0, splitIdx);
+      var dumpPart = text.slice(splitIdx + "__DPM_SPLIT__".length);
+      var fromList = parseDpmListOwners(listPart);
+      if (fromList.state !== "none") return fromList;
+      return parseDevicePolicyDump(dumpPart);
     }
-    return { state: "other", value: val };
+    var direct = parseDpmListOwners(text);
+    if (direct.state !== "none") return direct;
+    return parseDevicePolicyDump(text);
+  }
+
+  async function queryDeviceOwner() {
+    var raw = await shell("dpm list-owners 2>/dev/null; echo __DPM_SPLIT__; dumpsys device_policy 2>/dev/null", 20000);
+    return parseOwners(raw);
   }
 
   function renderPreflight() {
@@ -706,8 +767,7 @@
         renderConnectionState();
         log("Device: " + state.meta.mfg + " " + state.meta.model + " Android " + state.meta.rel + " (SDK " + state.meta.sdk + ")");
 
-        var ownersRaw = await shell("dpm list-owners");
-        var owner = parseOwners(ownersRaw);
+        var owner = await queryDeviceOwner();
         state.ownerState = owner.state;
         state.ownerValue = owner.value;
         log("Owners: " + owner.state + (owner.value ? " (" + owner.value + ")" : ""));
@@ -896,8 +956,7 @@
     var pkgOut = await shell("pm list packages " + PKG);
     var hasPkg = pkgOut.indexOf("package:" + PKG) >= 0;
 
-    var ownerOut = await shell("dpm list-owners");
-    var hasOwner = parseOwners(ownerOut).state === "ours";
+    var hasOwner = (await queryDeviceOwner()).state === "ours";
 
     var dumpsysPkg = await shell("dumpsys package " + PKG);
     var hasWss = /android\.permission\.WRITE_SECURE_SETTINGS:\s*granted=true/i.test(dumpsysPkg);
@@ -991,13 +1050,28 @@
         log("Running: dpm set-device-owner " + ADMIN_COMPONENT);
         var dpmOut = await shell("dpm set-device-owner " + ADMIN_COMPONENT, 30000);
         if (!/Success/i.test(dpmOut)) {
-          throw new Error(translateDpmError(dpmOut));
+          var alreadyErr = /already set|already.*owner/i.test(dpmOut) || dpmOut.indexOf(PKG) >= 0;
+          if (alreadyErr) {
+            var verifyOwner = await queryDeviceOwner();
+            if (verifyOwner.state === "ours") {
+              state.ownerState = "ours";
+              state.ownerValue = PKG;
+              doActivated = true;
+              isUpdate = true;
+              log("Mikud is already Device Owner — continuing with permissions and health check.", "ok");
+            } else {
+              throw new Error(translateDpmError(dpmOut));
+            }
+          } else {
+            throw new Error(translateDpmError(dpmOut));
+          }
+        } else {
+          state.ownerState = "ours";
+          state.ownerValue = PKG;
+          doActivated = true;
+          log("Device Owner activated!", "ok");
+          await sleep(300);
         }
-        state.ownerState = "ours";
-        state.ownerValue = PKG;
-        doActivated = true;
-        log("Device Owner activated!", "ok");
-        await sleep(300);
       }
 
       var permsDone = false;
