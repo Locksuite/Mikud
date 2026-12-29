@@ -22,14 +22,22 @@ tachá lo que resolviste y confirmaste en equipo real, agregá lo nuevo que
 encontraste; en la sección C reemplazá el resumen por el de esta sesión.
 2) Si dejaste algo funcionando, hacé un commit con un mensaje que diga qué
 cambiaste y por qué.
+3) SIEMPRE pusheá todo a GitHub (`origin main`). Si hubo cambios en la app,
+subí `versionCode`/`versionName`, tagueá y publicá el release firmado vía
+GitHub Actions (`release.yml`), y actualizá `docs/installer/downloads/mikud.apk`
++ hashes/versión (`docs/index.html`, `docs/js/main.js`,
+`docs/installer/js/adb-flow.js`, `docs/installer/js/i18n.js`,
+`installer/Mikud-Installer.cmd`) para que la página de instalación quede
+siempre lista para instalar.
 ```
 
 **Reglas estrictas del proyecto:**
 
 1. **Nunca commitear claves privadas:** `.jks`, `.keystore`, `keystore_password.txt`, `sos_private_seed.b64`, `local.properties`. Viven **fuera** del repo (en PC Windows: `C:\Users\israe\mikud-keys\`).
-2. **100 % offline y sin servidor propio:** no agregar telemetría, analítica, cuentas obligatorias, panel remoto ni SDKs de nube. Las únicas llamadas de red opcionales son las que el usuario habilita explícitamente (listas HaGeZi públicas y comprobación opcional de releases en GitHub si `MIKUD_UPDATE_REPO` está configurado).
+2. **100 % offline y sin servidor propio:** no agregar telemetría, analítica, cuentas obligatorias, panel remoto ni SDKs de nube. Las únicas llamadas de red opcionales son las que el usuario habilita explícitamente (listas HaGeZi públicas, comprobación opcional de releases y descarga manual del APK oficial desde el panel protegido por PIN).
 3. **Verificación de texto limpio:** antes de cerrar cambios grandes, correr un grep para confirmar cero rastros de marcas/proyectos ajenos y `node --check` sobre `docs/js/*.js` y `docs/installer/js/*.js`.
 4. **Releer antes de editar:** si dos sesiones trabajan sobre el mismo disco, releer el archivo actual antes de modificarlo.
+5. **Siempre pushear y dejar la página de instalación lista:** al terminar cada sesión con trabajo funcional, pushear todo a `origin main`; cuando cambie código Android de la app, bumpear `versionCode`/`versionName`, pushear tag `vX.Y.Z` para que `.github/workflows/release.yml` genere el APK firmado, verificar que el certificado SHA-256 coincida con `04cf3d6d9656df679ebbd2da1d81306c7e826d63e220c14800f8f599c1f2b3d1`, copiar el `mikud.apk` oficial a `docs/installer/downloads/mikud.apk`, actualizar versión/SHA-256/`packageChecksum` en `docs/` y `installer/Mikud-Installer.cmd`, pushear y confirmar que `pages-build-deployment` quede en verde (`https://locksuite.github.io/Mikud/installer/`).
 
 ---
 
@@ -40,7 +48,7 @@ cambiaste y por qué.
 **Mikud (מיקוד — "Use with direction / שימוש עם כיוון")** es una app gratuita, independiente y 100 % offline de filtrado y bloqueo **Device Owner** para Android (`minSdk = 24`, `targetSdk = 34`, `compileSdk = 36`).
 
 - **Paquete base:** `org.mikud.app`
-- **Versión actual en repo:** `versionCode = 2`, `versionName = "1.0.0"`
+- **Versión actual en repo:** `versionCode = 3`, `versionName = "1.1.0"`
 - **Idiomas:** Hebreo (RTL por defecto) e Inglés (LTR)
 - **Códigos del marcador:**
   - `*#*#64583#*#*` — abrir Mikud (incluso si está oculta)
@@ -108,7 +116,7 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
 | `service/WatchdogForegroundService.kt`, `worker/WatchdogWorker.kt`, `receiver/BootReceiver.kt`, `receiver/ReviveReceiver.kt`, `util/BootGate.kt`, `util/AccessibilityEnforcer.kt`, `util/AccessibilityZombieHealer.kt` | Vigilancia, Direct Boot, arranque protegido y autorreparación de accesibilidad zombi. |
 | `security/PinManager.kt`, `PinGatePolicy.kt`, `SessionManager.kt` | PIN local **PBKDF2-HMAC-SHA256 (120 000 iteraciones)** con bloqueo resistente a cambio de hora/reinicio. |
 | `security/SosRelease.kt` + `util/QrEncoder.kt` + `ui/verification/GoogleQrScanner.kt` | Liberación de emergencia offline **Ed25519** (`MIKUD-SOS-v1`, desafío `MSOS1C:` → respuesta `MSOS1R:`), un solo uso y atada al equipo (`SHA-256(ANDROID_ID)`). Sin contraseña maestra compartida. |
-| `update/HageziListManager.kt`, `GitHubReleaseChecker.kt`, `ReleaseVersion.kt` | Actualización opt-in de listas HaGeZi por categoría y comprobación opcional de releases si `MIKUD_UPDATE_REPO` no está vacío. |
+| `update/HageziListManager.kt`, `GitHubReleaseChecker.kt`, `MikudSelfUpdater.kt`, `ReleaseVersion.kt` | Actualización opt-in de listas HaGeZi por categoría, comprobación diaria opcional (OFF por defecto) y auto-actualización desde el panel con PIN (GitHub Releases o APK local offline) con validación HTTPS, SHA-256, firma y anti-downgrade (`MIKUD_UPDATE_REPO` por defecto `"Locksuite/Mikud"`). |
 | `provisioning/` | Alta por QR, ADB inalámbrico sin PC (Android 11+: TLS 1.3 + SPAKE2 + `A_STLS`), ADB TCP local, root y `RomAutoEnroll`. |
 | `diag/*` | Diagnóstico local (sin subida remota): `DiagLog`, `DiagStore`, `DiagSanitizer`, `DiagCollector`, `DiagExits`, `AnrTraceHead`. |
 | `ui/*` | Compose Material You (M3) bilingüe HE/EN (`MikudTheme`, `MikudComponents`, `LoginActivity`, `SetupPinActivity`, `DashboardActivity`, `HomeTabContent`, `AppsTabContent`, `FiltersTabContent`, `SystemTabContent`, `ProfilesCard`, `PlayStoreModeGroup`, `WhitelistTabContent`, `EmergencyActivity`, `GoogleVerificationActivity`, `BlockAccessibilityActivity`, `MultimediaProvisioningDialog`). |
@@ -119,7 +127,7 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
 |---|---|
 | `docs/index.html` + `docs/js/{main.js,qr.js,lang-early.js}` | Sitio público bilingüe HE/EN (GitHub Pages en `https://locksuite.github.io/Mikud/`): descarga directa de `mikud.apk` (`./installer/downloads/mikud.apk`), guía de 4 métodos, generador QR offline (`provisioning-qr.svg`) y hashes SHA-256 del APK y del certificado. |
 | `docs/installer/` | Instalador WebADB 100 % local en Chrome/Edge (`https://locksuite.github.io/Mikud/installer/`, HE/EN): flujo connect-first con precarga automática y fallbacks (`./downloads/mikud.apk` → Pages → jsDelivr → GitHub Raw), botón de descarga directa, detección en vivo de cuentas/usuarios, guías OEM, polling cada 3 s y sección colapsable para APK local/manual. |
-| `docs/installer/downloads/mikud.apk` | Copia oficial firmada del release `v1.0.0` (`5,682,121 B`, permitida explícitamente en `.gitignore`) para descarga directa y WebADB same-origin sin CORS. **En cada release futuro, actualizar este archivo junto con `#sha256`, `packageChecksum` y `provisioning-qr.svg`.** |
+| `docs/installer/downloads/mikud.apk` | Copia oficial firmada del release `v1.1.0` (`5,764,277 B`, permitida explícitamente en `.gitignore`) para descarga directa y WebADB same-origin sin CORS. **En cada release futuro, actualizar este archivo junto con `#sha256`, `packageChecksum` y la versión en `docs/` y `installer/`.** |
 | `installer/Mikud-Installer.cmd` | Instalador de escritorio Windows (HE/EN) con concesión de permisos (incluido `MANAGE_EXTERNAL_STORAGE`). |
 | `support/sos-signer.html` | Herramienta offline de archivo único (TweetNaCl 1.0.3 embebido, sin clave privada) para generar par Ed25519 y firmar desafíos `MSOS1C:` → `MSOS1R:`. |
 | `.github/workflows/release.yml` | Al pushear tag `v*`: corre `:app:testDebugUnitTest`, arma APK release firmado con GitHub Secrets, verifica con `apksigner`, calcula SHA-256 + `packageChecksum` y publica el GitHub Release con `mikud.apk` y `mikud.apk.sha256`. |
@@ -135,8 +143,8 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
   - `SOS_RELEASE_PUBKEY` (`defaultSosPubKey` en `app/build.gradle.kts`): `sW3zSj6z5J+Zjj45rlWiX0uA5MRfSwrkd67t/Dcok20=`
   - `PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM`: `BM89bZZW32eeu9LaHYEwbH6CbWPiIMFIAPj1mcHys9E`
   - SHA-256 del certificado DER: `04cf3d6d9656df679ebbd2da1d81306c7e826d63e220c14800f8f599c1f2b3d1`
-  - SHA-256 del APK oficial `v1.0.0` (`docs/installer/downloads/mikud.apk` y GitHub Release `v1.0.0`, `5,682,121 B`): `480c7fea3a491fa32661b65232b557857c0095b272e9c74a471392f3e93ee8e8`
-  - `PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM`: `SAx_6jpJH6MmYbZSMrVXhXwAlbJy6cdKRxOS8-k-6Og`
+  - SHA-256 del APK oficial `v1.1.0` (`docs/installer/downloads/mikud.apk` y GitHub Release `v1.1.0`, `5,764,277 B`): `75ce050bdcd0dff79cf40a13458776c6e7f5a6e0286a9c830f1afad115a52e98`
+  - `PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM`: `dc4FC9zQ3_ec9AoTRYd2xuf1puAoapyDDxr60RWlLpg`
   - URL de descarga directa (same-origin Pages / QR por defecto): `https://locksuite.github.io/Mikud/installer/downloads/mikud.apk`
   - URL de releases: `https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk`
 - **GitHub Secrets requeridos para `.github/workflows/release.yml`:**
@@ -199,21 +207,19 @@ node --check docs\installer\js\*.js
 
 **B.9 — Validar rediseño UI/UX Material You en equipo real.** Confirmar en dispositivo físico (incluyendo pantallas compactas de ~320 dp): toggle Light/Dark (`MikudMode`, por defecto Light), layouts HE (RTL) y EN (LTR), navegación inferior de 4 destinos (`Inicio`, `Apps`, `Filtros`, `Sistema`), tarjetas de políticas colapsables con búsqueda y auto-expansión, `LoginActivity` / `SetupPinActivity`, `EmergencyActivity` (SOS), `BlockAccessibilityActivity`, `MultimediaProvisioningDialog` (contraste de alerta `pendingRestore`), y que todos los flujos SAF / `MANAGE_EXTERNAL_STORAGE` mantengan la sesión abierta sin regresiones.
 
+**B.10 — Probar auto-actualización interna (`MikudSelfUpdater`) en equipo real.** Tras actualizar una sola vez de `v1.0.0` → `v1.1.0` vía WebADB (**Actualizar / reparar permisos**), confirmar desde la pestaña **Sistema → Actualizaciones de Mikud** (con PIN): **Buscar actualización**, **Descargar e instalar** (verificando HTTPS/SHA-256/firma y actualización silenciosa como Device Owner conservando PIN y políticas) e **Instalar APK local** offline.
+
 ---
 
 ## C. BITÁCORA — última sesión conocida
 
 *(Se reemplaza en cada cierre de sesión, no se acumula.)*
 
-**29/12 — Rediseño completo de UI/UX a Google Material You (M3 Expressive).**
+**29/12 — Rediseño UI/UX Material You + auto-actualizador interno + release firmado `v1.1.0` publicado.**
 
-- Se rediseñaron todas las pantallas de `app/src/main/java/org/mikud/app/ui/` inspiradas en la Opción 1 (Google Material You), manteniendo 100 % de la lógica, contratos públicos y nombres reales de dominio, sin tocar ningún archivo de backend (`mdm/`, `service/`, `dns/`, `security/`, `provisioning/`, `receiver/`, `update/`, `util/`, `worker/`, `widget/`, `diag/`, `AndroidManifest.xml`).
-- Tema claro por defecto (`#F4F8F7` / `#006874`) con modo oscuro a juego (`#0E1415` / `#4FD8EB`) en `MikudTheme.kt` y actualización de `themes.xml`. Se crearon componentes reutilizables M3 en `MikudComponents.kt` (`MikudCard`, `MikudTonalCard`, `MikudSectionHeader`, `MikudIconBadge`, `MikudBrandBadge`, `MikudStatusPill`, `MikudSearchField`, `MikudSwitchRow`, `MikudNavRow`, `MikudSegmentedBar`, `MikudExpandableGroupCard`, `MikudPinDots`, `MikudPinKeypad`).
-- Dashboard modularizado en **4 destinos de navegación inferior** (`DashboardActivity.kt` + `HomeTabContent.kt`, `AppsTabContent.kt`, `FiltersTabContent.kt`, `SystemTabContent.kt`) junto con el rediseño de `ProfilesCard.kt`, `PlayStoreModeGroup.kt`, `WhitelistTabContent.kt`, `SetupPinActivity.kt`, `LoginActivity.kt`, `GoogleQrScanner.kt`, `EmergencyActivity.kt`, `BlockAccessibilityActivity.kt` y `MultimediaProvisioningDialog.kt`.
-- **Bugs corregidos en el camino:**
-  - `DashboardActivity.setContent` ahora envuelve correctamente el árbol en `MikudM3Theme { ... }` para que el cambio claro/oscuro aplique en vivo.
-  - `whatsappBlockVideoGif` (`MANAGE_EXTERNAL_STORAGE`) y los launchers SAF de perfiles/respaldos ahora marcan `DashboardActivity.isLaunchingInternalFlow = true` para evitar cierres de sesión inesperados al volver de Settings/selector de archivos.
-  - En `MultimediaProvisioningDialog.kt`, la alerta de restauración pendiente de cuentas pasó de texto `mk.ink` sobre `mk.danger` sólido a `mk.dangerSoft` + `mk.dangerText` (contraste legible en ambos temas).
-  - Se usaron íconos `Icons.AutoMirrored.Rounded.*` en `Chat` y `OpenInNew` para RTL correcto en hebreo, y se ajustó el contraste del escáner QR en modo claro.
-- **Strings:** paridad exacta verificada entre `values/`, `values-he/` y `values-iw/` (`strings_ui.xml`) y nuevas claves mínimas en `values-en/strings_ui.xml` (+ descripción actualizada `ui_profiles_explain` con los 3 perfiles).
-- **Verificado localmente:** 124/124 llamadas originales a `policyManager` preservadas (+4 nuevas en Home/Perfiles), `:app:testDebugUnitTest` y `:app:assembleDebug` en verde (`BUILD SUCCESSFUL`). Queda pendiente prueba visual/funcional en equipo físico (`B.9`, además de `B.2`–`B.8`).
+- **UI/UX Material You (`31332cc`):** rediseño completo de `app/src/main/java/org/mikud/app/ui/` en estilo Google Material You (tema claro por defecto `#F4F8F7`/`#006874` + oscuro `#0E1415`/`#4FD8EB`), `MikudComponents.kt`, dashboard modularizado en 4 destinos inferiores (`Inicio`, `Apps`, `Filtros`, `Sistema`), sin tocar backend ni inventar funciones. Bugs corregidos: `MikudM3Theme` faltante en `DashboardActivity`, `isLaunchingInternalFlow` en `MANAGE_EXTERNAL_STORAGE`/SAF, contraste `pendingRestore` en `MultimediaProvisioningDialog`, íconos `AutoMirrored` (`Chat`/`OpenInNew`) para RTL y contraste en `GoogleQrScanner`.
+- **Auto-actualizador interno (`f30d480`):** nuevo `update/MikudSelfUpdater.kt` con validación estricta de hosts HTTPS/redirecciones, parser JSON puro en Kotlin (testeable en JVM sin stub de `org.json`), verificación `mikud.apk.sha256` fail-closed, pinning exacto del certificado de firma, protección anti-downgrade, `InstallAccessWindow` en Device Owner y manejo de `STATUS_PENDING_USER_ACTION` en `PackageInstallStatusReceiver`. `MIKUD_UPDATE_REPO` pasa a tener por defecto `"Locksuite/Mikud"` (el chequeo diario en segundo plano sigue **apagado** por defecto). Tarjeta **Actualizaciones de Mikud** agregada en **Sistema** (protegida por PIN) con **Buscar actualización**, **Descargar e instalar**, **Instalar APK local** y switch de aviso diario.
+- **Merge con `origin/main` (`a150710`):** conservado el fix de `DeviceOwner` en `docs/installer/js/adb-flow.js` (`9e20531`) y hallazgo en `B.7`.
+- **Release firmado `v1.1.0` (`versionCode = 3`, `5,764,277 B`):** compilado y publicado por GitHub Actions (`Release Build` `#52451145245`, `7m53s`). Certificado SHA-256 confirmado idéntico a `v1.0.0` (`04cf3d6d9656df679ebbd2da1d81306c7e826d63e220c14800f8f599c1f2b3d1`). SHA-256: `75ce050bdcd0dff79cf40a13458776c6e7f5a6e0286a9c830f1afad115a52e98`. `packageChecksum`: `dc4FC9zQ3_ec9AoTRYd2xuf1puAoapyDDxr60RWlLpg`.
+- **Página de instalación lista y regla permanente:** actualizado `docs/installer/downloads/mikud.apk`, `docs/index.html`, `docs/js/main.js`, `docs/installer/js/adb-flow.js`, `docs/installer/js/i18n.js` e `installer/Mikud-Installer.cmd`. Agregada **Regla #5** (siempre pushear y dejar la página de instalación lista al cerrar).
+- **Verificado localmente:** `611/611` tests unitarios (`:app:testDebugUnitTest`), `:app:assembleDebug` en verde, paridad HE (`values/`/`values-he/`/`values-iw/`), `apksigner verify` OK, `node --check` en `docs/`. Pendiente validación en equipo físico (`B.2`–`B.10`).
