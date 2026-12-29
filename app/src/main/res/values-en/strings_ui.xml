@@ -754,4 +754,25 @@
     <string name="ui_setup_step_progress">Step %1$d of %2$d</string>
     <string name="ui_pin_backspace">Delete digit</string>
     <string name="ui_wl_enable_prompt">Turn on whitelist mode to manage allowed apps and domains on this device.</string>
+
+    <!-- In-app self-updater -->
+    <string name="ui_upd_card_title">Mikud updates</string>
+    <string name="ui_upd_current_ver">Installed: v%1$s (%2$d)</string>
+    <string name="ui_upd_check_btn">Check for update</string>
+    <string name="ui_upd_checking">Checking…</string>
+    <string name="ui_upd_up_to_date">You\'re on the latest version (%1$s).</string>
+    <string name="ui_upd_available">New version available: %1$s</string>
+    <string name="ui_upd_download_install">Download &amp; install</string>
+    <string name="ui_upd_install_local">Install local .apk</string>
+    <string name="ui_upd_stage_download">Downloading update (%1$d%%)…</string>
+    <string name="ui_upd_stage_verify">Verifying signature and checksum…</string>
+    <string name="ui_upd_stage_install">Installing update…</string>
+    <string name="ui_upd_committed">Update sent to Android installer. Mikud will restart when complete.</string>
+    <string name="ui_upd_err_wrong_pkg">Rejected: the APK is not Mikud (org.mikud.app).</string>
+    <string name="ui_upd_err_signature">Rejected: signing certificate does not match this installation.</string>
+    <string name="ui_upd_err_downgrade">Rejected: cannot install an older version than currently installed.</string>
+    <string name="ui_upd_err_sha">Rejected: SHA-256 verification failed.</string>
+    <string name="ui_upd_err_network">Network error checking or downloading update: %1$s</string>
+    <string name="ui_upd_err_invalid_apk">The selected file is not a valid APK.</string>
+    <string name="ui_upd_err_not_configured">Update repository is not configured in this build.</string>
 </resources>

@@ -38,14 +38,18 @@ import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Support
@@ -60,6 +64,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -97,6 +102,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.mikud.app.BuildConfig
 import org.mikud.app.R
 import org.mikud.app.mdm.PolicyManager
 import org.mikud.app.mdm.WatermarkConfig
@@ -110,6 +116,7 @@ import org.mikud.app.service.MikudVpnService
 import org.mikud.app.service.WatchdogForegroundService
 import org.mikud.app.service.WatermarkService
 import org.mikud.app.ui.emergency.EmergencyActivity
+import org.mikud.app.ui.ltr
 import org.mikud.app.ui.provisioning.MultimediaProvisioningDialog
 import org.mikud.app.ui.theme.MikudBrandBadge
 import org.mikud.app.ui.theme.MikudCard
@@ -126,6 +133,7 @@ import org.mikud.app.ui.theme.mikudColors
 import org.mikud.app.ui.theme.mikudSwitchColors
 import org.mikud.app.ui.theme.mikudTextFieldColors
 import org.mikud.app.update.GitHubReleaseChecker
+import org.mikud.app.update.MikudSelfUpdater
 import org.mikud.app.util.AccessibilityEnforcer
 import org.mikud.app.util.PrefsHelper
 import java.net.NetworkInterface
@@ -168,6 +176,58 @@ fun SystemTabContent(
     val presetsMap = remember(refreshKey) { policyManager.getLocalPresets() }
     var pendingExportJson by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExportName by rememberSaveable { mutableStateOf("") }
+
+    // Self-updater state (only inside PIN-protected System tab)
+    var updateBusy by remember { mutableStateOf(false) }
+    var updateStatusText by remember { mutableStateOf<String?>(null) }
+    var updateStatusError by remember { mutableStateOf(false) }
+    var updateAvailable by remember { mutableStateOf<MikudSelfUpdater.ReleaseInfo?>(null) }
+    var updateStage by remember { mutableStateOf<MikudSelfUpdater.InstallStage?>(null) }
+    var updateProgressPct by remember { mutableIntStateOf(0) }
+
+    fun mapUpdateError(result: MikudSelfUpdater.InstallResult.Error): String = when (result.kind) {
+        MikudSelfUpdater.ErrorKind.WRONG_PACKAGE -> context.getString(R.string.ui_upd_err_wrong_pkg)
+        MikudSelfUpdater.ErrorKind.SIGNATURE_MISMATCH -> context.getString(R.string.ui_upd_err_signature)
+        MikudSelfUpdater.ErrorKind.DOWNGRADE -> context.getString(R.string.ui_upd_err_downgrade)
+        MikudSelfUpdater.ErrorKind.SHA256_MISMATCH -> context.getString(R.string.ui_upd_err_sha)
+        MikudSelfUpdater.ErrorKind.INVALID_APK -> context.getString(R.string.ui_upd_err_invalid_apk)
+        MikudSelfUpdater.ErrorKind.NETWORK -> context.getString(R.string.ui_upd_err_network, result.detail)
+        MikudSelfUpdater.ErrorKind.INSTALL_FAILED -> context.getString(R.string.ui_upd_err_network, result.detail)
+    }
+
+    val localApkUpdateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        DashboardActivity.isLaunchingInternalFlow = false
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            updateBusy = true
+            updateStatusError = false
+            updateStage = MikudSelfUpdater.InstallStage.VERIFYING
+            updateProgressPct = 10
+            updateStatusText = context.getString(R.string.ui_upd_stage_verify)
+            val result = withContext(Dispatchers.IO) {
+                MikudSelfUpdater.installFromUri(context, uri) { stage, pct ->
+                    scope.launch(Dispatchers.Main) {
+                        updateStage = stage
+                        updateProgressPct = pct
+                    }
+                }
+            }
+            updateBusy = false
+            updateStage = null
+            when (result) {
+                MikudSelfUpdater.InstallResult.Committed -> {
+                    updateStatusError = false
+                    updateStatusText = context.getString(R.string.ui_upd_committed)
+                }
+                is MikudSelfUpdater.InstallResult.Error -> {
+                    updateStatusError = true
+                    updateStatusText = mapUpdateError(result)
+                }
+            }
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -898,15 +958,294 @@ fun SystemTabContent(
                             }
                         }
 
+                    }
+                }
+            }
+        }
+
+        // 3b. Mikud self-updates (PIN-protected, admin-initiated)
+        item(key = "sys_updates") {
+            val installedInfo = remember {
+                try {
+                    context.packageManager.getPackageInfo(context.packageName, 0)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            val curVerName = installedInfo?.versionName ?: BuildConfig.VERSION_NAME
+            val curVerCode = if (installedInfo != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) installedInfo.longVersionCode.toInt()
+                else @Suppress("DEPRECATION") installedInfo.versionCode
+            } else {
+                BuildConfig.VERSION_CODE
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MikudSectionHeader(title = stringResource(R.string.ui_upd_card_title))
+                MikudCard(cornerRadius = 24.dp) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            MikudIconBadge(
+                                icon = Icons.Rounded.SystemUpdate,
+                                tint = mk.acc,
+                                containerColor = mk.accSoft,
+                                size = 40.dp,
+                                cornerRadius = 12.dp,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.ui_upd_card_title),
+                                    color = mk.ink,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = stringResource(R.string.ui_upd_current_ver, curVerName, curVerCode),
+                                    color = mk.muted,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                            MikudStatusPill(
+                                text = "v$curVerName".ltr(),
+                                containerColor = mk.surfaceSub,
+                                contentColor = mk.ink,
+                            )
+                        }
+
+                        if (updateBusy) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val progressLabel = when (updateStage) {
+                                    MikudSelfUpdater.InstallStage.DOWNLOADING ->
+                                        stringResource(R.string.ui_upd_stage_download, updateProgressPct)
+                                    MikudSelfUpdater.InstallStage.VERIFYING ->
+                                        stringResource(R.string.ui_upd_stage_verify)
+                                    MikudSelfUpdater.InstallStage.INSTALLING ->
+                                        stringResource(R.string.ui_upd_stage_install)
+                                    null -> stringResource(R.string.ui_upd_checking)
+                                }
+                                Text(
+                                    text = progressLabel,
+                                    color = mk.acc,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                if (updateStage == MikudSelfUpdater.InstallStage.DOWNLOADING) {
+                                    LinearProgressIndicator(
+                                        progress = { (updateProgressPct / 100f).coerceIn(0f, 1f) },
+                                        color = mk.acc,
+                                        trackColor = mk.surfaceSub,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(999.dp)),
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        color = mk.acc,
+                                        trackColor = mk.surfaceSub,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(999.dp)),
+                                    )
+                                }
+                            }
+                        } else if (!updateStatusText.isNullOrBlank()) {
+                            val bannerBg = when {
+                                updateStatusError -> mk.dangerSoft
+                                updateAvailable != null -> mk.accSoft
+                                else -> mk.okSoft
+                            }
+                            val bannerFg = when {
+                                updateStatusError -> mk.dangerText
+                                updateAvailable != null -> mk.accText
+                                else -> mk.okText
+                            }
+                            val bannerIcon = when {
+                                updateStatusError -> Icons.Rounded.ErrorOutline
+                                updateAvailable != null -> Icons.Rounded.SystemUpdate
+                                else -> Icons.Rounded.CheckCircle
+                            }
+                            MikudTonalCard(containerColor = bannerBg, cornerRadius = 14.dp) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = bannerIcon,
+                                        contentDescription = null,
+                                        tint = bannerFg,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = updateStatusText!!,
+                                        color = bannerFg,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+
+                        val available = updateAvailable
+                        if (available != null) {
+                            Button(
+                                onClick = {
+                                    if (updateBusy) return@Button
+                                    scope.launch {
+                                        updateBusy = true
+                                        updateStatusError = false
+                                        updateStage = MikudSelfUpdater.InstallStage.DOWNLOADING
+                                        updateProgressPct = 0
+                                        updateStatusText = null
+                                        val result = withContext(Dispatchers.IO) {
+                                            MikudSelfUpdater.downloadAndInstall(context, available) { stage, pct ->
+                                                scope.launch(Dispatchers.Main) {
+                                                    updateStage = stage
+                                                    updateProgressPct = pct
+                                                }
+                                            }
+                                        }
+                                        updateBusy = false
+                                        updateStage = null
+                                        when (result) {
+                                            MikudSelfUpdater.InstallResult.Committed -> {
+                                                updateStatusError = false
+                                                updateStatusText = context.getString(R.string.ui_upd_committed)
+                                            }
+                                            is MikudSelfUpdater.InstallResult.Error -> {
+                                                updateStatusError = true
+                                                updateStatusText = mapUpdateError(result)
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !updateBusy,
+                                shape = RoundedCornerShape(999.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = mk.acc,
+                                    contentColor = mk.onAcc,
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.ui_upd_download_install) + " (${available.tag})".ltr(),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilledTonalButton(
+                                onClick = {
+                                    if (updateBusy) return@FilledTonalButton
+                                    scope.launch {
+                                        updateBusy = true
+                                        updateStage = null
+                                        updateStatusError = false
+                                        updateStatusText = null
+                                        updateAvailable = null
+                                        val check = withContext(Dispatchers.IO) {
+                                            MikudSelfUpdater.checkForUpdate(context)
+                                        }
+                                        updateBusy = false
+                                        when (check) {
+                                            MikudSelfUpdater.CheckResult.NotConfigured -> {
+                                                updateStatusError = true
+                                                updateStatusText = context.getString(R.string.ui_upd_err_not_configured)
+                                            }
+                                            is MikudSelfUpdater.CheckResult.UpToDate -> {
+                                                updateStatusError = false
+                                                updateStatusText = context.getString(R.string.ui_upd_up_to_date, check.latestTag)
+                                            }
+                                            is MikudSelfUpdater.CheckResult.UpdateAvailable -> {
+                                                updateStatusError = false
+                                                updateAvailable = check.release
+                                                updateStatusText = context.getString(R.string.ui_upd_available, check.release.tag)
+                                            }
+                                            is MikudSelfUpdater.CheckResult.Error -> {
+                                                updateStatusError = true
+                                                updateStatusText = context.getString(R.string.ui_upd_err_network, check.detail)
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !updateBusy,
+                                shape = RoundedCornerShape(999.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = mk.accSoft,
+                                    contentColor = mk.accText,
+                                ),
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.ui_upd_check_btn),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    if (updateBusy) return@OutlinedButton
+                                    try {
+                                        DashboardActivity.isLaunchingInternalFlow = true
+                                        localApkUpdateLauncher.launch(
+                                            arrayOf(
+                                                "application/vnd.android.package-archive",
+                                                "application/octet-stream",
+                                                "*/*",
+                                            )
+                                        )
+                                    } catch (e: Exception) {
+                                        DashboardActivity.isLaunchingInternalFlow = false
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.ui_dash_picker_error, e.message ?: ""),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
+                                enabled = !updateBusy,
+                                shape = RoundedCornerShape(999.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = mk.ink),
+                            ) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.ui_upd_install_local),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+
                         HorizontalDivider(color = mk.line.copy(alpha = 0.7f), thickness = 0.6.dp)
 
-                        // Optional GitHub release checker
+                        // Optional daily GitHub release notification check (OFF by default)
                         var releaseCheckOn by remember { mutableStateOf(GitHubReleaseChecker.isEnabled(context)) }
                         MikudSwitchRow(
                             label = context.getString(R.string.ui_dash_notify_about_new_versions),
                             subtitle = context.getString(R.string.ui_dash_once_a_day_it_checks),
-                            icon = Icons.Rounded.SystemUpdate,
-                            iconTint = mk.acc,
                             isChecked = releaseCheckOn,
                             onCheckedChange = {
                                 releaseCheckOn = it

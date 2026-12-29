@@ -499,7 +499,7 @@ fun LoginScreen(
                         null
                     }
                 }
-                val currentVersionName = pInfo?.versionName ?: "1.0.0"
+                val currentVersionName = pInfo?.versionName ?: org.mikud.app.BuildConfig.VERSION_NAME
                 val currentVersionCode = if (pInfo != null) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         pInfo.longVersionCode.toInt()

@@ -39,7 +39,7 @@ object GitHubReleaseChecker {
 
     private val REPO_SLUG_REGEX = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
-    private fun configuredRepo(): String? {
+    internal fun configuredRepo(): String? {
         val raw = BuildConfig.MIKUD_UPDATE_REPO.trim()
         return if (REPO_SLUG_REGEX.matches(raw)) raw else null
     }
@@ -70,6 +70,10 @@ object GitHubReleaseChecker {
 
     fun lastSeenTag(context: Context): String? =
         PrefsHelper.getMdmPrefs(context).getString(KEY_LAST_SEEN_TAG, null)
+
+    internal fun recordLastSeenTag(context: Context, tag: String) {
+        PrefsHelper.getMdmPrefs(context).edit().putString(KEY_LAST_SEEN_TAG, tag).apply()
+    }
 
     fun schedule(context: Context) {
         try {

@@ -12,8 +12,8 @@ android {
         applicationId = "org.mikud.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.1.0"
 
         ndk {
             // Support both 64-bit (arm64-v8a) and 32-bit (armeabi-v7a) devices.
@@ -38,10 +38,10 @@ android {
             val sosPubKey = props.getProperty("SOS_RELEASE_PUBKEY", defaultSosPubKey).ifBlank { defaultSosPubKey }
             buildConfigField("String", "SOS_RELEASE_PUBKEY", "\"$sosPubKey\"")
 
-            // Optional GitHub "owner/repo" slug for daily release notifications.
-            // Blank by default so standalone builds make zero background update calls
-            // unless explicitly configured at build time.
-            val updateRepo = props.getProperty("MIKUD_UPDATE_REPO", "")
+            // Official GitHub "owner/repo" slug for in-app updates and optional daily release
+            // notifications (daily background checks stay OFF by default in GitHubReleaseChecker).
+            // Setting MIKUD_UPDATE_REPO= empty in local.properties disables it for air-gapped forks.
+            val updateRepo = props.getProperty("MIKUD_UPDATE_REPO", "Locksuite/Mikud")
             buildConfigField("String", "MIKUD_UPDATE_REPO", "\"$updateRepo\"")
         }
     }

@@ -754,4 +754,25 @@
     <string name="ui_setup_step_progress">שלב %1$d מתוך %2$d</string>
     <string name="ui_pin_backspace">מחיקת ספרה</string>
     <string name="ui_wl_enable_prompt">הפעילו את מצב הרשימה הלבנה כדי לנהל רשימה מותרת של אפליקציות ודומיינים במכשיר הזה.</string>
+
+    <!-- In-app self-updater -->
+    <string name="ui_upd_card_title">עדכוני מיקוד</string>
+    <string name="ui_upd_current_ver">גרסה מותקנת: v%1$s (%2$d)</string>
+    <string name="ui_upd_check_btn">בדיקת עדכון</string>
+    <string name="ui_upd_checking">בודק…</string>
+    <string name="ui_upd_up_to_date">המכשיר מעודכן לגרסה האחרונה (%1$s).</string>
+    <string name="ui_upd_available">גרסה חדשה זמינה: %1$s</string>
+    <string name="ui_upd_download_install">הורדה והתקנה</string>
+    <string name="ui_upd_install_local">התקנת APK מקומי</string>
+    <string name="ui_upd_stage_download">מוריד עדכון (%1$d%%)…</string>
+    <string name="ui_upd_stage_verify">מאמת חתימה ו-SHA-256…</string>
+    <string name="ui_upd_stage_install">מתקין עדכון…</string>
+    <string name="ui_upd_committed">העדכון נשלח למתקין של אנדרואיד. מיקוד תופעל מחדש בסיום.</string>
+    <string name="ui_upd_err_wrong_pkg">נדחה: הקובץ אינו מיקוד (org.mikud.app).</string>
+    <string name="ui_upd_err_signature">נדחה: חתימת הקובץ אינה תואמת להתקנה הנוכחית.</string>
+    <string name="ui_upd_err_downgrade">נדחה: לא ניתן להתקין גרסה ישנה יותר מהגרסה המותקנת.</string>
+    <string name="ui_upd_err_sha">נדחה: אימות SHA-256 נכשל.</string>
+    <string name="ui_upd_err_network">שגיאת רשת בבדיקה או בהורדה: %1$s</string>
+    <string name="ui_upd_err_invalid_apk">הקובץ שנבחר אינו APK תקין.</string>
+    <string name="ui_upd_err_not_configured">מאגר העדכונים אינו מוגדר בגרסה זו.</string>
 </resources>

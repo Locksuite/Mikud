@@ -17,6 +17,7 @@ class PackageInstallStatusReceiver : BroadcastReceiver() {
         const val EXTRA_LS_PACKAGE = "org.mikud.app.extra.INSTALL_PACKAGE"
         const val EXTRA_SILENT = "org.mikud.app.extra.INSTALL_SILENT"
         const val EXTRA_AA_STUB = "org.mikud.app.extra.AA_STUB"
+        const val EXTRA_SELF_UPDATE = "org.mikud.app.extra.SELF_UPDATE"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -28,9 +29,31 @@ class PackageInstallStatusReceiver : BroadcastReceiver() {
                 ?: intent.getStringExtra(EXTRA_LS_PACKAGE)
             val silent = intent.getBooleanExtra(EXTRA_SILENT, false)
             val isAaStub = intent.getBooleanExtra(EXTRA_AA_STUB, false)
+            val isSelfUpdate = intent.getBooleanExtra(EXTRA_SELF_UPDATE, false)
 
             if (isAaStub) {
                 org.mikud.app.mdm.AndroidAutoStubInstaller.onStubInstallResult(context, packageName, status, message)
+                return
+            }
+
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                val confirmIntent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                }
+                if (confirmIntent != null) {
+                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        context.startActivity(confirmIntent)
+                        if (isSelfUpdate) {
+                            org.mikud.app.diag.DiagLog.i("update", "Launched confirmation prompt for self-update")
+                        }
+                    } catch (e: Exception) {
+                        Log.w("PackageInstallStatus", "Failed to start pending install action: ${e.message}")
+                    }
+                }
                 return
             }
 
