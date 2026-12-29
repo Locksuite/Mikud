@@ -542,7 +542,7 @@
     <string name="ui_pin_length_error">קוד ה-PIN חייב להכיל 4 עד 16 ספרות</string>
     <string name="ui_pin_mismatch">קודי ה-PIN אינם זהים. נסו שוב.</string>
     <string name="ui_pin_weak">קוד PIN חלש מדי (בלי רצפים או ספרות זהות)</string>
-    <string name="ui_profiles_explain">בחרו אחד משני מצבים: \"ללא אינטרנט\" חוסם את כל הגישה לאינטרנט, ו\"אינטרנט לאפליקציות נבחרות\" מאפשר אינטרנט רק לאפליקציות שברשימה.</string>
+    <string name="ui_profiles_explain">בחרו כיצד האינטרנט יפעל במכשיר: ללא אינטרנט, אינטרנט לאפליקציות נבחרות, או אינטרנט מסונן דרך DNS.</string>
     <string name="ui_ps_closed">סגור</string>
     <string name="ui_ps_closed_desc">אף אפליקציה מהקטלוג לא מוצעת.</string>
     <string name="ui_ps_kosher">כשר</string>
@@ -730,4 +730,28 @@
     <string name="ui_wl_turn_off">כיבוי</string>
     <string name="ui_wl_upload">📤 העלאת .txt/.docx</string>
     <string name="ui_yes">כן</string>
+
+    <!-- Material You UI labels -->
+    <string name="ui_nav_filters">סינון</string>
+    <string name="ui_home_layers_title">שכבות ההגנה</string>
+    <string name="ui_home_layer_os">מערכת (Device Owner)</string>
+    <string name="ui_home_layer_os_sub">הגנות מערכת ומניעת הסרה</string>
+    <string name="ui_home_layer_vpn">רשת מקומית (VPN DNS)</string>
+    <string name="ui_home_layer_vpn_sub">סינון דומיינים מקומי במכשיר</string>
+    <string name="ui_home_layer_visual">סינון חזותי (נגישות)</string>
+    <string name="ui_home_layer_visual_sub">חסימת דפדפנים פנימיים ושומר Google Play</string>
+    <string name="ui_home_quick_actions">פעולות מהירות</string>
+    <string name="ui_home_protected">המכשיר מוגן</string>
+    <string name="ui_home_attention">נדרשת תשומת לב</string>
+    <string name="ui_home_active_profile">פרופיל פעיל</string>
+    <string name="ui_home_change_profile">החלפה</string>
+    <string name="ui_home_no_profile">הגדרה מותאמת אישית</string>
+    <string name="ui_pol_cat_browsing_ai">גלישה, Chrome ובינה מלאכותית</string>
+    <string name="ui_pol_cat_adblock_hagezi">חסימת פרסומות ורשימות HaGeZi</string>
+    <string name="ui_sys_security_release">אבטחה ושחרור</string>
+    <string name="ui_sys_sos_open">שחרור חירום SOS (*#*#76700#*#*)</string>
+    <string name="ui_sys_backups_title">פרופילים שמורים וגיבויים (.mikud)</string>
+    <string name="ui_setup_step_progress">שלב %1$d מתוך %2$d</string>
+    <string name="ui_pin_backspace">מחיקת ספרה</string>
+    <string name="ui_wl_enable_prompt">הפעילו את מצב הרשימה הלבנה כדי לנהל רשימה מותרת של אפליקציות ודומיינים במכשיר הזה.</string>
 </resources>

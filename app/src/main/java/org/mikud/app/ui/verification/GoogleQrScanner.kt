@@ -450,7 +450,7 @@ private fun ScannerOverlay(notice: String?, onCancel: () -> Unit) {
                 if (notice != null) {
                     Text(
                         text = notice,
-                        color = mikudColors().acc,
+                        color = if (mikudColors().isDark) mikudColors().acc else Color(0xFF80DEEA),
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
@@ -484,7 +484,7 @@ private fun ScannerMessage(text: String, onCancel: () -> Unit, onRetry: (() -> U
         Icon(
             imageVector = Icons.Default.Warning,
             contentDescription = null,
-            tint = mikudColors().acc,
+            tint = if (mikudColors().isDark) mikudColors().acc else Color(0xFF80DEEA),
             modifier = Modifier.size(40.dp)
         )
         Spacer(modifier = Modifier.height(12.dp))

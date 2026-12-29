@@ -1,6 +1,8 @@
 package org.mikud.app.ui.theme
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -11,6 +13,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,164 +22,188 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 
 /**
- * Sistema de estilo de "מיקוד" (Mikud).
+ * Mikud design system — Google Material You (M3 Expressive).
  *
- * Dos paletas, elegidas por el interruptor claro/oscuro:
- *   - OSCURO  = "Aurora Indigo"  (degradé índigo/cyan, superficies de vidrio)
- *   - CLARO   = "Moderno Sobrio" (claro, acento verde teal)
+ * Two harmonious palettes controlled by [MikudMode]:
+ *   - LIGHT (default): serene teal-tinted surfaces inspired by Android Material You.
+ *   - DARK: matching deep slate-teal dark theme.
  *
- * Todas las pantallas deben leer sus colores de [LocalMikudColors] (tokens semánticos),
- * no de valores fijos, para que el interruptor funcione. Los valores salen 1:1 del
- * diseño en HTML (variables CSS por tema).
+ * Screens should read semantic tokens from [LocalMikudColors] / [mikudColors].
  */
-
-/** Tokens semánticos de color de un estilo. Equivalen a las variables CSS del diseño. */
 data class MikudColors(
     val isDark: Boolean,
-    // Fondo y superficies
+    // Background & surfaces
     val bg: Color,
     val backgroundBrush: Brush,
     val surface: Color,
     val surfaceSub: Color,
     val line: Color,
     val lineStrong: Color,
-    // Texto
+    // Text
     val ink: Color,
     val muted: Color,
-    // Acento
+    // Accent
     val acc: Color,
     val accSoft: Color,
+    val accText: Color,
     val onAcc: Color,
-    // Estado OK
+    // Hero banner
+    val heroBrush: Brush,
+    val heroInk: Color,
+    val heroSub: Color,
+    // Status: OK
     val ok: Color,
     val okSoft: Color,
     val okLine: Color,
     val okText: Color,
-    // Estado advertencia
+    // Status: warning
     val warn: Color,
     val warnSoft: Color,
     val warnLine: Color,
-    // Estado peligro/error
+    // Status: danger / error
     val danger: Color,
     val dangerSoft: Color,
     val dangerLine: Color,
     val dangerText: Color,
-    // Botones
+    // Buttons
     val btnBrush: Brush,
     val btnFg: Color,
     val btnInkBg: Color,
     val btnInkFg: Color,
-    // Barras y marco
+    // Navigation & bars
     val barBg: Color,
+    val navBg: Color,
     val bezel: Color,
-    // Hojas (bottom sheets) y pantalla de barrera
+    val switchOffTrack: Color,
+    // Sheets & blocking gate
     val sheetBg: Color,
     val sheetInk: Color,
     val gateBrush: Brush,
 )
 
-/** OSCURO — Aurora Indigo. */
-val AuroraDark = MikudColors(
-    isDark = true,
-    bg = Color(0xFF0F172A),
-    backgroundBrush = Brush.linearGradient(
-        colors = listOf(Color(0xFF1E1B4B), Color(0xFF0F172A), Color(0xFF0C4A6E))
-    ),
-    surface = Color(0x16FFFFFF),
-    surfaceSub = Color(0x8C070C18),
-    line = Color(0x38A5B4FC),
-    lineStrong = Color(0x7A38BDF8),
-    ink = Color(0xFFF8FAFC),
-    muted = Color(0xFFA5B4FC),
-    acc = Color(0xFF38BDF8),
-    accSoft = Color(0x2938BDF8),
-    onAcc = Color(0xFF082F49),
-    ok = Color(0xFF2DD4BF),
-    okSoft = Color(0x292DD4BF),
-    okLine = Color(0x732DD4BF),
-    okText = Color(0xFFCCFBF1),
-    warn = Color(0xFFFBBF24),
-    warnSoft = Color(0x26FBBF24),
-    warnLine = Color(0x73FBBF24),
-    danger = Color(0xFFFB7185),
-    dangerSoft = Color(0x29FB7185),
-    dangerLine = Color(0x80FB7185),
-    dangerText = Color(0xFFFFE4E6),
-    btnBrush = Brush.linearGradient(colors = listOf(Color(0xFF38BDF8), Color(0xFF6366F1))),
-    btnFg = Color(0xFF07111F),
-    btnInkBg = Color(0xFF38BDF8),
-    btnInkFg = Color(0xFF07111F),
-    barBg = Color(0x850F172A),
-    bezel = Color(0xFF04060B),
-    sheetBg = Color(0xC70F172A),
-    sheetInk = Color(0xFFF8FAFC),
-    gateBrush = Brush.linearGradient(
-        colors = listOf(Color(0xFF4C0519), Color(0xFF1E1B4B), Color(0xFF0F172A))
-    ),
-)
-
-/** CLARO — Moderno Sobrio. */
-val ModernoLight = MikudColors(
+/** LIGHT — Google Material You (default). */
+val MikudLightColors = MikudColors(
     isDark = false,
-    bg = Color(0xFFF4F5F7),
-    backgroundBrush = SolidColor(Color(0xFFF4F5F7)),
+    bg = Color(0xFFF4F8F7),
+    backgroundBrush = SolidColor(Color(0xFFF4F8F7)),
     surface = Color(0xFFFFFFFF),
-    surfaceSub = Color(0xFFF0F2F5),
-    line = Color(0xFFE3E6EB),
-    lineStrong = Color(0xFFD0D5DD),
-    ink = Color(0xFF101828),
-    muted = Color(0xFF5C667A),
-    acc = Color(0xFF0F766E),
-    accSoft = Color(0xFFE6F4F2),
+    surfaceSub = Color(0xFFE6F1F0),
+    line = Color(0xFFD8E4E3),
+    lineStrong = Color(0xFFB5C7C8),
+    ink = Color(0xFF111C1E),
+    muted = Color(0xFF526366),
+    acc = Color(0xFF006874),
+    accSoft = Color(0xFFCDEFF3),
+    accText = Color(0xFF00363D),
     onAcc = Color(0xFFFFFFFF),
-    ok = Color(0xFF067647),
-    okSoft = Color(0xFFECFDF3),
-    okLine = Color(0xFFABEFC6),
-    okText = Color(0xFF065F46),
-    warn = Color(0xFFB54708),
-    warnSoft = Color(0xFFFFFAEB),
-    warnLine = Color(0xFFFEDF89),
-    danger = Color(0xFFB42318),
-    dangerSoft = Color(0xFFFEF3F2),
-    dangerLine = Color(0xFFFECDCA),
-    dangerText = Color(0xFF7A271A),
-    btnBrush = SolidColor(Color(0xFF0F766E)),
+    heroBrush = Brush.linearGradient(
+        colors = listOf(Color(0xFFCDEFF3), Color(0xFFDFF5EC))
+    ),
+    heroInk = Color(0xFF00363D),
+    heroSub = Color(0xFF1C5056),
+    ok = Color(0xFF146C2E),
+    okSoft = Color(0xFFC4EED0),
+    okLine = Color(0xFF81C995),
+    okText = Color(0xFF0B4B1F),
+    warn = Color(0xFF8C5000),
+    warnSoft = Color(0xFFFFDDB3),
+    warnLine = Color(0xFFF0B96B),
+    danger = Color(0xFFBA1A1A),
+    dangerSoft = Color(0xFFFFDAD6),
+    dangerLine = Color(0xFFF2B8B5),
+    dangerText = Color(0xFF690005),
+    btnBrush = SolidColor(Color(0xFF006874)),
     btnFg = Color(0xFFFFFFFF),
-    btnInkBg = Color(0xFF101828),
+    btnInkBg = Color(0xFF111C1E),
     btnInkFg = Color(0xFFFFFFFF),
-    barBg = Color(0xFFFFFFFF),
+    barBg = Color(0xFFF4F8F7),
+    navBg = Color(0xFFEAF2F1),
     bezel = Color(0xFF181A1F),
+    switchOffTrack = Color(0xFFC8D5D7),
     sheetBg = Color(0xFFFFFFFF),
-    sheetInk = Color(0xFF101828),
-    gateBrush = SolidColor(Color(0xFF18181B)),
+    sheetInk = Color(0xFF111C1E),
+    gateBrush = Brush.verticalGradient(
+        colors = listOf(Color(0xFF0D2429), Color(0xFF133239))
+    ),
 )
 
-/** Colores del estilo activo. Las pantallas leen de acá: `LocalMikudColors.current`. */
-val LocalMikudColors = staticCompositionLocalOf { AuroraDark }
+/** DARK — Google Material You Dark counterpart. */
+val MikudDarkColors = MikudColors(
+    isDark = true,
+    bg = Color(0xFF0E1415),
+    backgroundBrush = SolidColor(Color(0xFF0E1415)),
+    surface = Color(0xFF172022),
+    surfaceSub = Color(0xFF202C2F),
+    line = Color(0xFF2B3A3E),
+    lineStrong = Color(0xFF3E5258),
+    ink = Color(0xFFE6EFF0),
+    muted = Color(0xFF99AEB2),
+    acc = Color(0xFF4FD8EB),
+    accSoft = Color(0xFF004F58),
+    accText = Color(0xFFA0F0FC),
+    onAcc = Color(0xFF00363D),
+    heroBrush = Brush.linearGradient(
+        colors = listOf(Color(0xFF004F58), Color(0xFF123B36))
+    ),
+    heroInk = Color(0xFFE6F7F8),
+    heroSub = Color(0xFFB2DCE0),
+    ok = Color(0xFF6DD58C),
+    okSoft = Color(0xFF0F381E),
+    okLine = Color(0xFF1F5C34),
+    okText = Color(0xFFC4EED0),
+    warn = Color(0xFFFFB951),
+    warnSoft = Color(0xFF3D2800),
+    warnLine = Color(0xFF6B4500),
+    danger = Color(0xFFFFB4AB),
+    dangerSoft = Color(0xFF4A1412),
+    dangerLine = Color(0xFF7D2622),
+    dangerText = Color(0xFFFFDAD6),
+    btnBrush = SolidColor(Color(0xFF4FD8EB)),
+    btnFg = Color(0xFF00363D),
+    btnInkBg = Color(0xFF4FD8EB),
+    btnInkFg = Color(0xFF00363D),
+    barBg = Color(0xFF0E1415),
+    navBg = Color(0xFF141C1E),
+    bezel = Color(0xFF04060B),
+    switchOffTrack = Color(0xFF324246),
+    sheetBg = Color(0xFF172022),
+    sheetInk = Color(0xFFE6EFF0),
+    gateBrush = Brush.verticalGradient(
+        colors = listOf(Color(0xFF091214), Color(0xFF102024))
+    ),
+)
 
-/** Acceso corto a los tokens del estilo activo dentro de cualquier @Composable: `mikudColors().surface`. */
+// Backwards-compatible aliases kept for any references to previous palette names.
+val AuroraDark: MikudColors = MikudDarkColors
+val ModernoLight: MikudColors = MikudLightColors
+
+val LocalMikudColors = staticCompositionLocalOf { MikudLightColors }
+
 @Composable
-@androidx.compose.runtime.ReadOnlyComposable
+@ReadOnlyComposable
 fun mikudColors(): MikudColors = LocalMikudColors.current
 
 /**
- * Estado del interruptor claro/oscuro. Persistente en las prefs del MDM.
- * Es un estado de Compose: al cambiarlo, todas las pantallas se recomponen con el otro estilo.
+ * Light/dark mode toggle state persisted in MDM preferences.
+ * Defaults to Light (Google Material You).
  */
 object MikudMode {
     private const val KEY = "mikud_dark_mode"
-    var isDark by mutableStateOf(true)
+    var isDark by mutableStateOf(false)
         private set
 
     fun init(context: Context) {
         isDark = try {
-            org.mikud.app.util.PrefsHelper.getMdmPrefs(context).getBoolean(KEY, true)
+            org.mikud.app.util.PrefsHelper.getMdmPrefs(context).getBoolean(KEY, false)
         } catch (_: Throwable) {
-            true
+            false
         }
     }
 
@@ -189,32 +217,34 @@ object MikudMode {
     fun toggle(context: Context) = set(context, !isDark)
 }
 
-/** Deriva el ColorScheme de Material 3 desde los tokens, para que los componentes estándar sigan el estilo. */
 private fun MikudColors.toColorScheme(): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = acc,
         onPrimary = onAcc,
         primaryContainer = accSoft,
-        onPrimaryContainer = acc,
+        onPrimaryContainer = accText,
         secondary = acc,
         onSecondary = onAcc,
         secondaryContainer = accSoft,
-        onSecondaryContainer = acc,
-        tertiary = acc,
+        onSecondaryContainer = accText,
+        tertiary = ok,
+        onTertiary = if (isDark) Color(0xFF003915) else Color(0xFFFFFFFF),
+        tertiaryContainer = okSoft,
+        onTertiaryContainer = okText,
         background = bg,
         onBackground = ink,
         surface = surface,
         onSurface = ink,
         surfaceVariant = surfaceSub,
         onSurfaceVariant = muted,
-        surfaceContainerLowest = surfaceSub,
+        surfaceContainerLowest = surface,
         surfaceContainerLow = surface,
-        surfaceContainer = surface,
+        surfaceContainer = navBg,
         surfaceContainerHigh = surfaceSub,
         surfaceContainerHighest = surfaceSub,
         error = danger,
-        onError = if (isDark) Color(0xFF450A0A) else Color(0xFFFFFFFF),
+        onError = if (isDark) Color(0xFF690005) else Color(0xFFFFFFFF),
         errorContainer = dangerSoft,
         onErrorContainer = dangerText,
         outline = lineStrong,
@@ -223,11 +253,11 @@ private fun MikudColors.toColorScheme(): ColorScheme {
 }
 
 private val MikudM3Shapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
@@ -240,27 +270,55 @@ fun isCompactScreen(): Boolean {
 fun mikudSwitchColors(): SwitchColors {
     val c = LocalMikudColors.current
     return SwitchDefaults.colors(
-        checkedThumbColor = Color(0xFFFFFFFF),
+        checkedThumbColor = if (c.isDark) c.onAcc else Color(0xFFFFFFFF),
         checkedTrackColor = c.acc,
         checkedBorderColor = c.acc,
-        uncheckedThumbColor = c.muted,
-        uncheckedTrackColor = c.surfaceSub,
-        uncheckedBorderColor = c.line
+        uncheckedThumbColor = if (c.isDark) c.muted else Color(0xFFFFFFFF),
+        uncheckedTrackColor = c.switchOffTrack,
+        uncheckedBorderColor = Color.Transparent,
+        disabledCheckedThumbColor = (if (c.isDark) c.onAcc else Color(0xFFFFFFFF)).copy(alpha = 0.6f),
+        disabledCheckedTrackColor = c.acc.copy(alpha = 0.4f),
+        disabledCheckedBorderColor = Color.Transparent,
+        disabledUncheckedThumbColor = c.muted.copy(alpha = 0.5f),
+        disabledUncheckedTrackColor = c.switchOffTrack.copy(alpha = 0.5f),
+        disabledUncheckedBorderColor = Color.Transparent,
     )
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 /**
- * Tema raíz de la app. Elige la paleta según [MikudMode] y la expone por [LocalMikudColors]
- * y por el ColorScheme de Material. Al togglear el modo, todo se recompone.
+ * Root theme wrapper. Picks [MikudLightColors] or [MikudDarkColors] from [MikudMode],
+ * exposes tokens via [LocalMikudColors], and keeps system bar colors/icons in sync.
  */
 @Composable
 fun MikudM3Theme(content: @Composable () -> Unit) {
-    val colors = if (MikudMode.isDark) AuroraDark else ModernoLight
+    val colors = if (MikudMode.isDark) MikudDarkColors else MikudLightColors
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            try {
+                val activity = view.context.findActivity() ?: return@SideEffect
+                val window = activity.window ?: return@SideEffect
+                @Suppress("DEPRECATION")
+                window.statusBarColor = colors.bg.toArgb()
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = colors.navBg.toArgb()
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !colors.isDark
+                controller.isAppearanceLightNavigationBars = !colors.isDark
+            } catch (_: Throwable) { }
+        }
+    }
     CompositionLocalProvider(LocalMikudColors provides colors) {
         MaterialTheme(
             colorScheme = colors.toColorScheme(),
             shapes = MikudM3Shapes,
-            content = content
+            content = content,
         )
     }
 }

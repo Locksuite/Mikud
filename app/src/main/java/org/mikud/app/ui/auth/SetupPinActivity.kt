@@ -11,28 +11,56 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.*
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -42,7 +70,12 @@ import org.mikud.app.security.PinManager
 import org.mikud.app.security.SessionManager
 import org.mikud.app.ui.dashboard.DashboardActivity
 import org.mikud.app.ui.provisioning.MultimediaProvisioningDialog
+import org.mikud.app.ui.theme.MikudBrandBadge
 import org.mikud.app.ui.theme.MikudM3Theme
+import org.mikud.app.ui.theme.MikudPinDots
+import org.mikud.app.ui.theme.MikudPinKeypad
+import org.mikud.app.ui.theme.MikudStatusPill
+import org.mikud.app.ui.theme.isCompactScreen
 import org.mikud.app.ui.theme.mikudColors
 import org.mikud.app.util.LocaleManager
 
@@ -106,6 +139,7 @@ fun SetupPinScreen(onPinSet: (String) -> Unit) {
     var errorMessage by remember { mutableStateOf("") }
 
     val activePin = if (isConfirming) pin2 else pin1
+    val step = if (isConfirming) 2 else 1
     val headerText = stringResource(if (isConfirming) R.string.ui_setup_pin_confirm else R.string.ui_setup_pin_title)
     val subtext = stringResource(if (isConfirming) R.string.ui_setup_pin_confirm_hint else R.string.ui_setup_pin_hint)
     val pinLengthError = stringResource(R.string.ui_pin_length_error)
@@ -113,10 +147,54 @@ fun SetupPinScreen(onPinSet: (String) -> Unit) {
     val pinMismatchError = stringResource(R.string.ui_pin_mismatch)
 
     val mk = mikudColors()
-    val compact = LocalConfiguration.current.let { it.screenWidthDp < 360 || it.screenHeightDp < 600 }
-
+    val compact = isCompactScreen()
     val scrollState = rememberScrollState()
     val focusRequester = remember { FocusRequester() }
+
+    fun submitCurrentStep() {
+        errorMessage = ""
+        if (!isConfirming) {
+            if (pin1.length !in 4..16) {
+                errorMessage = pinLengthError
+            } else if (PinManager.isTrivialPin(pin1)) {
+                errorMessage = pinWeakError
+            } else {
+                isConfirming = true
+            }
+        } else {
+            if (pin1 == pin2) {
+                onPinSet(pin1)
+            } else {
+                errorMessage = pinMismatchError
+                isConfirming = false
+                pin1 = ""
+                pin2 = ""
+            }
+        }
+    }
+
+    fun appendDigit(digit: String) {
+        errorMessage = ""
+        if (isConfirming) {
+            if (pin2.length < 16) pin2 += digit
+        } else {
+            if (pin1.length < 16) pin1 += digit
+        }
+    }
+
+    fun backspace() {
+        errorMessage = ""
+        if (isConfirming) {
+            if (pin2.isNotEmpty()) pin2 = pin2.dropLast(1)
+        } else {
+            if (pin1.isNotEmpty()) pin1 = pin1.dropLast(1)
+        }
+    }
+
+    fun clearActive() {
+        errorMessage = ""
+        if (isConfirming) pin2 = "" else pin1 = ""
+    }
 
     LaunchedEffect(Unit) {
         delay(100L)
@@ -140,57 +218,33 @@ fun SetupPinScreen(onPinSet: (String) -> Unit) {
             .focusable()
             .onKeyEvent { keyEvent ->
                 if (keyEvent.type == KeyEventType.KeyDown) {
-                    errorMessage = ""
                     when (keyEvent.key) {
                         Key.Backspace -> {
-                            if (isConfirming) {
-                                if (pin2.isNotEmpty()) pin2 = pin2.dropLast(1)
-                            } else {
-                                if (pin1.isNotEmpty()) pin1 = pin1.dropLast(1)
-                            }
+                            backspace()
                             true
                         }
                         Key.Enter, Key.NumPadEnter -> {
-                            if (!isConfirming) {
-                                if (pin1.length !in 4..16) {
-                                    errorMessage = pinLengthError
-                                } else if (PinManager.isTrivialPin(pin1)) {
-                                    errorMessage = pinWeakError
-                                } else {
-                                    isConfirming = true
-                                }
-                            } else {
-                                if (pin1 == pin2) {
-                                    onPinSet(pin1)
-                                } else {
-                                    errorMessage = pinMismatchError
-                                    isConfirming = false
-                                    pin1 = ""
-                                    pin2 = ""
-                                }
-                            }
+                            submitCurrentStep()
                             true
                         }
                         Key.Escape -> {
-                            if (isConfirming) pin2 = "" else pin1 = ""
+                            clearActive()
                             true
                         }
                         else -> {
                             val codePoint = keyEvent.utf16CodePoint
                             if (codePoint > 0) {
                                 val char = codePoint.toChar()
-                                if (char.isDigit()) {
-                                    if (isConfirming) {
-                                        if (pin2.length < 16) pin2 += char
-                                    } else {
-                                        if (pin1.length < 16) pin1 += char
+                                when {
+                                    char.isDigit() -> {
+                                        appendDigit(char.toString())
+                                        true
                                     }
-                                    true
-                                } else if (char == 'c' || char == 'C') {
-                                    if (isConfirming) pin2 = "" else pin1 = ""
-                                    true
-                                } else {
-                                    false
+                                    char == 'c' || char == 'C' -> {
+                                        clearActive()
+                                        true
+                                    }
+                                    else -> false
                                 }
                             } else {
                                 false
@@ -201,27 +255,33 @@ fun SetupPinScreen(onPinSet: (String) -> Unit) {
                     false
                 }
             }
-            .padding(24.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 22.dp)
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
+        // Top bar: language pill + dialer button
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(
+            val isEn = LocaleManager.effectiveLanguageCode(context) == LocaleManager.LANG_EN
+            Surface(
                 onClick = {
                     LocaleManager.toggleHebrewEnglish(context)
                     (context as? Activity)?.recreate()
-                }
+                },
+                shape = RoundedCornerShape(999.dp),
+                color = mk.surfaceSub,
             ) {
-                val isEn = LocaleManager.effectiveLanguageCode(context) == LocaleManager.LANG_EN
                 Text(
                     text = if (isEn) "עברית" else "English",
-                    color = mk.acc,
+                    color = mk.accText,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
 
@@ -237,174 +297,148 @@ fun SetupPinScreen(onPinSet: (String) -> Unit) {
                     },
                     modifier = Modifier
                         .size(44.dp)
-                        .background(mk.surface.copy(alpha = 0.5f), shape = CircleShape)
+                        .clip(CircleShape)
+                        .background(mk.surfaceSub),
                 ) {
-                    Text("📞", fontSize = 16.sp)
+                    Icon(
+                        imageVector = Icons.Rounded.Call,
+                        contentDescription = stringResource(R.string.ui_emergency_call),
+                        tint = mk.ink,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
 
+        // Center header + step indicator
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = if (compact) 8.dp else 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Two-segment Material You step indicator
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(1, 2).forEach { n ->
+                    val segColor by animateColorAsState(
+                        targetValue = if (step >= n) mk.acc else mk.switchOffTrack,
+                        label = "setup_step_$n",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(6.dp)
+                            .width(if (step == n) 34.dp else 14.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(segColor),
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            MikudStatusPill(
+                text = stringResource(R.string.ui_setup_step_progress, step, 2),
+                containerColor = mk.accSoft,
+                contentColor = mk.accText,
+            )
+
+            Spacer(Modifier.height(if (compact) 14.dp else 20.dp))
+            MikudBrandBadge(size = if (compact) 52.dp else 64.dp)
+            Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
+
             Text(
                 text = stringResource(R.string.ui_app_name),
                 color = mk.acc,
-                fontSize = 28.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = headerText,
                 color = mk.ink,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center
+                fontSize = if (compact) 20.sp else 24.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = subtext,
                 color = mk.muted,
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
             )
+
             if (errorMessage.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
+                Spacer(Modifier.height(12.dp))
+                MikudStatusPill(
                     text = errorMessage,
-                    color = mk.danger,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
+                    containerColor = mk.dangerSoft,
+                    contentColor = mk.dangerText,
+                    icon = Icons.Rounded.ErrorOutline,
                 )
             }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val length = activePin.length
-            val displayLength = if (length > 4) length else 4
-            val dotSize = if (displayLength > 8) 10.dp else 14.dp
-            val dotMargin = if (displayLength > 8) 2.dp else 4.dp
-            for (i in 0 until displayLength) {
-                val filled = i < length
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = dotMargin)
-                        .size(dotSize)
-                        .clip(CircleShape)
-                        .background(if (filled) mk.acc else mk.surfaceSub)
-                )
-            }
-        }
-
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Column(
-                modifier = Modifier.padding(bottom = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                val keys = listOf(
-                    listOf("1", "2", "3"),
-                    listOf("4", "5", "6"),
-                    listOf("7", "8", "9"),
-                    listOf("C", "0", "OK")
-                )
-
-                keys.forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        row.forEach { key ->
-                            Button(
-                                onClick = {
-                                    errorMessage = ""
-                                    when (key) {
-                                        "C" -> {
-                                            if (isConfirming) pin2 = "" else pin1 = ""
-                                        }
-                                        "OK" -> {
-                                            if (!isConfirming) {
-                                                if (pin1.length in 4..16) {
-                                                    if (PinManager.isTrivialPin(pin1)) {
-                                                        errorMessage = pinWeakError
-                                                    } else {
-                                                        isConfirming = true
-                                                    }
-                                                } else {
-                                                    errorMessage = pinLengthError
-                                                }
-                                            } else {
-                                                if (pin1 == pin2) {
-                                                    onPinSet(pin1)
-                                                } else {
-                                                    errorMessage = pinMismatchError
-                                                    isConfirming = false
-                                                    pin1 = ""
-                                                    pin2 = ""
-                                                }
-                                            }
-                                        }
-                                        else -> {
-                                            val current = if (isConfirming) pin2 else pin1
-                                            if (current.length < 16) {
-                                                if (isConfirming) pin2 += key else pin1 += key
-                                            }
-                                        }
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (key == "OK") mk.acc else mk.surface,
-                                    contentColor = if (key == "OK") mk.onAcc else mk.ink
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .size(if (compact) 58.dp else 72.dp)
-                                    .padding(4.dp)
-                            ) {
-                                Text(
-                                    text = key,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
-        }
-
-        if (!isDeviceOwner && !isOfflineRom) {
-            OutlinedButton(
-                onClick = { showMultimediaDialog = true },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = mk.acc),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = stringResource(R.string.ui_setup_easy_install),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-
-        if (showMultimediaDialog) {
-            MultimediaProvisioningDialog(
-                onDismiss = { showMultimediaDialog = false },
-                onActivated = {
-                    isDeviceOwner = true
-                    showMultimediaDialog = false
-                    Toast.makeText(context, context.getString(R.string.ui_setup_device_owner_ok), Toast.LENGTH_LONG).show()
-                }
+            Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
+            MikudPinDots(
+                length = activePin.length,
+                minSlots = 4,
+                onBackspace = { backspace() },
             )
         }
+
+        // Keypad + optional multimedia setup button
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            MikudPinKeypad(
+                compact = compact,
+                onDigit = { appendDigit(it) },
+                onClear = { clearActive() },
+                onConfirm = { submitCurrentStep() },
+            )
+
+            if (!isDeviceOwner && !isOfflineRom) {
+                FilledTonalButton(
+                    onClick = { showMultimediaDialog = true },
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = mk.surfaceSub,
+                        contentColor = mk.accText,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Build,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.ui_setup_easy_install),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showMultimediaDialog) {
+        MultimediaProvisioningDialog(
+            onDismiss = { showMultimediaDialog = false },
+            onActivated = {
+                isDeviceOwner = true
+                showMultimediaDialog = false
+                Toast.makeText(context, context.getString(R.string.ui_setup_device_owner_ok), Toast.LENGTH_LONG).show()
+            },
+        )
     }
 }

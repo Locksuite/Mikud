@@ -111,7 +111,7 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
 | `update/HageziListManager.kt`, `GitHubReleaseChecker.kt`, `ReleaseVersion.kt` | Actualización opt-in de listas HaGeZi por categoría y comprobación opcional de releases si `MIKUD_UPDATE_REPO` no está vacío. |
 | `provisioning/` | Alta por QR, ADB inalámbrico sin PC (Android 11+: TLS 1.3 + SPAKE2 + `A_STLS`), ADB TCP local, root y `RomAutoEnroll`. |
 | `diag/*` | Diagnóstico local (sin subida remota): `DiagLog`, `DiagStore`, `DiagSanitizer`, `DiagCollector`, `DiagExits`, `AnrTraceHead`. |
-| `ui/*` | Compose Material 3 bilingüe HE/EN (`LoginActivity`, `SetupPinActivity`, `DashboardActivity`, `EmergencyActivity`, `GoogleVerificationActivity`, `BlockAccessibilityActivity`, `MultimediaProvisioningDialog`). |
+| `ui/*` | Compose Material You (M3) bilingüe HE/EN (`MikudTheme`, `MikudComponents`, `LoginActivity`, `SetupPinActivity`, `DashboardActivity`, `HomeTabContent`, `AppsTabContent`, `FiltersTabContent`, `SystemTabContent`, `ProfilesCard`, `PlayStoreModeGroup`, `WhitelistTabContent`, `EmergencyActivity`, `GoogleVerificationActivity`, `BlockAccessibilityActivity`, `MultimediaProvisioningDialog`). |
 
 ### Sitio estático, herramientas y CI/CD
 
@@ -197,19 +197,24 @@ node --check docs\installer\js\*.js
 - `app/src/main/java/org/mikud/app/provisioning/QrProvisioningActivities.kt:20` conserva en comentario la URL vieja `github.com/mikud/mikud/...`; actualizar al repo final `github.com/Locksuite/Mikud` cuando se toque ese archivo.
 - Confirmar respaldo offline fuera de la PC de `C:\Users\israe\mikud-keys\` (si se pierde el keystore, no se pueden actualizar equipos ya instalados; si se pierde `sos_private_seed.b64`, no se pueden firmar desafíos SOS).
 
+**B.9 — Validar rediseño UI/UX Material You en equipo real.** Confirmar en dispositivo físico (incluyendo pantallas compactas de ~320 dp): toggle Light/Dark (`MikudMode`, por defecto Light), layouts HE (RTL) y EN (LTR), navegación inferior de 4 destinos (`Inicio`, `Apps`, `Filtros`, `Sistema`), tarjetas de políticas colapsables con búsqueda y auto-expansión, `LoginActivity` / `SetupPinActivity`, `EmergencyActivity` (SOS), `BlockAccessibilityActivity`, `MultimediaProvisioningDialog` (contraste de alerta `pendingRestore`), y que todos los flujos SAF / `MANAGE_EXTERNAL_STORAGE` mantengan la sesión abierta sin regresiones.
+
 ---
 
 ## C. BITÁCORA — última sesión conocida
 
 *(Se reemplaza en cada cierre de sesión, no se acumula.)*
 
-**29/12 — Corrección de `transferOut` en WebADB tras prueba real en `alps QEMAY-QM01` (Android 13 / SDK 33).**
+**29/12 — Rediseño completo de UI/UX a Google Material You (M3 Expressive).**
 
-- En la prueba real de `https://locksuite.github.io/Mikud/installer/`, el APK `v1.0.0` se precargó solo (`SHA-256` OK), se instaló y activó `Device Owner`, pero `transferOut` falló al lanzar 10 comandos de permisos seguidos tras `dpm set-device-owner`.
-- Causa raíz: en `docs/installer/js/webadb.js`, `Adb.Message.send` no encadenaba `seq = seq.then(() => device.send(data))` (el header resolvía antes de enviar el payload) y `Transport.prototype.send` no serializaba llamadas `transferOut`.
-- Arreglado:
-  - `docs/installer/js/webadb.js`: cola `_sendQueue` en `Transport`, `return this.device.close()`, slice seguro de `ArrayBufferView` y `seq = seq.then(...)`.
-  - `docs/installer/js/adb-flow.js` + `i18n.js`: `grantPermissionsAndA11y()` agrupa permisos en 1 solo `shell()` + 1 escritura combinada de accesibilidad; timeout de 20 s en `shell()`; preserva estado si `disconnect` llega durante `state.busy`; auto-reconexión USB (`tryAutoReconnectUsb`) post-DO y aviso claro en HE/EN (`usbDroppedAfterDo`) en lugar de error rojo crudo si el cable cae tras activar Device Owner.
-- Verificado localmente: `node --check` `6/6`, paridad i18n HE/EN (`107` claves), IDs HTML (`65`) y claves `t()` (`66`) OK, cero cadenas prohibidas en `docs/`.
-- Contexto previo del 28/12 ya publicado en `cbec60a`: `docs/installer/downloads/mikud.apk` (`v1.0.0`, `5,682,121 B`, SHA-256 `480c7fea3a491fa32661b65232b557857c0095b272e9c74a471392f3e93ee8e8`, `packageChecksum` `SAx_6jpJH6MmYbZSMrVXhXwAlbJy6cdKRxOS8-k-6Og`) e instalador connect-first.
-- Siguiente paso: reconectar el `alps QEMAY-QM01` (ya tiene Device Owner) y tocar **Update / Repair Permissions** para completar accesibilidad/Health Check, y continuar pruebas `B.2`–`B.7`.
+- Se rediseñaron todas las pantallas de `app/src/main/java/org/mikud/app/ui/` inspiradas en la Opción 1 (Google Material You), manteniendo 100 % de la lógica, contratos públicos y nombres reales de dominio, sin tocar ningún archivo de backend (`mdm/`, `service/`, `dns/`, `security/`, `provisioning/`, `receiver/`, `update/`, `util/`, `worker/`, `widget/`, `diag/`, `AndroidManifest.xml`).
+- Tema claro por defecto (`#F4F8F7` / `#006874`) con modo oscuro a juego (`#0E1415` / `#4FD8EB`) en `MikudTheme.kt` y actualización de `themes.xml`. Se crearon componentes reutilizables M3 en `MikudComponents.kt` (`MikudCard`, `MikudTonalCard`, `MikudSectionHeader`, `MikudIconBadge`, `MikudBrandBadge`, `MikudStatusPill`, `MikudSearchField`, `MikudSwitchRow`, `MikudNavRow`, `MikudSegmentedBar`, `MikudExpandableGroupCard`, `MikudPinDots`, `MikudPinKeypad`).
+- Dashboard modularizado en **4 destinos de navegación inferior** (`DashboardActivity.kt` + `HomeTabContent.kt`, `AppsTabContent.kt`, `FiltersTabContent.kt`, `SystemTabContent.kt`) junto con el rediseño de `ProfilesCard.kt`, `PlayStoreModeGroup.kt`, `WhitelistTabContent.kt`, `SetupPinActivity.kt`, `LoginActivity.kt`, `GoogleQrScanner.kt`, `EmergencyActivity.kt`, `BlockAccessibilityActivity.kt` y `MultimediaProvisioningDialog.kt`.
+- **Bugs corregidos en el camino:**
+  - `DashboardActivity.setContent` ahora envuelve correctamente el árbol en `MikudM3Theme { ... }` para que el cambio claro/oscuro aplique en vivo.
+  - `whatsappBlockVideoGif` (`MANAGE_EXTERNAL_STORAGE`) y los launchers SAF de perfiles/respaldos ahora marcan `DashboardActivity.isLaunchingInternalFlow = true` para evitar cierres de sesión inesperados al volver de Settings/selector de archivos.
+  - En `MultimediaProvisioningDialog.kt`, la alerta de restauración pendiente de cuentas pasó de texto `mk.ink` sobre `mk.danger` sólido a `mk.dangerSoft` + `mk.dangerText` (contraste legible en ambos temas).
+  - Se usaron íconos `Icons.AutoMirrored.Rounded.*` en `Chat` y `OpenInNew` para RTL correcto en hebreo, y se ajustó el contraste del escáner QR en modo claro.
+- **Strings:** paridad exacta verificada entre `values/`, `values-he/` y `values-iw/` (`strings_ui.xml`) y nuevas claves mínimas en `values-en/strings_ui.xml` (+ descripción actualizada `ui_profiles_explain` con los 3 perfiles).
+- **Verificado localmente:** 124/124 llamadas originales a `policyManager` preservadas (+4 nuevas en Home/Perfiles), `:app:testDebugUnitTest` y `:app:assembleDebug` en verde (`BUILD SUCCESSFUL`). Queda pendiente prueba visual/funcional en equipo físico (`B.9`, además de `B.2`–`B.8`).
+

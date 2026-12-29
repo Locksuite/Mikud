@@ -542,7 +542,7 @@
     <string name="ui_pin_length_error">The PIN must have 4 to 16 digits</string>
     <string name="ui_pin_mismatch">The PINs do not match. Try again.</string>
     <string name="ui_pin_weak">PIN too weak (no sequences or repeated digits)</string>
-    <string name="ui_profiles_explain">Pick one of two modes: \"No internet\" blocks all internet access, and \"Selected apps online\" allows internet only for the apps on the list.</string>
+    <string name="ui_profiles_explain">Choose how internet works on this device: No internet, Selected apps online, or Filtered internet (DNS).</string>
     <string name="ui_ps_closed">Closed</string>
     <string name="ui_ps_closed_desc">No catalog apps are offered.</string>
     <string name="ui_ps_kosher">Kosher</string>
@@ -730,4 +730,28 @@
     <string name="ui_wl_turn_off">Turn off</string>
     <string name="ui_wl_upload">📤 Upload .txt/.docx</string>
     <string name="ui_yes">Yes</string>
+
+    <!-- Material You UI labels -->
+    <string name="ui_nav_filters">Filters</string>
+    <string name="ui_home_layers_title">Protection layers</string>
+    <string name="ui_home_layer_os">System (Device Owner)</string>
+    <string name="ui_home_layer_os_sub">System policies and anti-uninstall</string>
+    <string name="ui_home_layer_vpn">Local network (VPN DNS)</string>
+    <string name="ui_home_layer_vpn_sub">On-device local domain filtering</string>
+    <string name="ui_home_layer_visual">Visual filter (Accessibility)</string>
+    <string name="ui_home_layer_visual_sub">Embedded browser blocking and Play Store guard</string>
+    <string name="ui_home_quick_actions">Quick actions</string>
+    <string name="ui_home_protected">Device protected</string>
+    <string name="ui_home_attention">Needs attention</string>
+    <string name="ui_home_active_profile">Active profile</string>
+    <string name="ui_home_change_profile">Change</string>
+    <string name="ui_home_no_profile">Custom configuration</string>
+    <string name="ui_pol_cat_browsing_ai">Browsing, Chrome &amp; AI</string>
+    <string name="ui_pol_cat_adblock_hagezi">AdBlock &amp; HaGeZi lists</string>
+    <string name="ui_sys_security_release">Security &amp; release</string>
+    <string name="ui_sys_sos_open">Emergency release SOS (*#*#76700#*#*)</string>
+    <string name="ui_sys_backups_title">Saved profiles &amp; backups (.mikud)</string>
+    <string name="ui_setup_step_progress">Step %1$d of %2$d</string>
+    <string name="ui_pin_backspace">Delete digit</string>
+    <string name="ui_wl_enable_prompt">Turn on whitelist mode to manage allowed apps and domains on this device.</string>
 </resources>

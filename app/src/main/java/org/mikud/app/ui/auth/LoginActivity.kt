@@ -11,34 +11,73 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.GppMaybe
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -51,6 +90,8 @@ import org.mikud.app.R
 import org.mikud.app.diag.DiagLog
 import org.mikud.app.mdm.AppController
 import org.mikud.app.mdm.AppInfoData
+import org.mikud.app.mdm.EnrollmentProfiles
+import org.mikud.app.mdm.GracePeriodManager
 import org.mikud.app.mdm.PolicyManager
 import org.mikud.app.provisioning.RomAutoEnroll
 import org.mikud.app.security.LockoutState
@@ -63,7 +104,14 @@ import org.mikud.app.ui.dashboard.DashboardActivity
 import org.mikud.app.ui.emergency.EmergencyActivity
 import org.mikud.app.ui.ltr
 import org.mikud.app.ui.provisioning.MultimediaProvisioningDialog
+import org.mikud.app.ui.theme.MikudBrandBadge
 import org.mikud.app.ui.theme.MikudM3Theme
+import org.mikud.app.ui.theme.MikudPinDots
+import org.mikud.app.ui.theme.MikudPinKeypad
+import org.mikud.app.ui.theme.MikudSearchField
+import org.mikud.app.ui.theme.MikudStatusPill
+import org.mikud.app.ui.theme.MikudTonalCard
+import org.mikud.app.ui.theme.isCompactScreen
 import org.mikud.app.ui.theme.mikudColors
 import org.mikud.app.util.LocaleManager
 import org.mikud.app.util.UpdateFlowManager
@@ -132,6 +180,9 @@ fun LoginScreen(
     var isSuspended by remember {
         mutableStateOf(try { PolicyManager(context).isMikudSuspended() } catch (_: Throwable) { false })
     }
+    var activeProfileLabel by remember {
+        mutableStateOf(resolveActiveProfileLabel(context))
+    }
     var showMultimediaDialog by remember { mutableStateOf(false) }
 
     fun closePinInput() {
@@ -155,6 +206,25 @@ fun LoginScreen(
         }
     }
 
+    fun submitPin() {
+        if (lockoutTimeRemaining > 0 || inputPin.isEmpty()) return
+        if (PinManager.verifyPin(context, inputPin)) {
+            PinManager.resetAttempts(context)
+            onLoginSuccess()
+        } else {
+            inputPin = ""
+            when (val status = PinManager.recordFailedAttempt(context)) {
+                LockoutStatus.LockedOut -> {
+                    updateLockoutState()
+                    Toast.makeText(context, context.getString(R.string.ui_login_locked_5m), Toast.LENGTH_LONG).show()
+                }
+                is LockoutStatus.Warning -> {
+                    warningText = context.getString(R.string.ui_incorrect_pin_attempts, status.remainingAttempts)
+                }
+            }
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -164,6 +234,7 @@ fun LoginScreen(
                     val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
                     isDeviceOwner = dpm.isDeviceOwnerApp(context.packageName)
                     isSuspended = PolicyManager(context).isMikudSuspended()
+                    activeProfileLabel = resolveActiveProfileLabel(context)
                 } catch (_: Throwable) {}
                 delay(if (lockoutTimeRemaining > 0) 1000L else 3000L)
             }
@@ -171,8 +242,7 @@ fun LoginScreen(
     }
 
     val mk = mikudColors()
-    val compact = LocalConfiguration.current.let { it.screenWidthDp < 360 || it.screenHeightDp < 600 }
-
+    val compact = isCompactScreen()
     val scrollState = rememberScrollState()
     val focusRequester = remember { FocusRequester() }
 
@@ -189,40 +259,53 @@ fun LoginScreen(
         closePinInput()
     }
 
+    val isProtected = isDeviceOwner && !isSuspended
+    val statusText = when {
+        !isDeviceOwner -> stringResource(R.string.ui_login_setup_needed)
+        isSuspended -> stringResource(R.string.ui_login_protection_paused)
+        else -> stringResource(R.string.ui_login_active_protection)
+    }
+
     if (!showPinInput) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(mk.bg)
-                .padding(24.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Top bar: language switch + emergency dialer + admin gear
+            // Top bar: language pill + dialer + admin gear
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
+                val isEn = LocaleManager.effectiveLanguageCode(context) == LocaleManager.LANG_EN
+                Surface(
                     onClick = {
                         LocaleManager.toggleHebrewEnglish(context)
                         (context as? Activity)?.recreate()
-                    }
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    color = mk.surfaceSub,
                 ) {
-                    val isEn = LocaleManager.effectiveLanguageCode(context) == LocaleManager.LANG_EN
                     Text(
                         text = if (isEn) "עברית" else "English",
-                        color = mk.acc,
+                        color = mk.accText,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     if (!isOfflineRom) {
                         IconButton(
                             onClick = {
@@ -234,82 +317,187 @@ fun LoginScreen(
                                 } catch (_: Exception) {}
                             },
                             modifier = Modifier
-                                .size(48.dp)
-                                .background(mk.surface.copy(alpha = 0.5f), shape = CircleShape)
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(mk.surfaceSub),
                         ) {
-                            Text("📞", fontSize = 18.sp)
+                            Icon(
+                                imageVector = Icons.Rounded.Call,
+                                contentDescription = stringResource(R.string.ui_emergency_call),
+                                tint = mk.ink,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
-
-                        Spacer(modifier = Modifier.width(8.dp))
                     }
 
                     IconButton(
                         onClick = { showPinInput = true },
                         modifier = Modifier
-                            .size(48.dp)
-                            .background(mk.surface.copy(alpha = 0.5f), shape = CircleShape)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(mk.surfaceSub),
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Settings,
+                            imageVector = Icons.Rounded.Settings,
                             contentDescription = stringResource(R.string.ui_settings_title),
-                            tint = mk.ink
+                            tint = mk.acc,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(Modifier.height(if (compact) 16.dp else 28.dp))
 
-            // Center logo and honest live status
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+            // Material You Hero Status Card
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = mk.surface,
+                shadowElevation = if (mk.isDark) 0.dp else 1.dp,
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_logo),
-                    contentDescription = stringResource(R.string.ui_logo_cd),
+                Column(
                     modifier = Modifier
-                        .size(if (compact) 84.dp else 132.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(mk.surface)
-                        .padding(20.dp)
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = stringResource(R.string.ui_app_name),
-                    color = mk.ink,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                val statusText = when {
-                    !isDeviceOwner -> stringResource(R.string.ui_login_setup_needed)
-                    isSuspended -> stringResource(R.string.ui_login_protection_paused)
-                    else -> stringResource(R.string.ui_login_active_protection)
+                        .fillMaxWidth()
+                        .background(mk.heroBrush)
+                        .padding(horizontal = 24.dp, vertical = if (compact) 24.dp else 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    MikudBrandBadge(size = if (compact) 68.dp else 84.dp)
+                    Spacer(Modifier.height(if (compact) 14.dp else 20.dp))
+                    Text(
+                        text = stringResource(R.string.ui_app_name),
+                        color = mk.heroInk,
+                        fontSize = if (compact) 26.sp else 32.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    MikudStatusPill(
+                        text = statusText,
+                        containerColor = when {
+                            !isDeviceOwner -> mk.warnSoft
+                            isSuspended -> mk.dangerSoft
+                            else -> mk.okSoft
+                        },
+                        contentColor = when {
+                            !isDeviceOwner -> mk.warn
+                            isSuspended -> mk.dangerText
+                            else -> mk.okText
+                        },
+                        icon = when {
+                            isProtected -> Icons.Rounded.VerifiedUser
+                            else -> Icons.Rounded.GppMaybe
+                        },
+                    )
+                    if (isDeviceOwner && activeProfileLabel.isNotBlank()) {
+                        Spacer(Modifier.height(14.dp))
+                        HorizontalDivider(color = mk.heroInk.copy(alpha = 0.12f))
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = activeProfileLabel,
+                            color = mk.heroSub,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
-                val statusColor = if (isDeviceOwner && !isSuspended) mk.ok else mk.warn
-                Text(
-                    text = statusText,
-                    color = statusColor,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center
-                )
             }
 
-            Spacer(modifier = Modifier.height(36.dp))
+            Spacer(Modifier.height(if (compact) 20.dp else 32.dp))
 
-            // Bottom action buttons and version
+            // Primary actions + version
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val pInfo = try {
-                    context.packageManager.getPackageInfo(context.packageName, 0)
-                } catch (_: Exception) {
-                    null
+                Button(
+                    onClick = { showPinInput = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = mk.acc,
+                        contentColor = mk.onAcc,
+                    ),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.ui_settings_title),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                    )
+                }
+
+                if (!isOfflineRom && isDeviceOwner) {
+                    FilledTonalButton(
+                        onClick = { showAppUpdateDialog = true },
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = mk.surface,
+                            contentColor = mk.acc,
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.ui_login_update_apps),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+
+                if (!isDeviceOwner && !isOfflineRom) {
+                    FilledTonalButton(
+                        onClick = { showMultimediaDialog = true },
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = mk.surfaceSub,
+                            contentColor = mk.accText,
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Build,
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.ui_setup_easy_install),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                val pInfo = remember {
+                    try {
+                        context.packageManager.getPackageInfo(context.packageName, 0)
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
                 val currentVersionName = pInfo?.versionName ?: "1.0.0"
                 val currentVersionCode = if (pInfo != null) {
@@ -322,69 +510,11 @@ fun LoginScreen(
                 } else {
                     0
                 }
-
-                Button(
-                    onClick = { showPinInput = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
-                    modifier = Modifier.fillMaxWidth(0.85f),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.ui_settings_title),
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                if (!isOfflineRom && isDeviceOwner) {
-                    OutlinedButton(
-                        onClick = { showAppUpdateDialog = true },
-                        modifier = Modifier.fillMaxWidth(0.85f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.ui_login_update_apps),
-                            color = mk.acc,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                if (!isDeviceOwner && !isOfflineRom) {
-                    Button(
-                        onClick = { showMultimediaDialog = true },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = mk.surfaceSub,
-                            contentColor = mk.acc
-                        ),
-                        modifier = Modifier.fillMaxWidth(0.85f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.ui_setup_easy_install),
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-
-                if (showMultimediaDialog) {
-                    MultimediaProvisioningDialog(
-                        onDismiss = { showMultimediaDialog = false },
-                        onActivated = {
-                            isDeviceOwner = true
-                            showMultimediaDialog = false
-                            Toast.makeText(context, context.getString(R.string.ui_setup_device_owner_ok), Toast.LENGTH_LONG).show()
-                        }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
                 Text(
                     text = "${stringResource(R.string.ui_app_name)} " + "v$currentVersionName ($currentVersionCode)".ltr(),
                     color = mk.muted,
                     fontSize = 12.sp,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
                 )
             }
         }
@@ -398,34 +528,14 @@ fun LoginScreen(
                 .focusable()
                 .onKeyEvent { keyEvent ->
                     if (keyEvent.type == KeyEventType.KeyDown) {
-                        val isLocked = lockoutTimeRemaining > 0
-                        if (isLocked) return@onKeyEvent false
-
+                        if (lockoutTimeRemaining > 0) return@onKeyEvent false
                         when (keyEvent.key) {
                             Key.Backspace -> {
-                                if (inputPin.isNotEmpty()) {
-                                    inputPin = inputPin.dropLast(1)
-                                }
+                                if (inputPin.isNotEmpty()) inputPin = inputPin.dropLast(1)
                                 true
                             }
                             Key.Enter, Key.NumPadEnter -> {
-                                if (inputPin.isNotEmpty()) {
-                                    if (PinManager.verifyPin(context, inputPin)) {
-                                        PinManager.resetAttempts(context)
-                                        onLoginSuccess()
-                                    } else {
-                                        inputPin = ""
-                                        when (val status = PinManager.recordFailedAttempt(context)) {
-                                            LockoutStatus.LockedOut -> {
-                                                updateLockoutState()
-                                                Toast.makeText(context, context.getString(R.string.ui_login_locked_5m), Toast.LENGTH_LONG).show()
-                                            }
-                                            is LockoutStatus.Warning -> {
-                                                warningText = context.getString(R.string.ui_incorrect_pin_attempts, status.remainingAttempts)
-                                            }
-                                        }
-                                    }
-                                }
+                                submitPin()
                                 true
                             }
                             Key.Escape -> {
@@ -436,16 +546,16 @@ fun LoginScreen(
                                 val codePoint = keyEvent.utf16CodePoint
                                 if (codePoint > 0) {
                                     val char = codePoint.toChar()
-                                    if (char.isDigit()) {
-                                        if (inputPin.length < 16) {
-                                            inputPin += char
+                                    when {
+                                        char.isDigit() -> {
+                                            if (inputPin.length < 16) inputPin += char
+                                            true
                                         }
-                                        true
-                                    } else if (char == 'c' || char == 'C') {
-                                        inputPin = ""
-                                        true
-                                    } else {
-                                        false
+                                        char == 'c' || char == 'C' -> {
+                                            inputPin = ""
+                                            true
+                                        }
+                                        else -> false
                                     }
                                 } else {
                                     false
@@ -456,25 +566,30 @@ fun LoginScreen(
                         false
                     }
                 }
-                .padding(24.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 24.dp)
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
+            // Top bar: back + dialer
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
                     onClick = { closePinInput() },
                     modifier = Modifier
-                        .size(48.dp)
-                        .background(mk.surface.copy(alpha = 0.5f), shape = CircleShape)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(mk.surfaceSub),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(R.string.ui_back),
-                        tint = mk.ink
+                        tint = mk.ink,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
 
@@ -489,180 +604,125 @@ fun LoginScreen(
                             } catch (_: Exception) {}
                         },
                         modifier = Modifier
-                            .size(48.dp)
-                            .background(mk.surface.copy(alpha = 0.5f), shape = CircleShape)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(mk.surfaceSub),
                     ) {
-                        Text("📞", fontSize = 18.sp)
+                        Icon(
+                            imageVector = Icons.Rounded.Call,
+                            contentDescription = stringResource(R.string.ui_emergency_call),
+                            tint = mk.ink,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
             }
 
+            // Center title, status badge & dots
             Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = if (compact) 8.dp else 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 12.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_logo),
-                    contentDescription = stringResource(R.string.ui_logo_cd),
-                    modifier = Modifier
-                        .size(if (compact) 64.dp else 88.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(mk.surface)
-                        .padding(12.dp)
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
+                MikudBrandBadge(size = if (compact) 52.dp else 64.dp)
+                Spacer(Modifier.height(if (compact) 10.dp else 14.dp))
                 Text(
-                    text = stringResource(R.string.ui_app_name),
+                    text = stringResource(R.string.ui_login_enter_pin),
                     color = mk.ink,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
+                    fontSize = if (compact) 20.sp else 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
+                MikudStatusPill(
+                    text = statusText,
+                    containerColor = when {
+                        !isDeviceOwner -> mk.warnSoft
+                        isSuspended -> mk.dangerSoft
+                        else -> mk.okSoft
+                    },
+                    contentColor = when {
+                        !isDeviceOwner -> mk.warn
+                        isSuspended -> mk.dangerText
+                        else -> mk.okText
+                    },
+                    icon = if (isProtected) Icons.Rounded.CheckCircle else Icons.Rounded.GppMaybe,
+                )
 
                 if (lockoutTimeRemaining > 0) {
+                    Spacer(Modifier.height(10.dp))
                     val sec = (lockoutTimeRemaining / 1000) % 60
                     val min = (lockoutTimeRemaining / 1000 / 60)
-                    Text(
+                    MikudStatusPill(
                         text = stringResource(R.string.ui_login_try_again_in, "%02d:%02d".format(min, sec)),
-                        color = mk.danger,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
+                        containerColor = mk.dangerSoft,
+                        contentColor = mk.dangerText,
                     )
-                } else {
-                    Text(
-                        text = stringResource(R.string.ui_login_enter_pin),
-                        color = mk.muted,
-                        fontSize = 16.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                if (warningText.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
+                } else if (warningText.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    MikudStatusPill(
                         text = warningText,
-                        color = if (lockoutTimeRemaining > 0) mk.danger else mk.acc,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center
+                        containerColor = mk.dangerSoft,
+                        contentColor = mk.dangerText,
                     )
                 }
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val length = inputPin.length
-                val displayLength = if (length > 4) length else 4
-                val dotSize = if (displayLength > 8) 10.dp else 14.dp
-                val dotMargin = if (displayLength > 8) 2.dp else 4.dp
-                for (i in 0 until displayLength) {
-                    val filled = i < length
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = dotMargin)
-                            .size(dotSize)
-                            .clip(CircleShape)
-                            .background(if (filled) mk.acc else mk.surfaceSub)
-                    )
-                }
-            }
-
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Column(
-                    modifier = Modifier.padding(bottom = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    val keys = listOf(
-                        listOf("1", "2", "3"),
-                        listOf("4", "5", "6"),
-                        listOf("7", "8", "9"),
-                        listOf("C", "0", "OK")
-                    )
-
-                    keys.forEach { row ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            row.forEach { key ->
-                                val isLocked = lockoutTimeRemaining > 0
-                                Button(
-                                    onClick = {
-                                        if (isLocked) return@Button
-                                        when (key) {
-                                            "C" -> inputPin = ""
-                                            "OK" -> {
-                                                if (inputPin.isNotEmpty()) {
-                                                    if (PinManager.verifyPin(context, inputPin)) {
-                                                        PinManager.resetAttempts(context)
-                                                        onLoginSuccess()
-                                                    } else {
-                                                        inputPin = ""
-                                                        when (val status = PinManager.recordFailedAttempt(context)) {
-                                                            LockoutStatus.LockedOut -> {
-                                                                updateLockoutState()
-                                                                Toast.makeText(context, context.getString(R.string.ui_login_locked_5m), Toast.LENGTH_LONG).show()
-                                                            }
-                                                            is LockoutStatus.Warning -> {
-                                                                warningText = context.getString(R.string.ui_incorrect_pin_attempts, status.remainingAttempts)
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            else -> {
-                                                if (inputPin.length < 16) {
-                                                    inputPin += key
-                                                }
-                                            }
-                                        }
-                                    },
-                                    enabled = !isLocked,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (key == "OK") mk.acc else mk.surface,
-                                        contentColor = if (key == "OK") mk.onAcc else mk.ink,
-                                        disabledContainerColor = mk.surface.copy(alpha = 0.3f),
-                                        disabledContentColor = mk.muted
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .size(if (compact) 58.dp else 72.dp)
-                                        .padding(4.dp)
-                                ) {
-                                    Text(
-                                        text = key,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
+                Spacer(Modifier.height(if (compact) 14.dp else 22.dp))
+                MikudPinDots(
+                    length = inputPin.length,
+                    minSlots = 4,
+                    onBackspace = {
+                        if (lockoutTimeRemaining <= 0 && inputPin.isNotEmpty()) {
+                            inputPin = inputPin.dropLast(1)
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-                }
+                    },
+                )
             }
 
-            if (SosRelease.isConfigured()) {
-                TextButton(
-                    onClick = {
-                        context.startActivity(Intent(context, EmergencyActivity::class.java))
+            // Keypad + SOS link
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MikudPinKeypad(
+                    compact = compact,
+                    enabled = lockoutTimeRemaining <= 0,
+                    onDigit = { digit ->
+                        if (inputPin.length < 16) inputPin += digit
+                    },
+                    onClear = { inputPin = "" },
+                    onConfirm = { submitPin() },
+                )
+
+                if (SosRelease.isConfigured()) {
+                    TextButton(
+                        onClick = {
+                            context.startActivity(Intent(context, EmergencyActivity::class.java))
+                        },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ui_login_forgot_pin_sos),
+                            color = mk.acc,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                        )
                     }
-                ) {
-                    Text(
-                        text = stringResource(R.string.ui_login_forgot_pin_sos),
-                        color = mk.muted,
-                        fontSize = 13.sp
-                    )
                 }
             }
         }
+    }
+
+    if (showMultimediaDialog) {
+        MultimediaProvisioningDialog(
+            onDismiss = { showMultimediaDialog = false },
+            onActivated = {
+                isDeviceOwner = true
+                showMultimediaDialog = false
+                Toast.makeText(context, context.getString(R.string.ui_setup_device_owner_ok), Toast.LENGTH_LONG).show()
+            },
+        )
     }
 
     LaunchedEffect(showAppUpdateDialog) {
@@ -699,52 +759,59 @@ fun LoginScreen(
 
         AlertDialog(
             onDismissRequest = { showAppUpdateDialog = false },
+            containerColor = mk.surface,
+            shape = RoundedCornerShape(28.dp),
             title = {
                 Text(
                     text = stringResource(R.string.ui_login_update_apps),
                     color = mk.ink,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp
+                    fontSize = 20.sp,
                 )
             },
             text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Text(
                         text = stringResource(R.string.ui_login_update_desc),
                         color = mk.muted,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
 
                     if (!accessibilityReady) {
-                        Text(
-                            text = stringResource(R.string.ui_login_update_no_a11y),
-                            color = mk.warn,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        MikudTonalCard(
+                            containerColor = mk.warnSoft,
+                            cornerRadius = 14.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = mk.warn,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.ui_login_update_no_a11y),
+                                    color = mk.warn,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
                     }
 
-                    OutlinedTextField(
+                    MikudSearchField(
                         value = appUpdateSearch,
                         onValueChange = { appUpdateSearch = it },
-                        singleLine = true,
-                        placeholder = {
-                            Text(
-                                stringResource(R.string.ui_search_app),
-                                color = mk.muted
-                            )
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = mk.acc,
-                            unfocusedBorderColor = mk.line,
-                            focusedTextColor = mk.ink,
-                            unfocusedTextColor = mk.ink
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                        placeholder = stringResource(R.string.ui_search_app),
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
 
                     val updateListMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.42f)
                         .dp
@@ -753,7 +820,7 @@ fun LoginScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 120.dp, max = updateListMaxHeight),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         if (isUpdatableLoading) {
                             CircularProgressIndicator(color = mk.acc)
@@ -761,57 +828,75 @@ fun LoginScreen(
                             Text(
                                 text = stringResource(R.string.ui_no_apps_found),
                                 color = mk.muted,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
                             )
                         } else {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(filtered.size) { index ->
                                     val app = filtered[index]
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(mk.surface.copy(alpha = 0.5f), shape = RoundedCornerShape(12.dp))
-                                            .padding(12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = mk.surfaceSub,
+                                        modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(app.label, color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(app.packageName.ltr(), color = mk.muted, fontSize = 11.sp)
-                                        }
-                                        Button(
-                                            onClick = {
-                                                val error = UpdateFlowManager.start(
-                                                    context = context,
-                                                    packageName = app.packageName,
-                                                    source = UpdateFlowManager.SOURCE_LOCAL,
-                                                    cancelable = true
-                                                )
-                                                if (error != null) {
-                                                    Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-                                                } else {
-                                                    showAppUpdateDialog = false
-                                                }
-                                            },
-                                            enabled = accessibilityReady,
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = mk.acc,
-                                                contentColor = mk.onAcc,
-                                                disabledContainerColor = mk.surfaceSub,
-                                                disabledContentColor = mk.muted
-                                            ),
-                                            shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Text(
-                                                text = stringResource(R.string.ui_update),
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                Text(
+                                                    text = app.label,
+                                                    color = mk.ink,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 14.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = app.packageName.ltr(),
+                                                    color = mk.muted,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    val error = UpdateFlowManager.start(
+                                                        context = context,
+                                                        packageName = app.packageName,
+                                                        source = UpdateFlowManager.SOURCE_LOCAL,
+                                                        cancelable = true,
+                                                    )
+                                                    if (error != null) {
+                                                        Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                                                    } else {
+                                                        showAppUpdateDialog = false
+                                                    }
+                                                },
+                                                enabled = accessibilityReady,
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = mk.acc,
+                                                    contentColor = mk.onAcc,
+                                                    disabledContainerColor = mk.switchOffTrack,
+                                                    disabledContentColor = mk.muted,
+                                                ),
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.ui_update),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -825,12 +910,21 @@ fun LoginScreen(
                     Text(
                         text = stringResource(R.string.ui_close),
                         color = mk.acc,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             },
-            containerColor = mk.bg,
-            shape = RoundedCornerShape(18.dp)
         )
     }
+}
+
+private fun resolveActiveProfileLabel(context: Context): String = try {
+    if (GracePeriodManager.isActive(context)) {
+        EnrollmentProfiles.byId(EnrollmentProfiles.PROFILE_GRACE)?.label.orEmpty()
+    } else {
+        val applied = PolicyManager(context).getAppliedMasterProfileId()
+        EnrollmentProfiles.byId(applied)?.label.orEmpty()
+    }
+} catch (_: Throwable) {
+    ""
 }

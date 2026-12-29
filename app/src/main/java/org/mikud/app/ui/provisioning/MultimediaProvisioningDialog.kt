@@ -5,22 +5,56 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import org.mikud.app.ui.theme.mikudColors
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import org.mikud.app.R
-import org.mikud.app.ui.ltr
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -28,17 +62,24 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.mikud.app.R
 import org.mikud.app.provisioning.LocalProvisioningProbe
 import org.mikud.app.provisioning.MultimediaDeviceOwnerActivator
 import org.mikud.app.provisioning.adb.AdbPairingNotificationService
 import org.mikud.app.provisioning.adb.ClassicAdbChannelOpener
 import org.mikud.app.provisioning.adb.WirelessDebugLocator
 import org.mikud.app.provisioning.adb.WirelessProvisioningState
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import org.mikud.app.ui.ltr
+import org.mikud.app.ui.theme.MikudCard
+import org.mikud.app.ui.theme.MikudIconBadge
+import org.mikud.app.ui.theme.MikudTonalCard
+import org.mikud.app.ui.theme.mikudColors
+import org.mikud.app.ui.theme.mikudTextFieldColors
 import java.util.concurrent.atomic.AtomicBoolean
 
 private val provisioningScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -190,7 +231,7 @@ fun MultimediaProvisioningDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .wrapContentHeight(),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(28.dp),
             color = mk.bg
         ) {
             Column(
@@ -199,27 +240,39 @@ fun MultimediaProvisioningDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.ui_setup_easy_install),
-                    color = mk.acc,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    text = stringResource(R.string.ui_mm_intro),
-                    color = mk.muted,
-                    fontSize = 13.sp
-                )
+                // Header
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MikudIconBadge(
+                        icon = Icons.Rounded.InstallMobile,
+                        tint = mk.acc,
+                        containerColor = mk.accSoft,
+                        size = 44.dp,
+                        iconSize = 22.dp,
+                        cornerRadius = 14.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.ui_setup_easy_install),
+                            color = mk.ink,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = stringResource(R.string.ui_mm_intro),
+                            color = mk.muted,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
+                    }
+                }
 
                 // Current status card
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = mk.surface),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                MikudCard(cornerRadius = 22.dp) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
@@ -232,7 +285,8 @@ fun MultimediaProvisioningDialog(
                             Text(
                                 text = statusDetail,
                                 color = mk.muted,
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
                             )
                         }
                         if (showAuthPromptNotice) {
@@ -252,42 +306,62 @@ fun MultimediaProvisioningDialog(
                         }
                         val rep = probeReport
                         if (rep != null) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(
-                                    R.string.ui_mm_probe_summary,
-                                    stringResource(if (rep.rootAvailable) R.string.ui_yes else R.string.ui_no),
-                                    rep.adbOpenPort?.toString() ?: stringResource(R.string.ui_mm_port_closed),
-                                    stringResource(
-                                        if (!rep.wirelessDebugSupported) R.string.ui_mm_wireless_old
-                                        else if (rep.wirelessDebugEnabled) R.string.ui_mm_wireless_on
-                                        else R.string.ui_mm_wireless_off
-                                    )
-                                ),
-                                color = mk.muted,
-                                fontSize = 12.sp
-                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(mk.surfaceSub)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.ui_mm_probe_summary,
+                                        stringResource(if (rep.rootAvailable) R.string.ui_yes else R.string.ui_no),
+                                        rep.adbOpenPort?.toString() ?: stringResource(R.string.ui_mm_port_closed),
+                                        stringResource(
+                                            if (!rep.wirelessDebugSupported) R.string.ui_mm_wireless_old
+                                            else if (rep.wirelessDebugEnabled) R.string.ui_mm_wireless_on
+                                            else R.string.ui_mm_wireless_off
+                                        )
+                                    ),
+                                    color = mk.muted,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                     }
                 }
 
                 // Security alert if any account package is still pending restoration
                 if (pendingRestore.isNotEmpty()) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = mk.danger),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    MikudTonalCard(
+                        containerColor = mk.dangerSoft,
+                        cornerRadius = 20.dp,
+                        border = BorderStroke(1.dp, mk.dangerLine)
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = stringResource(R.string.ui_mm_restore_pending, pendingRestore.size),
-                                color = mk.ink,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = null,
+                                    tint = mk.danger,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.ui_mm_restore_pending, pendingRestore.size),
+                                    color = mk.dangerText,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                             Button(
                                 onClick = {
                                     provisioningScope.launch {
@@ -303,12 +377,19 @@ fun MultimediaProvisioningDialog(
                                     }
                                 },
                                 enabled = !isBusy,
+                                shape = RoundedCornerShape(999.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = mk.acc,
-                                    contentColor = mk.onAcc
+                                    containerColor = mk.danger,
+                                    contentColor = if (mk.isDark) Color(0xFF690005) else Color.White
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Restore,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(stringResource(R.string.ui_mm_restore_btn), fontWeight = FontWeight.Bold)
                             }
                         }
@@ -319,18 +400,23 @@ fun MultimediaProvisioningDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CircularProgressIndicator(color = mk.acc, modifier = Modifier.size(28.dp))
+                        CircularProgressIndicator(
+                            color = mk.acc,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(24.dp)
+                        )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = stringResource(
                                 if (isWaitingForToggle) R.string.ui_mm_waiting_toggle else R.string.ui_mm_processing
                             ),
                             color = mk.ink,
-                            fontSize = 13.sp
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -341,11 +427,21 @@ fun MultimediaProvisioningDialog(
                     enabled = !isBusy,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = mk.acc,
-                        contentColor = mk.onAcc
-),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                        contentColor = mk.onAcc,
+                        disabledContainerColor = mk.switchOffTrack,
+                        disabledContentColor = mk.muted
+                    ),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.ui_mm_activate_btn),
                         fontWeight = FontWeight.Bold,
@@ -355,40 +451,59 @@ fun MultimediaProvisioningDialog(
 
                 // Native wireless ADB pairing (Android 11+, no PC or port 5555 needed)
                 if (WirelessDebugLocator.isSupported()) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = mk.surface),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    MikudCard(cornerRadius = 22.dp) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = stringResource(R.string.ui_mm_wireless_title),
-                                color = mk.acc,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                MikudIconBadge(
+                                    icon = Icons.Rounded.Wifi,
+                                    tint = mk.acc,
+                                    containerColor = mk.accSoft,
+                                    size = 36.dp,
+                                    iconSize = 18.dp,
+                                    cornerRadius = 11.dp
+                                )
+                                Text(
+                                    text = stringResource(R.string.ui_mm_wireless_title),
+                                    color = mk.ink,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                            }
                             Text(
                                 text = stringResource(R.string.ui_mm_wireless_steps),
                                 color = mk.muted,
-                                fontSize = 12.sp
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp
                             )
 
                             if (wirelessState.statusMessage.isNotBlank() &&
                                 wirelessState.mode == WirelessProvisioningState.Mode.ACTIVATE_DEVICE_OWNER
                             ) {
-                                Text(
-                                    text = wirelessState.statusMessage,
-                                    color = when (wirelessState.phase) {
-                                        WirelessProvisioningState.Phase.SUCCEEDED -> mk.ok
-                                        WirelessProvisioningState.Phase.ERROR -> mk.danger
-                                        else -> mk.ink
-                                    },
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp
-                                )
+                                val (bg, fg) = when (wirelessState.phase) {
+                                    WirelessProvisioningState.Phase.SUCCEEDED -> mk.okSoft to mk.okText
+                                    WirelessProvisioningState.Phase.ERROR -> mk.dangerSoft to mk.dangerText
+                                    else -> mk.surfaceSub to mk.ink
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(bg)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = wirelessState.statusMessage,
+                                        color = fg,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp
+                                    )
+                                }
                             }
                             if (!wirelessState.errorMessage.isNullOrBlank() &&
                                 wirelessState.mode == WirelessProvisioningState.Mode.ACTIVATE_DEVICE_OWNER
@@ -400,7 +515,7 @@ fun MultimediaProvisioningDialog(
                                 )
                             }
 
-                            Button(
+                            FilledTonalButton(
                                 onClick = {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                         ContextCompat.checkSelfPermission(
@@ -416,11 +531,13 @@ fun MultimediaProvisioningDialog(
                                     }
                                 },
                                 enabled = !isBusy,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = mk.acc,
-                                    contentColor = mk.onAcc
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = mk.accSoft,
+                                    contentColor = mk.accText,
+                                    disabledContainerColor = mk.surfaceSub,
+                                    disabledContentColor = mk.muted
                                 ),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(999.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
@@ -451,13 +568,9 @@ fun MultimediaProvisioningDialog(
                                         },
                                         label = { Text(stringResource(R.string.ui_mm_code_label), fontSize = 11.sp) },
                                         singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedTextColor = mk.ink,
-                                            unfocusedTextColor = mk.ink,
-                                            focusedBorderColor = mk.acc,
-                                            unfocusedBorderColor = mk.line
-                                        ),
+                                        colors = mikudTextFieldColors(),
                                         modifier = Modifier.weight(1.2f)
                                     )
                                     OutlinedTextField(
@@ -469,19 +582,16 @@ fun MultimediaProvisioningDialog(
                                         },
                                         label = { Text(stringResource(R.string.ui_mm_port_label), fontSize = 11.sp) },
                                         singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedTextColor = mk.ink,
-                                            unfocusedTextColor = mk.ink,
-                                            focusedBorderColor = mk.acc,
-                                            unfocusedBorderColor = mk.line
-                                        ),
+                                        colors = mikudTextFieldColors(),
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Button(
                                         onClick = {
@@ -493,13 +603,18 @@ fun MultimediaProvisioningDialog(
                                             )
                                         },
                                         enabled = manualCodeInput.isNotBlank(),
+                                        shape = RoundedCornerShape(999.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = mk.ok,
-                                            contentColor = mk.onAcc
+                                            contentColor = if (mk.isDark) Color(0xFF003915) else Color.White
                                         ),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text(stringResource(R.string.ui_mm_pair_and_activate), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            stringResource(R.string.ui_mm_pair_and_activate),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                     TextButton(
                                         onClick = { AdbPairingNotificationService.stop(appContext) }
@@ -513,9 +628,10 @@ fun MultimediaProvisioningDialog(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
-                                            stringResource(R.string.ui_mm_connect_existing, wirelessState.connectPort!!),
+                                            stringResource(R.string.ui_mm_connect_existing, wirelessState.connectPort!!).ltr(),
                                             color = mk.acc,
-                                            fontSize = 11.sp
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }
@@ -525,27 +641,37 @@ fun MultimediaProvisioningDialog(
                 }
 
                 // Guided step to open port 5555 without a PC
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = mk.surface),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                MikudCard(cornerRadius = 22.dp) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = stringResource(R.string.ui_mm_port_help_title),
-                            color = mk.acc,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MikudIconBadge(
+                                icon = Icons.Rounded.Usb,
+                                tint = mk.muted,
+                                containerColor = mk.surfaceSub,
+                                size = 36.dp,
+                                iconSize = 18.dp,
+                                cornerRadius = 11.dp
+                            )
+                            Text(
+                                text = stringResource(R.string.ui_mm_port_help_title),
+                                color = mk.ink,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
                         Text(
                             text = stringResource(R.string.ui_mm_port_help_steps),
                             color = mk.muted,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
                         )
-                        Button(
+                        FilledTonalButton(
                             onClick = {
                                 provisioningScope.launch {
                                     withContext(Dispatchers.Main) {
@@ -596,11 +722,11 @@ fun MultimediaProvisioningDialog(
                                 }
                             },
                             enabled = !isBusy,
-                            colors = ButtonDefaults.buttonColors(
+                            colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = mk.surfaceSub,
                                 contentColor = mk.ink
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(999.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -615,13 +741,25 @@ fun MultimediaProvisioningDialog(
                 // Bottom button row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(
                         onClick = { refreshProbe() },
                         enabled = !isBusy
                     ) {
-                        Text(stringResource(R.string.ui_mm_recheck), color = mk.acc)
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = if (!isBusy) mk.acc else mk.muted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            stringResource(R.string.ui_mm_recheck),
+                            color = if (!isBusy) mk.acc else mk.muted,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                     TextButton(
                         onClick = onDismiss,
