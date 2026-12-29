@@ -23,6 +23,9 @@
     adb: null,
     transport: null,
     deviceSerial: "",
+    lastDeviceSerial: "",
+    lastVendorId: null,
+    lastProductId: null,
     apkBlob: null,
     apkName: "",
     apkSha256: "",
@@ -457,11 +460,36 @@
     return out;
   }
 
-  function shell(cmd) {
+  function sleep(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  function isUsbTransferError(err) {
+    var msg = String((err && err.message) || err || "");
+    return /transferOut|transferIn|NetworkError|disconnected|NotFoundError|InvalidStateError|Not connected|closed/i.test(msg);
+  }
+
+  function withTimeout(promise, timeoutMs, label) {
+    var timer = null;
+    var timeoutPromise = new Promise(function (_, reject) {
+      timer = setTimeout(function () {
+        reject(new Error("Timeout (" + label + ")"));
+      }, timeoutMs);
+    });
+    return Promise.race([promise, timeoutPromise]).finally(function () {
+      if (timer) clearTimeout(timer);
+    });
+  }
+
+  function shell(cmd, timeoutMs) {
     if (!state.adb) return Promise.reject(new Error("Not connected"));
     return enqueueAdb(async function () {
-      var stream = await state.adb.shell(cmd);
-      return await readAllStreamText(stream);
+      if (!state.adb) throw new Error("Not connected");
+      var run = async function () {
+        var stream = await state.adb.shell(cmd);
+        return await readAllStreamText(stream);
+      };
+      return await withTimeout(run(), timeoutMs || 20000, "shell");
     });
   }
 
@@ -765,6 +793,74 @@
     return parts.join(":");
   }
 
+  function hasAdbInterface(dev) {
+    if (!dev || !dev.configurations) return false;
+    for (var i = 0; i < dev.configurations.length; i++) {
+      var intfs = dev.configurations[i].interfaces || [];
+      for (var j = 0; j < intfs.length; j++) {
+        var alts = intfs[j].alternates || [];
+        for (var k = 0; k < alts.length; k++) {
+          var a = alts[k];
+          if (a.interfaceClass === 255 && a.interfaceSubclass === 66 && a.interfaceProtocol === 1) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  async function findReconnectDevice() {
+    if (!navigator.usb || typeof navigator.usb.getDevices !== "function") return null;
+    var devs = await navigator.usb.getDevices();
+    if (!devs || devs.length === 0) return null;
+    if (state.lastDeviceSerial) {
+      var bySerial = devs.find(function (d) { return d.serialNumber && d.serialNumber === state.lastDeviceSerial; });
+      if (bySerial) return bySerial;
+    }
+    if (state.lastVendorId !== null && state.lastProductId !== null) {
+      var byVidPid = devs.find(function (d) {
+        return d.vendorId === state.lastVendorId && d.productId === state.lastProductId;
+      });
+      if (byVidPid) return byVidPid;
+    }
+    return devs.find(hasAdbInterface) || null;
+  }
+
+  async function tryAutoReconnectUsb(maxWaitMs) {
+    var deadline = Date.now() + (maxWaitMs || 8000);
+    if (state.transport) {
+      try { await state.transport.close(); } catch (e) {}
+    }
+    state.adb = null;
+    state.transport = null;
+
+    while (Date.now() < deadline) {
+      try {
+        var dev = await findReconnectDevice();
+        if (dev) {
+          var transport = await window.Adb.openExisting(dev);
+          try {
+            var adb = await withTimeout(transport.connectAdb("host::"), 6000, "reconnect");
+            state.transport = transport;
+            state.adb = adb;
+            state.deviceSerial = dev.serialNumber || state.lastDeviceSerial || "";
+            renderConnectionState();
+            log("Reconnected via WebUSB ADB.", "ok");
+            return true;
+          } catch (connErr) {
+            try { await transport.close(); } catch (e2) {}
+            log("Reconnect attempt failed: " + (connErr.message || connErr), "warn");
+          }
+        }
+      } catch (e) {
+        log("USB scan retry: " + (e.message || e), "warn");
+      }
+      await sleep(800);
+    }
+    return false;
+  }
+
   async function grantPermissionsAndA11y() {
     var sdk = state.meta ? parseInt(state.meta.sdk, 10) || 0 : 0;
     var cmds = [
@@ -775,27 +871,25 @@
       "appops set " + PKG + " PACKAGE_USAGE_STATS allow",
       "appops set " + PKG + " ACTIVATE_VPN allow",
       "appops set " + PKG + " REQUEST_INSTALL_PACKAGES allow",
-      "dumpsys deviceidle whitelist +" + PKG
+      "dumpsys deviceidle whitelist +" + PKG,
+      "cmd deviceidle whitelist +" + PKG
     ];
     if (sdk >= 33) {
       cmds.unshift("appops set " + PKG + " ACCESS_RESTRICTED_SETTINGS allow");
       cmds.push("pm grant " + PKG + " android.permission.POST_NOTIFICATIONS");
     }
 
-    for (var i = 0; i < cmds.length; i++) {
-      try {
-        await shell(cmds[i]);
-      } catch (e) {
-        log("Best-effort command skipped: " + cmds[i] + " (" + (e.message || e) + ")", "warn");
-      }
-    }
+    var batchCmd = cmds.map(function (c) {
+      return "(" + c + ") >/dev/null 2>&1 || true";
+    }).join("; ") + "; echo __PERMS_DONE";
+    await shell(batchCmd, 25000);
+    await sleep(120);
 
     var currentA11y = await shell("settings get secure enabled_accessibility_services");
     var merged = mergeAccessibilityServices(currentA11y);
     // Double-quote merged value so ':' and '/' are passed cleanly without shell splitting
-    await shell('settings put secure enabled_accessibility_services "' + merged.replace(/"/g, "") + '"');
-    await shell("settings put secure accessibility_enabled 1");
-    log("Accessibility appended and enabled.", "ok");
+    await shell('settings put secure enabled_accessibility_services "' + merged.replace(/"/g, "") + '"; settings put secure accessibility_enabled 1');
+    log("Permissions granted and accessibility enabled.", "ok");
   }
 
   async function runHealthCheck() {
@@ -856,6 +950,7 @@
     state.busy = true;
     updateInstallButton();
     var isUpdate = state.ownerState === "ours";
+    var doActivated = isUpdate;
 
     try {
       if (!state.apkBlob) {
@@ -885,7 +980,7 @@
       setProgress(100);
       setInstallStatus(t("installingApk"), "");
       log("Running: pm install -r -g " + REMOTE_TMP_APK);
-      var instOut = await shell("pm install -r -g " + REMOTE_TMP_APK + "; rc=$?; rm -f " + REMOTE_TMP_APK + "; echo __RC=$rc");
+      var instOut = await shell("pm install -r -g " + REMOTE_TMP_APK + "; rc=$?; rm -f " + REMOTE_TMP_APK + "; echo __RC=$rc", 60000);
       if (!/Success/i.test(instOut) || !/__RC=0/.test(instOut)) {
         throw new Error(t("errInstall", { msg: instOut.replace(/__RC=\d+/g, "").trim() }));
       }
@@ -894,24 +989,62 @@
       if (!isUpdate) {
         setInstallStatus(t("settingOwner"), "");
         log("Running: dpm set-device-owner " + ADMIN_COMPONENT);
-        var dpmOut = await shell("dpm set-device-owner " + ADMIN_COMPONENT);
+        var dpmOut = await shell("dpm set-device-owner " + ADMIN_COMPONENT, 30000);
         if (!/Success/i.test(dpmOut)) {
           throw new Error(translateDpmError(dpmOut));
         }
         state.ownerState = "ours";
         state.ownerValue = PKG;
+        doActivated = true;
         log("Device Owner activated!", "ok");
+        await sleep(300);
       }
 
-      setInstallStatus(t("grantingPerms"), "");
-      await grantPermissionsAndA11y();
-
-      setInstallStatus(t("launchingApp"), "");
-      await shell("am start -n " + LOGIN_ACTIVITY);
-      log("Launched LoginActivity.", "ok");
-
-      await new Promise(function (r) { setTimeout(r, 1200); });
-      await runHealthCheck();
+      var permsDone = false;
+      var appLaunched = false;
+      var attempt = 0;
+      while (attempt < 2) {
+        try {
+          if (!permsDone) {
+            setInstallStatus(t("grantingPerms"), "");
+            await grantPermissionsAndA11y();
+            permsDone = true;
+          }
+          if (!appLaunched) {
+            setInstallStatus(t("launchingApp"), "");
+            await shell("am start -n " + LOGIN_ACTIVITY);
+            log("Launched LoginActivity.", "ok");
+            appLaunched = true;
+          }
+          await sleep(1200);
+          await runHealthCheck();
+          break;
+        } catch (stepErr) {
+          if (!isUsbTransferError(stepErr) || attempt >= 1) {
+            if (doActivated && isUsbTransferError(stepErr)) {
+              setProgress(null);
+              setInstallStatus(t("usbDroppedAfterDo"), "warn");
+              log("WARNING: Device Owner IS active, but USB dropped before post-install steps completed.", "warn");
+              renderConnectionState();
+              renderPreflight();
+              return;
+            }
+            throw stepErr;
+          }
+          attempt++;
+          log("USB transfer error after Device Owner (" + (stepErr.message || stepErr) + "); attempting auto-reconnect...", "warn");
+          setInstallStatus(t("reconnectingUsb"), "warn");
+          var reconnected = await tryAutoReconnectUsb(8000);
+          if (!reconnected) {
+            setProgress(null);
+            setInstallStatus(t("usbDroppedAfterDo"), "warn");
+            log("WARNING: Could not auto-reconnect USB. Device Owner IS active; reconnect and click Update/Repair.", "warn");
+            renderConnectionState();
+            renderPreflight();
+            return;
+          }
+        }
+      }
 
       setProgress(null);
       setInstallStatus(isUpdate ? t("updateDone") : t("installDone"), "ok");
@@ -935,7 +1068,11 @@
       log("Opening WebUSB picker...");
       var transport = await window.Adb.open("WebUSB");
       state.transport = transport;
-      state.deviceSerial = (transport.device && transport.device.serialNumber) || "";
+      var usbDev = transport.device || null;
+      state.deviceSerial = (usbDev && usbDev.serialNumber) || "";
+      state.lastDeviceSerial = state.deviceSerial;
+      state.lastVendorId = (usbDev && usbDev.vendorId != null) ? usbDev.vendorId : null;
+      state.lastProductId = (usbDev && usbDev.productId != null) ? usbDev.productId : null;
       var adb = await transport.connectAdb("host::", function () {
         $("conn-badge").textContent = t("statusAuthorizing");
       });
@@ -1055,7 +1192,13 @@
     if (navigator.usb) {
       navigator.usb.addEventListener("disconnect", function (ev) {
         if (state.transport && state.transport.device === ev.device) {
-          disconnectDevice();
+          if (state.busy) {
+            state.adb = null;
+            state.transport = null;
+            log("USB disconnect event detected.", "warn");
+          } else {
+            disconnectDevice();
+          }
         }
       });
     }

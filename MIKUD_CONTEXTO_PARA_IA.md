@@ -190,6 +190,7 @@ node --check docs\installer\js\*.js
 **B.6 — Probar liberación SOS offline de punta a punta.** Marcar `*#*#76700#*#*` en equipo físico, generar desafío `MSOS1C:`, firmarlo offline en `support/sos-signer.html` con `C:\Users\israe\mikud-keys\sos_private_seed.b64`, escanear el QR `MSOS1R:` y confirmar que libera el Device Owner una sola vez (y rechaza reusar el mismo `MSOS1R:` o usarlo en otro equipo).
 
 **B.7 — Probar los 4 métodos de instalación en equipos reales.** Validar QR de fábrica, WebADB (`docs/installer/` en Chrome/Edge, incluidos Android 14/15 y aviso Android 16+ si hay cuentas), `installer/Mikud-Installer.cmd` y Depuración inalámbrica Android 11+ (pairing TLS 1.3 + SPAKE2 + concesión de permisos).
+  - *Hallazgo real (29/12/2026, `alps QEMAY-QM01` Android 13 / SDK 33):* WebADB precargó `mikud.apk` (`5.42 MB`), instaló y activó `Device Owner` correctamente, pero cayó con `transferOut` durante la ráfaga de 10 comandos de permisos por falta de cola de envío y un `seq =` faltante en `webadb.js`. Corregido en `webadb.js` (`_sendQueue`, `seq = seq.then`, slice de `ArrayBufferView`) + batching de permisos en un solo `shell()` + auto-reconexión post-DO y mensaje claro en `adb-flow.js`/`i18n.js`; pendiente reconfirmar el flujo completo end-to-end y los otros 3 métodos.
 
 **B.8 — Detalles menores / housekeeping.**
 - `app/src/test/java/org/mikud/app/mdm/PlayStoreSurgicalPolicyTest.kt:727` contiene un nombre de operadora regional dentro de un fixture de prueba; reemplazar por un nombre neutro si se busca cero coincidencias geográficas en los tests.
@@ -202,14 +203,13 @@ node --check docs\installer\js\*.js
 
 *(Se reemplaza en cada cierre de sesión, no se acumula.)*
 
-**28/12 — APK oficial `v1.0.0` integrado en GitHub Pages e instalador WebADB connect-first.**
+**29/12 — Corrección de `transferOut` en WebADB tras prueba real en `alps QEMAY-QM01` (Android 13 / SDK 33).**
 
-- Descargado el `mikud.apk` oficial del GitHub Release `v1.0.0` (`5,682,121 B`, cert SHA-256 `04cf3d6d9656df679ebbd2da1d81306c7e826d63e220c14800f8f599c1f2b3d1`, SHA-256 `480c7fea3a491fa32661b65232b557857c0095b272e9c74a471392f3e93ee8e8`, `packageChecksum` `SAx_6jpJH6MmYbZSMrVXhXwAlbJy6cdKRxOS8-k-6Og`) en `docs/installer/downloads/mikud.apk` y habilitada solo esa excepción en `.gitignore`.
-- Actualizada la landing (`docs/index.html`, `docs/js/main.js`, `docs/assets/provisioning-qr.svg`) para descarga directa en 1 clic desde `./installer/downloads/mikud.apk`, URL de QR same-origin (`https://locksuite.github.io/Mikud/installer/downloads/mikud.apk`) y hashes exactos de `v1.0.0` (manteniendo el preset GitHub Release).
-- Rediseñado `docs/installer/` (`index.html`, `css/style.css`, `js/i18n.js`, `js/adb-flow.js`) al flujo connect-first:
-  - Barra en el hero con estado del APK integrado y botón de descarga directa `mikud.apk (v1.0.0)`.
-  - Pasos simplificados: **1. Conectar USB → 2. Pre-flight / OEM → 3. Instalar directo** (botón Instalar habilitado al conectar sin exigir subir archivo).
-  - Precarga automática en segundo plano y descarga bajo demanda con timeout, progreso por streaming, validación `PK\x03\x04` (> 1 MB), rechazo de respuestas HTML y fallbacks (`./downloads/mikud.apk` → Pages → jsDelivr → Fastly jsDelivr → GitHub Raw).
-  - Sección colapsable opcional para descarga manual (sitio / GitHub Releases) o carga de un APK local personalizado.
-- Verificado localmente: `apksigner` OK, `node --check` `6/6`, paridad i18n HE/EN (`105` claves), IDs HTML (`65`) y claves `t()` (`64`) OK, grep cero rastros (`0` prohibidos; `Locksuite` solo en URLs del repo).
-- Siguiente paso: probar en equipo físico real los puntos `B.2`–`B.7` (pendientes sin tachar).
+- En la prueba real de `https://locksuite.github.io/Mikud/installer/`, el APK `v1.0.0` se precargó solo (`SHA-256` OK), se instaló y activó `Device Owner`, pero `transferOut` falló al lanzar 10 comandos de permisos seguidos tras `dpm set-device-owner`.
+- Causa raíz: en `docs/installer/js/webadb.js`, `Adb.Message.send` no encadenaba `seq = seq.then(() => device.send(data))` (el header resolvía antes de enviar el payload) y `Transport.prototype.send` no serializaba llamadas `transferOut`.
+- Arreglado:
+  - `docs/installer/js/webadb.js`: cola `_sendQueue` en `Transport`, `return this.device.close()`, slice seguro de `ArrayBufferView` y `seq = seq.then(...)`.
+  - `docs/installer/js/adb-flow.js` + `i18n.js`: `grantPermissionsAndA11y()` agrupa permisos en 1 solo `shell()` + 1 escritura combinada de accesibilidad; timeout de 20 s en `shell()`; preserva estado si `disconnect` llega durante `state.busy`; auto-reconexión USB (`tryAutoReconnectUsb`) post-DO y aviso claro en HE/EN (`usbDroppedAfterDo`) en lugar de error rojo crudo si el cable cae tras activar Device Owner.
+- Verificado localmente: `node --check` `6/6`, paridad i18n HE/EN (`107` claves), IDs HTML (`65`) y claves `t()` (`66`) OK, cero cadenas prohibidas en `docs/`.
+- Contexto previo del 28/12 ya publicado en `cbec60a`: `docs/installer/downloads/mikud.apk` (`v1.0.0`, `5,682,121 B`, SHA-256 `480c7fea3a491fa32661b65232b557857c0095b272e9c74a471392f3e93ee8e8`, `packageChecksum` `SAx_6jpJH6MmYbZSMrVXhXwAlbJy6cdKRxOS8-k-6Og`) e instalador connect-first.
+- Siguiente paso: reconectar el `alps QEMAY-QM01` (ya tiene Device Owner) y tocar **Update / Repair Permissions** para completar accesibilidad/Health Check, y continuar pruebas `B.2`–`B.7`.
