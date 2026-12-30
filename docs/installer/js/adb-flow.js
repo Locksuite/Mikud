@@ -16,7 +16,15 @@
   var A11Y_FULL = "org.mikud.app/org.mikud.app.service.MikudAccessibilityService";
   var LOGIN_ACTIVITY = "org.mikud.app/.ui.auth.LoginActivity";
   var REMOTE_TMP_APK = "/data/local/tmp/mikud.apk";
+  var SETUP_HELPER_PATH = "/data/local/tmp/.mikud_setup_helper.dex";
+  var ON_DEVICE_SNAPSHOT_PATH = "/data/local/tmp/.mikud_authgate";
+  var SETUP_COMPAT_URL = "./setup-compat.json";
+  var SETUP_COMPAT_TIMEOUT_MS = 2500;
+  var LS_DISABLED_KEY = "mikud_disabled_packages";
+  var LS_SETUP_TOUCHED_KEY = "mikud_setup_state_touched";
   var POLL_INTERVAL_MS = 3000;
+  var BypassLogic = window.MikudBypassLogic;
+  var SetupHelperDex = window.MikudSetupHelperDex;
 
   var state = {
     lang: window.MikudI18n.detectLang(),
@@ -35,6 +43,9 @@
     apkProgressListener: null,
     apkSelectionSeq: 0,
     meta: null,
+    setupCompatConfig: null,
+    setupStateTouched: false,
+    disabledPackages: [],
     ownerState: "unknown", // unknown | none | ours | other
     ownerValue: "",
     extraUsers: [],
@@ -119,11 +130,16 @@
       "txt-oem-samsung-body": "oemSamsungBody",
       "txt-oem-generic-title": "oemGenericTitle",
       "txt-oem-generic-body": "oemGenericBody",
+      "txt-aapm-title": "aapmTitle",
+      "txt-aapm-body": "aapmBody",
+      "txt-bypass-data-note": "bypassDataNote",
       "btn-open-accounts": "btnOpenAccounts",
       "txt-auto-advance": "autoAdvanceLabel",
       "txt-step3-title": "step3Title",
       "txt-hc-title": "hcTitle",
       "txt-log-title": "logTitle",
+      "btn-emergency-rescue": "btnEmergencyRescue",
+      "btn-log-rescue": "btnLogRescue",
       "btn-copy-log": "btnCopyLog",
       "btn-clear-log": "btnClearLog",
       "txt-footer": "footer"
@@ -138,6 +154,7 @@
 
     renderApkInfo();
     renderConnectionState();
+    renderRescueBanner();
     renderPreflight();
     updateInstallButton();
   }
@@ -493,6 +510,106 @@
     });
   }
 
+  async function loadSetupCompatConfig() {
+    if (typeof fetch !== "function") return null;
+    if (window.location && window.location.protocol === "file:") return null;
+    var url = SETUP_COMPAT_URL + "?t=" + Date.now();
+    try {
+      var res = await fetchWithTimeout(url, { cache: "no-store" }, SETUP_COMPAT_TIMEOUT_MS);
+      if (!res || !res.ok) return null;
+      var data = await res.json();
+      if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+      return data;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function markSetupStateTouched(touched) {
+    state.setupStateTouched = Boolean(touched);
+    try {
+      if (state.setupStateTouched) window.localStorage.setItem(LS_SETUP_TOUCHED_KEY, "1");
+      else window.localStorage.removeItem(LS_SETUP_TOUCHED_KEY);
+    } catch (e) {}
+    renderRescueBanner();
+  }
+
+  function saveDisabledPackages() {
+    try {
+      if (state.disabledPackages.length > 0) {
+        window.localStorage.setItem(LS_DISABLED_KEY, JSON.stringify(state.disabledPackages));
+      } else {
+        window.localStorage.removeItem(LS_DISABLED_KEY);
+      }
+    } catch (e) {}
+    renderRescueBanner();
+  }
+
+  function restoreLocalRecoveryState() {
+    try {
+      state.setupStateTouched = window.localStorage.getItem(LS_SETUP_TOUCHED_KEY) === "1";
+      var raw = window.localStorage.getItem(LS_DISABLED_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          state.disabledPackages = parsed.filter(function (p) {
+            return typeof p === "string" && BypassLogic.VALID_PKG_RE.test(p);
+          });
+        }
+      }
+    } catch (e) {}
+  }
+
+  function renderRescueBanner() {
+    var banner = $("rescue-banner");
+    var titleEl = $("rescue-title");
+    var descEl = $("rescue-desc");
+    var logBtn = $("btn-log-rescue");
+    if (logBtn) logBtn.disabled = !state.adb || state.busy;
+    if (!banner) return;
+
+    var count = state.disabledPackages.length;
+    var touched = Boolean(state.setupStateTouched);
+    if (count === 0 && !touched) {
+      banner.classList.add("hidden");
+      return;
+    }
+    if (count > 0 && touched) {
+      if (titleEl) titleEl.textContent = t("rescueTitleBoth", { count: count });
+      if (descEl) descEl.textContent = t("rescueDescBoth");
+    } else if (touched) {
+      if (titleEl) titleEl.textContent = t("rescueTitleSetup");
+      if (descEl) descEl.textContent = t("rescueDescSetup");
+    } else {
+      if (titleEl) titleEl.textContent = t("rescueTitlePkgs", { count: count });
+      if (descEl) descEl.textContent = t("rescueDescPkgs");
+    }
+    banner.classList.remove("hidden");
+  }
+
+  function getBypassCapability() {
+    var sdk = state.meta ? (parseInt(state.meta.sdk, 10) || 0) : 0;
+    var patch = state.meta ? (state.meta.patch || "") : "";
+    var mfr = state.meta ? (state.meta.mfg || "") : "";
+    var isCvePatched = BypassLogic.isCve202548633Patched(sdk, patch);
+    var compat = BypassLogic.evaluateSetupStateCompatibility({
+      sdkVersion: sdk,
+      securityPatch: patch,
+      manufacturer: mfr,
+      compatConfig: state.setupCompatConfig
+    });
+    var canLevel3 = sdk > 0 && !isCvePatched && sdk <= 33;
+    return {
+      sdk: sdk,
+      patch: patch,
+      mfr: mfr,
+      isCvePatched: isCvePatched,
+      setupCompat: compat,
+      canLevel3: canLevel3,
+      canFastBypass: compat.allowed || canLevel3
+    };
+  }
+
   async function pushApk(blob, remotePath, onProgress) {
     if (!state.adb) throw new Error("Not connected");
     return enqueueAdb(async function () {
@@ -506,35 +623,101 @@
     });
   }
 
-  function parseUsers(raw) {
-    var users = [];
-    var lines = String(raw || "").split(/\r?\n/);
-    for (var i = 0; i < lines.length; i++) {
-      var m = lines[i].match(/UserInfo\{(\d+):([^:]*):([0-9a-fA-Fx]+)\}/);
-      if (!m) continue;
-      var id = parseInt(m[1], 10);
-      var name = m[2] || ("User " + id);
-      if (id !== 0) users.push({ id: id, name: name });
+  async function pushBytes(uint8, remotePath, mode) {
+    if (!state.adb) throw new Error("Not connected");
+    var blob = new Blob([uint8], { type: "application/octet-stream" });
+    return enqueueAdb(async function () {
+      var stream = await state.adb.sync();
+      try {
+        await stream.push(blob, remotePath, mode || 0o100644);
+      } finally {
+        try { await stream.quit(); } catch (e) {}
+        try { await stream.close(); } catch (e) {}
+      }
+    });
+  }
+
+  async function readDeviceSnapshot() {
+    try {
+      var out = await shell("cat " + ON_DEVICE_SNAPSHOT_PATH + " 2>/dev/null || true", 8000);
+      return String(out || "").split(/\r?\n/).map(function (s) { return s.trim(); }).filter(function (p) {
+        return BypassLogic.VALID_PKG_RE.test(p);
+      });
+    } catch (e) {
+      return [];
     }
-    return users;
+  }
+
+  async function writeDeviceSnapshot(pkgs) {
+    var safe = (pkgs || []).filter(function (p) { return typeof p === "string" && BypassLogic.VALID_PKG_RE.test(p); });
+    if (safe.length === 0) {
+      await removeDeviceSnapshot();
+      return;
+    }
+    var args = safe.map(function (p) { return "'" + p + "'"; }).join(" ");
+    try {
+      await shell("printf '%s\\n' " + args + " > '" + ON_DEVICE_SNAPSHOT_PATH + "'", 8000);
+    } catch (e) {}
+  }
+
+  async function removeDeviceSnapshot() {
+    try {
+      await shell("rm -f '" + ON_DEVICE_SNAPSHOT_PATH + "' 2>/dev/null || true", 8000);
+    } catch (e) {}
+  }
+
+  async function restoreDisabledPackages(silent) {
+    if (!state.adb) return { restored: [], failed: state.disabledPackages.slice() };
+    restoreLocalRecoveryState();
+    var onDevice = await readDeviceSnapshot();
+    var seen = {};
+    var all = [];
+    state.disabledPackages.concat(onDevice).forEach(function (p) {
+      if (p && BypassLogic.VALID_PKG_RE.test(p) && !seen[p]) {
+        seen[p] = true;
+        all.push(p);
+      }
+    });
+    if (all.length === 0) {
+      await removeDeviceSnapshot();
+      state.disabledPackages = [];
+      saveDisabledPackages();
+      return { restored: [], failed: [] };
+    }
+    if (!silent) log(t("restoringServices") + " (" + all.length + ")");
+    for (var i = 0; i < all.length; i++) {
+      try {
+        await shell("pm enable --user 0 " + all[i] + " 2>/dev/null || true", 12000);
+      } catch (e) {}
+    }
+    var disabledNow = {};
+    try {
+      var dOut = await shell("pm list packages --user 0 -d", 12000);
+      disabledNow = BypassLogic.parsePackageListOutput(dOut);
+    } catch (e) {}
+    var restored = [];
+    var failed = [];
+    for (var j = 0; j < all.length; j++) {
+      if (disabledNow[all[j]]) failed.push(all[j]);
+      else restored.push(all[j]);
+    }
+    state.disabledPackages = failed;
+    saveDisabledPackages();
+    if (failed.length === 0) {
+      await removeDeviceSnapshot();
+    } else {
+      await writeDeviceSnapshot(failed);
+    }
+    if (!silent) log("Restored " + restored.length + "/" + all.length + " services.", failed.length ? "warn" : "ok");
+    return { restored: restored, failed: failed };
+  }
+
+  function parseUsers(raw) {
+    return BypassLogic.parseUsersOutput(raw).secondaryUsers;
   }
 
   function parseAccounts(raw) {
-    var out = [];
-    var seen = {};
-    var lines = String(raw || "").split(/\r?\n/);
-    for (var i = 0; i < lines.length; i++) {
-      var m = lines[i].match(/Account\s*\{\s*name=([^,}]+),\s*type=([^}\s]+)\s*\}/);
-      if (!m) continue;
-      var type = m[2].trim();
-      var name = m[1].trim();
-      var key = type + "::" + name;
-      if (seen[key]) continue;
-      seen[key] = true;
-      var masked = name.indexOf("@") >= 0 ? "[email]" : (name.length > 3 ? name.slice(0, 2) + "***" : "***");
-      out.push({ type: type, label: type + " (" + masked + ")" });
-    }
-    return out;
+    return BypassLogic.parseActiveAccounts(raw);
   }
 
   var KNOWN_SYSTEM_ADMINS = [
@@ -617,6 +800,13 @@
     var btnTogglePoll = $("btn-toggle-poll");
     var pollStatus = $("poll-status");
     var autoRow = $("auto-advance-row");
+    var aapmBox = $("aapm-warning");
+    var bypassBox = $("bypass-box");
+    var bypassTitle = $("bypass-box-title");
+    var bypassBody = $("bypass-box-body");
+    var logRescueBtn = $("btn-log-rescue");
+
+    if (logRescueBtn) logRescueBtn.disabled = !state.adb || state.busy;
 
     if (!state.adb) {
       ownerEl.className = "check-item";
@@ -629,7 +819,14 @@
       btnTogglePoll.classList.add("hidden");
       pollStatus.classList.add("hidden");
       autoRow.classList.add("hidden");
+      if (aapmBox) aapmBox.classList.add("hidden");
+      if (bypassBox) bypassBox.classList.add("hidden");
       return;
+    }
+
+    var cap = getBypassCapability();
+    if (aapmBox) {
+      aapmBox.classList.toggle("hidden", cap.sdk < 36);
     }
 
     if (state.ownerState === "none") {
@@ -683,6 +880,28 @@
       acctEl.textContent = "⚠ " + t("accountsWarn", { count: state.accounts.length, list: listText });
     }
 
+    var showBypassBox = state.ownerState === "none" && state.extraUsers.length === 0 && state.accounts.length > 0;
+    if (bypassBox) {
+      if (!showBypassBox) {
+        bypassBox.classList.add("hidden");
+      } else {
+        if (cap.setupCompat.allowed) {
+          bypassBox.className = "alert ok";
+          if (bypassTitle) bypassTitle.textContent = t("bypassSetupTitle");
+          if (bypassBody) bypassBody.textContent = t("bypassSetupBody");
+        } else if (cap.canLevel3) {
+          bypassBox.className = "alert";
+          if (bypassTitle) bypassTitle.textContent = t("bypassLegacyTitle");
+          if (bypassBody) bypassBody.textContent = t("bypassLegacyBody");
+        } else {
+          bypassBox.className = "alert warn";
+          if (bypassTitle) bypassTitle.textContent = t("bypassBlockedTitle");
+          if (bypassBody) bypassBody.textContent = t("bypassBlockedBody", { reason: cap.setupCompat.reason });
+        }
+        bypassBox.classList.remove("hidden");
+      }
+    }
+
     var needsWait = state.ownerState === "none" && (state.accounts.length > 0 || state.extraUsers.length > 0);
     btnOpenAcct.classList.toggle("hidden", state.ownerState !== "none");
     btnTogglePoll.classList.toggle("hidden", !needsWait);
@@ -696,13 +915,25 @@
 
   function updateInstallButton() {
     var btn = $("btn-install");
+    var logRescueBtn = $("btn-log-rescue");
+    if (logRescueBtn) logRescueBtn.disabled = !state.adb || state.busy;
     if (!btn) return;
+    var cap = getBypassCapability();
+    var keepAccountsReady = state.ownerState === "none" &&
+      state.extraUsers.length === 0 &&
+      state.accounts.length > 0 &&
+      cap.canFastBypass;
+
     if (state.ownerState === "ours") {
       btn.textContent = t("btnUpdateRepair");
+    } else if (keepAccountsReady) {
+      btn.textContent = t("btnInstallKeepAccounts");
     } else {
       btn.textContent = t("btnInstall");
     }
-    var blocked = !state.adb || state.busy || state.ownerState === "other";
+    var blocked = !state.adb || state.busy || state.ownerState === "other" ||
+      (state.ownerState === "none" && state.extraUsers.length > 0) ||
+      (state.ownerState === "none" && state.accounts.length > 0 && !cap.canFastBypass);
     btn.disabled = blocked;
   }
 
@@ -763,9 +994,37 @@
           sdk: kv.SDK || "?",
           patch: kv.PATCH || "unknown"
         };
+        state.setupCompatConfig = await loadSetupCompatConfig();
         highlightOem(state.meta.mfg);
         renderConnectionState();
-        log("Device: " + state.meta.mfg + " " + state.meta.model + " Android " + state.meta.rel + " (SDK " + state.meta.sdk + ")");
+        log("Device: " + state.meta.mfg + " " + state.meta.model + " Android " + state.meta.rel + " (SDK " + state.meta.sdk + ", patch " + state.meta.patch + ")");
+
+        var cap = getBypassCapability();
+        if (cap.setupCompat.allowed) {
+          log("Fast Mode (Dry-Run + Setup-State) available" + (cap.isCvePatched ? " [CVE-2025-48633 patched]" : "") + ".");
+        } else if (cap.canLevel3) {
+          log("Legacy temporary pause (Level 3) available on this build.");
+        } else {
+          log("Fast Mode disabled (" + cap.setupCompat.reason + ")" + (cap.isCvePatched ? " [CVE-2025-48633 patched]" : "") + ".", "warn");
+        }
+
+        // Check stuck user_setup_complete=0 or on-device recovery snapshot
+        try {
+          var scOut = await shell("settings --user 0 get secure user_setup_complete 2>/dev/null || true", 8000);
+          if (String(scOut || "").trim() === "0") {
+            markSetupStateTouched(true);
+            log("WARNING: user_setup_complete is currently 0. Use Emergency Rescue Now to restore it to 1.", "warn");
+          }
+        } catch (e) {}
+
+        var snapPkgs = await readDeviceSnapshot();
+        if (snapPkgs.length > 0) {
+          var merged = {};
+          state.disabledPackages.concat(snapPkgs).forEach(function (p) { merged[p] = true; });
+          state.disabledPackages = Object.keys(merged);
+          saveDisabledPackages();
+          log("Detected " + snapPkgs.length + " package(s) in recovery snapshot.", "warn");
+        }
 
         var owner = await queryDeviceOwner();
         state.ownerState = owner.state;
@@ -783,6 +1042,7 @@
         log("Extra users: " + state.extraUsers.length + " | Active accounts: " + state.accounts.length);
       }
 
+      renderRescueBanner();
       renderPreflight();
       updateInstallButton();
 
@@ -948,8 +1208,162 @@
     var currentA11y = await shell("settings get secure enabled_accessibility_services");
     var merged = mergeAccessibilityServices(currentA11y);
     // Double-quote merged value so ':' and '/' are passed cleanly without shell splitting
-    await shell('settings put secure enabled_accessibility_services "' + merged.replace(/"/g, "") + '"; settings put secure accessibility_enabled 1');
-    log("Permissions granted and accessibility enabled.", "ok");
+    var a11yOut = await shell('settings put secure enabled_accessibility_services "' + merged.replace(/"/g, "") + '" 2>&1; settings put secure accessibility_enabled 1 2>&1');
+    if (sdk >= 36 && /securityexception|exception|error|denied/i.test(a11yOut || "")) {
+      log(t("aapmA11yWarn"), "warn");
+    } else {
+      log("Permissions granted and accessibility enabled.", "ok");
+    }
+  }
+
+  async function runSetupStateBypass() {
+    var dexBytes = SetupHelperDex.getBytes();
+    var parsed = null;
+    var pushed = false;
+    try {
+      try {
+        await shell("rm -f '" + SETUP_HELPER_PATH + "' 2>/dev/null || true", 6000);
+      } catch (e) {}
+      await pushBytes(dexBytes, SETUP_HELPER_PATH, 0o100644);
+      pushed = true;
+      var cmd = BypassLogic.buildAtomicSetupBypassCommand({
+        dexPath: SETUP_HELPER_PATH,
+        targetPackage: PKG,
+        deviceAdmin: ".receiver.MikudAdminReceiver",
+        userId: 0
+      });
+      markSetupStateTouched(true);
+      var out = await shell(cmd, 35000);
+      parsed = BypassLogic.parseAtomicSetupBypassOutput(out);
+      if (parsed.restoredOk) {
+        markSetupStateTouched(false);
+      }
+      if (!parsed.ok) {
+        var parts = [
+          "stage=" + parsed.stage,
+          "dpmCode=" + parsed.dpmCode,
+          parsed.dryPut ? ("dryPut=" + parsed.dryPut) : "",
+          parsed.dryHelper ? ("dryH=" + parsed.dryHelper) : "",
+          parsed.put0 ? ("put0=" + parsed.put0) : "",
+          parsed.f1 ? ("f1=" + parsed.f1) : "",
+          parsed.dpmOutput ? ("dpm=" + parsed.dpmOutput) : "",
+          (parsed.stage === "unknown" && parsed.rawOutput) ? ("raw=" + parsed.rawOutput.slice(0, 500)) : ""
+        ].filter(Boolean);
+        log("Setup-State diag: " + parts.join(" | "), "warn");
+      }
+      return parsed;
+    } finally {
+      var needsRecovery = (!parsed || !parsed.restoredOk) && state.adb;
+      if (needsRecovery) {
+        try {
+          var origVal = (parsed && parsed.orig === "0") ? "0" : "1";
+          await shell(
+            "chmod 0444 '" + SETUP_HELPER_PATH + "' 2>/dev/null || true; " +
+            "settings --user 0 put secure user_setup_complete " + origVal + "; " +
+            "if [ -f '" + SETUP_HELPER_PATH + "' ]; then CLASSPATH='" + SETUP_HELPER_PATH + "' app_process /system/bin org.mikud.SetupHelper 0; fi; " +
+            "rm -f '" + SETUP_HELPER_PATH + "' 2>/dev/null || true",
+            15000
+          );
+          markSetupStateTouched(false);
+        } catch (recErr) {
+          log("Emergency Setup-State restore warning: " + (recErr.message || recErr), "warn");
+        }
+      } else if (pushed && state.adb) {
+        try {
+          await shell("rm -f '" + SETUP_HELPER_PATH + "' 2>/dev/null || true", 6000);
+        } catch (e2) {}
+      }
+    }
+  }
+
+  async function disableAuthenticatorsForInstall() {
+    var rawDump = await shell("dumpsys account", 20000);
+    var activeAccounts = BypassLogic.parseActiveAccounts(rawDump);
+    var authMap = BypassLogic.parseAuthenticatorMapping(rawDump);
+    var instRaw = await shell("pm list packages", 15000);
+    var enRaw = await shell("pm list packages --user 0 -e", 15000);
+    var qsRaw = await shell("cmd package query-services -a android.accounts.AccountAuthenticator 2>/dev/null || true", 15000);
+
+    var plan = BypassLogic.buildBypassPlan({
+      activeAccounts: activeAccounts,
+      authMap: authMap,
+      queryServicePackages: BypassLogic.parseQueryServicesPackages(qsRaw),
+      enabledPackages: BypassLogic.parsePackageListOutput(enRaw),
+      installedPackages: BypassLogic.parsePackageListOutput(instRaw),
+      manufacturer: state.meta ? state.meta.mfg : ""
+    });
+
+    var disabled = [];
+    var skipped = [];
+    for (var i = 0; i < plan.packagesToDisable.length; i++) {
+      var pkg = plan.packagesToDisable[i];
+      try {
+        var res = await shell("pm disable-user --user 0 " + pkg + " 2>&1", 12000);
+        var low = String(res || "").toLowerCase();
+        var failed = low.indexOf("securityexception") >= 0 || low.indexOf("exception") >= 0 || low.indexOf("error:") === 0 || low.indexOf("\nerror:") >= 0;
+        var ok = !failed && (low.indexOf("disabled") >= 0 || low.indexOf("new state") >= 0);
+        if (ok) {
+          disabled.push(pkg);
+          if (state.disabledPackages.indexOf(pkg) < 0) state.disabledPackages.push(pkg);
+          saveDisabledPackages();
+          await writeDeviceSnapshot(state.disabledPackages);
+          log("Temporarily paused: " + pkg);
+        } else {
+          skipped.push(pkg);
+          log("OEM skipped pause for " + pkg + ": " + String(res || "").trim(), "warn");
+        }
+      } catch (e) {
+        skipped.push(pkg);
+      }
+      await sleep(120);
+    }
+    return { disabled: disabled, skipped: skipped };
+  }
+
+  async function runEmergencyRescue() {
+    if (!state.adb) {
+      setInstallStatus(t("rescueNeedConn"), "warn");
+      return;
+    }
+    if (state.busy) return;
+    state.busy = true;
+    renderRescueBanner();
+    updateInstallButton();
+    try {
+      await restoreDisabledPackages(false);
+      var sdk = state.meta ? (parseInt(state.meta.sdk, 10) || 0) : 0;
+      var scOut = await shell("settings --user 0 get secure user_setup_complete 2>/dev/null || true", 8000);
+      if (String(scOut || "").trim() === "0" || state.setupStateTouched) {
+        if (sdk >= 31) {
+          try {
+            var chk = await shell("test -f '" + SETUP_HELPER_PATH + "' && echo OK || echo MISS", 6000);
+            if (String(chk || "").indexOf("OK") < 0) {
+              await pushBytes(SetupHelperDex.getBytes(), SETUP_HELPER_PATH, 0o100644);
+            }
+          } catch (e) {}
+        }
+        await shell(
+          "chmod 0444 '" + SETUP_HELPER_PATH + "' 2>/dev/null || true; " +
+          "settings --user 0 put secure user_setup_complete 1; " +
+          "if [ -f '" + SETUP_HELPER_PATH + "' ]; then CLASSPATH='" + SETUP_HELPER_PATH + "' app_process /system/bin org.mikud.SetupHelper 0; fi; " +
+          "rm -f '" + SETUP_HELPER_PATH + "' 2>/dev/null || true",
+          15000
+        );
+        markSetupStateTouched(false);
+      } else {
+        await shell("rm -f '" + SETUP_HELPER_PATH + "' 2>/dev/null || true", 6000);
+        markSetupStateTouched(false);
+      }
+      setInstallStatus(t("rescueDone"), "ok");
+      log(t("rescueDone"), "ok");
+    } catch (e) {
+      log("Emergency rescue error: " + (e.message || e), "err");
+      setInstallStatus(String(e.message || e), "err");
+    } finally {
+      state.busy = false;
+      renderRescueBanner();
+      updateInstallButton();
+    }
   }
 
   async function runHealthCheck() {
@@ -1000,7 +1414,12 @@
       setInstallStatus(t("installBlockedOther"), "err");
       return;
     }
-    if (state.ownerState === "none" && (state.accounts.length > 0 || state.extraUsers.length > 0)) {
+    var cap = getBypassCapability();
+    if (state.ownerState === "none" && state.extraUsers.length > 0) {
+      setInstallStatus(t("errSeveralUsers"), "warn");
+      return;
+    }
+    if (state.ownerState === "none" && state.accounts.length > 0 && !cap.canFastBypass) {
       setInstallStatus(t("installBlockedAccounts"), "warn");
       return;
     }
@@ -1008,6 +1427,7 @@
     stopPolling();
     state.busy = true;
     updateInstallButton();
+    renderRescueBanner();
     var isUpdate = state.ownerState === "ours";
     var doActivated = isUpdate;
 
@@ -1046,32 +1466,118 @@
       log("APK installed successfully.", "ok");
 
       if (!isUpdate) {
+        // Level 1: Direct activation
         setInstallStatus(t("settingOwner"), "");
         log("Running: dpm set-device-owner " + ADMIN_COMPONENT);
         var dpmOut = await shell("dpm set-device-owner " + ADMIN_COMPONENT, 30000);
-        if (!/Success/i.test(dpmOut)) {
-          var alreadyErr = /already set|already.*owner/i.test(dpmOut) || dpmOut.indexOf(PKG) >= 0;
-          if (alreadyErr) {
-            var verifyOwner = await queryDeviceOwner();
-            if (verifyOwner.state === "ours") {
-              state.ownerState = "ours";
-              state.ownerValue = PKG;
-              doActivated = true;
-              isUpdate = true;
-              log("Mikud is already Device Owner — continuing with permissions and health check.", "ok");
-            } else {
-              throw new Error(translateDpmError(dpmOut));
-            }
-          } else {
-            throw new Error(translateDpmError(dpmOut));
-          }
-        } else {
+        var dpmCode = BypassLogic.classifyDpmError(dpmOut);
+
+        if (dpmCode === "success") {
           state.ownerState = "ours";
           state.ownerValue = PKG;
           doActivated = true;
-          log("Device Owner activated!", "ok");
+          log("Device Owner activated (Level 1 — direct)!", "ok");
           await sleep(300);
+        } else if (dpmCode === "owner_already_set" || dpmOut.indexOf(PKG) >= 0) {
+          var verifyOwner = await queryDeviceOwner();
+          if (verifyOwner.state === "ours") {
+            state.ownerState = "ours";
+            state.ownerValue = PKG;
+            doActivated = true;
+            isUpdate = true;
+            log("Mikud is already Device Owner — continuing with permissions and health check.", "ok");
+          } else {
+            throw new Error(translateDpmError(dpmOut));
+          }
+        } else if (dpmCode === "accounts_present" || dpmCode === "cant_set_owner") {
+          var setupFail = null;
+
+          // Level 2: Non-mutating Dry-Run + atomic Setup-State bypass (Android 12-17)
+          if (cap.setupCompat.allowed) {
+            if (state.disabledPackages.length > 0) {
+              await restoreDisabledPackages(true);
+            }
+            setInstallStatus(t("tryingSetupState"), "");
+            log(t("tryingSetupState"));
+            try {
+              var setupRes = await runSetupStateBypass();
+              if (setupRes.ok) {
+                var isForeign = setupRes.dpmCode === "owner_already_set" &&
+                  String(setupRes.dpmOutput || "").toLowerCase().indexOf(PKG) < 0;
+                if (isForeign) {
+                  throw new Error(t("errAlreadySet"));
+                }
+                state.ownerState = "ours";
+                state.ownerValue = PKG;
+                doActivated = true;
+                dpmCode = setupRes.dpmCode;
+                log(t("setupStateSuccess"), "ok");
+                await sleep(300);
+              } else {
+                setupFail = setupRes;
+                if (!setupRes.restoredOk) {
+                  log(t("setupStateRestoreWarn"), "warn");
+                }
+                if (setupRes.dpmCode === "multiple_users" || setupRes.dpmCode === "owner_already_set" || setupRes.dpmCode === "security_restriction") {
+                  throw new Error(translateDpmError(setupRes.dpmOutput));
+                }
+              }
+            } catch (setupErr) {
+              if (String(setupErr.message || "").indexOf(t("errAlreadySet")) >= 0 ||
+                String(setupErr.message || "").indexOf(t("errSeveralUsers")) >= 0) {
+                throw setupErr;
+              }
+              setupFail = { stage: "exception", dpmOutput: setupErr.message || String(setupErr), isXiaomiSecurityBlock: false, rawOutput: setupErr.message || String(setupErr) };
+              log("Setup-State error: " + setupFail.dpmOutput, "warn");
+            }
+          }
+
+          // Level 3: Safe temporary authenticator pause (Android <= 13 unpatched only)
+          if (!doActivated && cap.canLevel3 && dpmCode === "accounts_present") {
+            setInstallStatus(t("tryingLevel3"), "");
+            log(t("tryingLevel3"));
+            var dis = await disableAuthenticatorsForInstall();
+            try {
+              if (dis.disabled.length > 0) {
+                await sleep(1200);
+                var l3Out = await shell("dpm set-device-owner " + ADMIN_COMPONENT, 30000);
+                var l3Code = BypassLogic.classifyDpmError(l3Out);
+                if (l3Code === "success" || (l3Code === "owner_already_set" && l3Out.indexOf(PKG) >= 0)) {
+                  state.ownerState = "ours";
+                  state.ownerValue = PKG;
+                  doActivated = true;
+                  log("Device Owner activated (Level 3 — temporary pause)!", "ok");
+                } else {
+                  dpmOut = l3Out;
+                  dpmCode = l3Code;
+                }
+              }
+            } finally {
+              await restoreDisabledPackages(false);
+            }
+          }
+
+          if (!doActivated) {
+            var detail = (setupFail && (setupFail.dpmOutput || setupFail.dryHelper || setupFail.dryPut || setupFail.f1 || setupFail.put0 || setupFail.rawOutput)) || dpmOut;
+            startPollingIfNeeded();
+            if (setupFail && setupFail.isXiaomiSecurityBlock) {
+              throw new Error(t("errXiaomiSecurity"));
+            }
+            if (cap.isCvePatched) {
+              throw new Error(t("errCvePatchedFallback", { detail: String(detail || "blocked").slice(0, 180) }));
+            }
+            if (setupFail) {
+              throw new Error(t("errSetupBlockedFallback", { detail: String(detail || "blocked").slice(0, 180) }));
+            }
+            throw new Error(translateDpmError(dpmOut));
+          }
+        } else {
+          throw new Error(translateDpmError(dpmOut));
         }
+      }
+
+      if (state.disabledPackages.length > 0) {
+        await restoreDisabledPackages(false);
       }
 
       var permsDone = false;
@@ -1129,7 +1635,11 @@
       setInstallStatus(msg, "err");
       log("ERROR: " + msg, "err");
     } finally {
+      if (state.adb && state.disabledPackages.length > 0) {
+        try { await restoreDisabledPackages(false); } catch (e3) {}
+      }
       state.busy = false;
+      renderRescueBanner();
       updateInstallButton();
     }
   }
@@ -1180,6 +1690,7 @@
     state.wasWaitingForAccounts = false;
     state.deviceSerial = "";
     renderConnectionState();
+    renderRescueBanner();
     renderPreflight();
     updateInstallButton();
     log("Disconnected.");
@@ -1222,6 +1733,8 @@
     $("btn-connect").addEventListener("click", connectDevice);
     $("btn-disconnect").addEventListener("click", disconnectDevice);
     $("btn-rescan").addEventListener("click", function () { runPreflight(false); });
+    $("btn-emergency-rescue").addEventListener("click", runEmergencyRescue);
+    $("btn-log-rescue").addEventListener("click", runEmergencyRescue);
     $("btn-open-accounts").addEventListener("click", async function () {
       if (!state.adb) return;
       try {
@@ -1279,6 +1792,7 @@
   }
 
   function init() {
+    restoreLocalRecoveryState();
     applyLang();
     wireEvents();
     if (!("usb" in navigator)) {

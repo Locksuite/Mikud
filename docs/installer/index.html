@@ -6,7 +6,7 @@
 <title>מתקין WebADB למיקוד | התקנה מדפדפן בלי שרתים</title>
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=1.4.0">
 <script src="../js/lang-early.js"></script>
 </head>
 <body>
@@ -42,6 +42,15 @@
     <span id="txt-webusb-body"></span>
   </div>
 
+  <!-- Emergency 1-Click Rescue Banner -->
+  <div id="rescue-banner" class="alert warn rescue-banner hidden">
+    <div class="rescue-banner-text">
+      <strong id="rescue-title"></strong>
+      <span id="rescue-desc"></span>
+    </div>
+    <button type="button" class="btn small danger" id="btn-emergency-rescue"></button>
+  </div>
+
   <!-- Step 1: Connect Device -->
   <section class="card">
     <h2 id="txt-step1-title"></h2>
@@ -74,10 +83,21 @@
       </div>
     </div>
 
+    <div id="aapm-warning" class="alert warn hidden">
+      <strong id="txt-aapm-title"></strong>
+      <span id="txt-aapm-body"></span>
+    </div>
+
     <div class="check-list">
       <div class="check-item" id="chk-owner">—</div>
       <div class="check-item" id="chk-users">—</div>
       <div class="check-item" id="chk-accounts">—</div>
+    </div>
+
+    <div id="bypass-box" class="alert hidden">
+      <strong id="bypass-box-title"></strong>
+      <div id="bypass-box-body"></div>
+      <div class="muted bypass-data-note" id="txt-bypass-data-note"></div>
     </div>
 
     <div class="poll-bar">
@@ -138,6 +158,7 @@
   <section class="card">
     <h2 id="txt-log-title"></h2>
     <div class="row" style="margin-top:0;margin-bottom:.65rem">
+      <button type="button" class="btn small" id="btn-log-rescue" disabled></button>
       <button type="button" class="btn small" id="btn-copy-log"></button>
       <button type="button" class="btn small" id="btn-clear-log"></button>
     </div>
@@ -149,8 +170,10 @@
   <div class="wrap" id="txt-footer"></div>
 </footer>
 
-<script src="js/webadb.js"></script>
-<script src="js/i18n.js"></script>
-<script src="js/adb-flow.js"></script>
+<script src="js/webadb.js?v=1.4.0"></script>
+<script src="js/i18n.js?v=1.4.0"></script>
+<script src="js/bypass-logic.js?v=1.4.0"></script>
+<script src="js/setup-helper-dex.js?v=1.4.0"></script>
+<script src="js/adb-flow.js?v=1.4.0"></script>
 </body>
 </html>

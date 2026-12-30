@@ -433,6 +433,22 @@ details.card.collapsible[open] > summary {
 }
 .muted { color: var(--muted); font-size: .9rem; }
 
+.rescue-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.rescue-banner-text {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.bypass-data-note {
+  margin-top: .45rem;
+  font-size: .86rem;
+}
+
 footer {
   border-top: 1px solid var(--navy-700);
   padding: 1.5rem 0 2rem;
