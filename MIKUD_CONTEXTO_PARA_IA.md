@@ -48,7 +48,7 @@ siempre lista para instalar.
 **Mikud (מיקוד — "Use with direction / שימוש עם כיוון")** es una app gratuita, independiente y 100 % offline de filtrado y bloqueo **Device Owner** para Android (`minSdk = 24`, `targetSdk = 34`, `compileSdk = 36`).
 
 - **Paquete base:** `org.mikud.app`
-- **Versión actual en repo:** `versionCode = 6`, `versionName = "1.4.0"`
+- **Versión actual en repo:** `versionCode = 7`, `versionName = "1.5.0"`
 - **Idiomas:** Hebreo (RTL por defecto) e Inglés (LTR)
 - **Códigos del marcador:**
   - `*#*#64583#*#*` — abrir Mikud (incluso si está oculta)
@@ -104,7 +104,7 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
 | · Completo sin WhatsApp | `completo_sin_wa` | Hereda Kosher + Nivut + Música + Gmail, Chat, Drive, Keep, Meet y Google Find Hub. |
 | · Completo con WhatsApp | `completo` | Hereda Completo sin WhatsApp + WhatsApp (Estados y Canales bloqueados por defecto; alias retrocompat `lite`). |
 | · Tienda personalizada | `tienda_personalizada` | Elegida app por app o por categoría completa, búsqueda online por nombre con íconos (Aptoide v7), paquete manual o carga de APK local (`ALLOW_ONLY` / `HOSTED_FILE`). |
-| · Tienda cerrada | `internet_filtrado` | Internet filtrado DNS + navegadores suspendidos. Tienda cerrada. |
+| · Tienda cerrada (legado, oculto en selector desde v1.5.0) | `internet_filtrado` | Internet filtrado DNS + navegadores suspendidos. Tienda cerrada. |
 | Gracia (no elegible) | `gracia` | 3 días iniciales para instalar y configurar apps (navegadores siempre bloqueados). Al vencer aplica el perfil elegido o `sin_internet`. |
 
 ### Mapa de archivos clave (`app/src/main/java/org/mikud/app/`)
@@ -147,11 +147,13 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
 
 | Ruta | Qué es |
 |---|---|
-| `docs/index.html` + `docs/js/{main.js,qr.js,lang-early.js}` | Sitio público bilingüe HE/EN (GitHub Pages en `https://locksuite.github.io/Mikud/`): descarga directa de `mikud.apk` (`./installer/downloads/mikud.apk`), guía de 4 métodos, generador QR offline (`provisioning-qr.svg`) y hashes SHA-256 del APK y del certificado. |
-| `docs/installer/` | Instalador WebADB `v=1.4.0` 100 % local en Chrome/Edge (`https://locksuite.github.io/Mikud/installer/`, HE/EN): flujo connect-first con precarga automática y fallbacks (`./downloads/mikud.apk` → Pages → jsDelivr → GitHub Raw), bypass atómico **Setup-State** con **Dry-Run** no mutante vía `org.mikud.SetupHelper` (Android 12–17), kill-switch estático `setup-compat.json`, fallback Nivel 3 `<=33` sin parche `CVE-2025-48633`, aviso AAPM Android 16/17, rescate 1-clic (`#btn-emergency-rescue` / `#btn-log-rescue`), detección en vivo de cuentas/usuarios, guías OEM, polling cada 3 s y sección colapsable para APK local/manual. |
+| `docs/index.html` + `docs/css/mikud-theme.css` + `docs/js/{theme-early.js,main.js,qr.js}` | Sitio público Material You Light (defecto) / Dark, bilingüe HE (RTL) / EN (LTR) en `https://locksuite.github.io/Mikud/`: descarga directa de `mikud.apk`, guía de 4 métodos, perfiles modulares, generador QR offline y hashes SHA-256. |
+| `docs/presets/` | **Preset Studio** 100 % client-side (`mikud-catalog.js`, `mikud-preset-codec.js`, `presets-ui.js`): wizard de 5 pasos sincronizado 1-a-1 con `DefaultStoreCatalog.kt` (93 apps incl. 9 de Argentina `catalog_only`) y los 9 perfiles seleccionables; `watermarkSize`, HaGeZi ON, PIN **PBKDF2-HMAC-SHA256 (120 000 iteraciones)**, firma **HMAC-SHA256** idéntica a `PolicyManager.kt`, descarga/import `.mikud` y handoff directo al instalador WebADB. |
+| `docs/installer/` | Instalador WebADB `v=1.5.0` 100 % local en Chrome/Edge (`https://locksuite.github.io/Mikud/installer/`, HE/EN): instalación estándar o con **preset `.mikud` personalizado** (validación HMAC local, handoff desde Preset Studio y provisión on-device vía `PresetProvisioningReceiver`), bypass atómico **Setup-State** con **Dry-Run** (`org.mikud.SetupHelper`), kill-switch `setup-compat.json`, fallback Nivel 3, aviso AAPM Android 16/17 y rescate 1-clic. |
 | `docs/installer/downloads/mikud.apk` | Copia oficial firmada del release (permitida explícitamente en `.gitignore`) para descarga directa y WebADB same-origin sin CORS. **En cada release futuro, actualizar este archivo junto con `#sha256`, `packageChecksum` y la versión en `docs/` y `installer/`.** |
 | `tools/build_setup_helper.py` + `tools/setup-helper/src/org/mikud/SetupHelper.java` | Compila/verifica `org.mikud.SetupHelper` (`2,968 B`, `sha256=8511f5ec7517ebb969e9bb4945b134a24baa1aad504fddce4747fcb7de0baac0`) sincronizando 3 artefactos: `docs/installer/assets/setup-helper.dex`, `docs/installer/js/setup-helper-dex.js` y `app/src/main/assets/setup-helper.dex`. |
-| `tools/test_installer_bypass.js` | Suite de pruebas unitarias + POSIX `sh` simulado + integridad de `setup-compat.json`/DEX/etiquetas `?v=1.4.0` + higiene de marca (`13/13 PASS`). |
+| `tools/test_installer_bypass.js` | Suite de pruebas unitarias + POSIX `sh` simulado + integridad de `setup-compat.json`/DEX/etiquetas `?v=1.5.0` + higiene de marca (`13/13 PASS`). |
+| `tools/test_preset_codec.js` | Suite Node del Preset Studio: vector HMAC-SHA256 interop con Kotlin, paridad PBKDF2 120k iteraciones, 9 perfiles modulares, 9 apps Argentina `catalog_only`, `watermarkSize` y round-trip sin PIN en texto plano (`7/7 PASS`). |
 | `installer/Mikud-Installer.cmd` | Instalador de escritorio Windows (HE/EN) con concesión de permisos (incluido `MANAGE_EXTERNAL_STORAGE`). |
 | `support/sos-signer.html` | Herramienta offline de archivo único (TweetNaCl 1.0.3 embebido, sin clave privada) para generar par Ed25519 y firmar desafíos `MSOS1C:` → `MSOS1R:`. |
 | `.github/workflows/release.yml` | Al pushear tag `v*`: corre `:app:testDebugUnitTest`, arma APK release firmado con GitHub Secrets, verifica con `apksigner`, calcula SHA-256 + `packageChecksum` y publica el GitHub Release con `mikud.apk` y `mikud.apk.sha256`. |
@@ -167,8 +169,8 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
   - `SOS_RELEASE_PUBKEY` (`defaultSosPubKey` en `app/build.gradle.kts`): `sW3zSj6z5J+Zjj45rlWiX0uA5MRfSwrkd67t/Dcok20=`
   - `PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM`: `BM89bZZW32eeu9LaHYEwbH6CbWPiIMFIAPj1mcHys9E`
   - SHA-256 del certificado DER: `04cf3d6d9656df679ebbd2da1d81306c7e826d63e220c14800f8f599c1f2b3d1`
-  - SHA-256 del APK oficial `v1.4.0` (`docs/installer/downloads/mikud.apk` y GitHub Release `v1.4.0`): `5c347795ecd596637d40eb881504922df35c0937577af0c3457aefbb8d5606a2` (`6,350,863 B`)
-  - `PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM`: `XDR3lezVlmN9QOuIFQSSLfNcCTdXevDDRXrvu41WBqI`
+  - SHA-256 del APK oficial `v1.5.0` (`docs/installer/downloads/mikud.apk` y GitHub Release `v1.5.0`): `1a1767c17f5171ac01a0d76ce5f04d9d79741fafe9bf18fd72129e6e1a68e920` (`6,373,035 B`)
+  - `PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM`: `GhdnwX9RcawBoNds5fBNnXl0H6_pvxj9chKebhpo6SA`
   - URL de descarga directa (same-origin Pages / QR por defecto): `https://locksuite.github.io/Mikud/installer/downloads/mikud.apk`
   - URL de releases: `https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk`
 - **GitHub Secrets requeridos para `.github/workflows/release.yml`:**
@@ -178,7 +180,7 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
 ### Compilar y probar
 
 ```powershell
-# Pruebas unitarias (69 suites, 670 tests)
+# Pruebas unitarias (72 suites, 677 tests)
 .\gradlew.bat --no-daemon :app:testDebugUnitTest
 
 # Compilar release firmado (requiere local.properties apuntando a mikud-release.jks)
@@ -190,6 +192,7 @@ apksigner verify --print-certs app\build\outputs\apk\release\app-release.apk
 # Validar JS del sitio e instalador
 node --check docs\js\*.js
 node --check docs\installer\js\*.js
+node --check docs\presets\js\*.js
 ```
 
 ### Los 4 métodos de instalación
@@ -241,35 +244,37 @@ node --check docs\installer\js\*.js
 
 **B.14 — Probar `v1.4.0` en equipo real (perfiles modulares, ícono único, stealth, tienda online/local, DNS oculto, suspensión temporal, marca de agua, limpieza y provisión sin PC B.172).** Confirmar en dispositivo físico antes de tachar: (1) **Perfiles modulares Track 2** (Kosher 10 apps, Kosher+Nivut/Música, Completo ± WhatsApp heredando Nivut+Música) y defaults estrictos (todos los bloqueos específicos ON excepto WhatsApp Estados+Canales, HaGeZi 5 categorías ON, navegadores suspendidos, sin kiosco ni Chrome en UI); (2) **Tienda**: búsqueda online por nombre con íconos (Aptoide v7), agregar/quitar categoría entera, carga de APK local (`ALLOW_ONLY` 0 B y `HOSTED_FILE` offline) y tarjeta VPN de apps permitidas en Track 1; (3) **Ícono único + nuevo diseño** (retícula de enfoque + candado), sin íconos duplicados de Mikud, accesos directos fijables (`ShortcutManagerCompat`) y `@xml/shortcuts`; (4) **Modo oculto** sin cerrar la app al activarlo (desactiva `.LauncherAlias` en `onStop()`), globo `?` de ayuda y tile de Ajustes Rápidos operativo en stealth; (5) **Bloqueo de apps**: tarjeta destacada de Play Store (accesibilidad vs total + ventana temporal inline) y WhatsApp (6 switches), sin tarjeta `browsers`, sin duplicados en Mediniut y **sin globos `?` en Mediniut**; (6) **DNS oculto** (abajo solo en carril DNS, secciones Permitidos/Bloqueados/Recientes, import/export `.txt`, `google.com`/`www.google.com` exacto para mapas Transit/Find Hub con portales bloqueados) y HaGeZi colapsado abajo; (7) **Suspensión temporal** (presets/custom, countdown, expiración automática en Watchdog/Worker/Boot/PackageReceiver, aviso rojo `"ללא הגנה"` visible durante suspensión); (8) **Marca de agua**: 3 tamaños y puerta de elegibilidad kosher; (9) **Desinstalación/liberación limpia** (sin apps ocultas/suspendidas/uninstall-blocked, `private_dns_mode=opportunistic`, `disableSelfIfRunning()`, sin residuos locales); (10) **Provisión sin PC B.172** (`BcTlsCrypto` TLS 1.3 sin JCA, cola mDNS, `PORT CODE`, cascada de 3 niveles con `assets/setup-helper.dex` embebido).
 
+**B.15 — Probar `v1.5.0` en equipo real (sin PIN extra en panel, onboarding post-PIN, catálogo Argentina, buscador mejorado, Qin F21, sin `internet_filtrado` y presets `.mikud` vía WebADB).** Confirmar en dispositivo físico antes de tachar: (1) **Cambio de perfil y lista de apps** dentro del panel ya desbloqueado **sin volver a pedir PIN** (`PinGatePolicy`); (2) **Instalación limpia sin preset**: tras `SetupPinActivity` aparece `InitialProfileSetupActivity` (con los 4 bloques modulares Track 2, Track 1, gracia opcional y saltar) en vez de auto-iniciar gracia silenciosa; (3) **`internet_filtrado`** ya no aparece en el selector de perfiles ni en onboarding (9 perfiles seleccionables en total); (4) **Categoría Argentina** (`ProfileBundle.CATALOG_ONLY`): 9 apps (`Ajdut Kosher`, `Iahadut HaTorah`, `DiDi` sin web, `Mercado Pago`, `Ualá`, `Personal Pay`, `Brubank`, `Banco Galicia`, `Santander`) visibles solo en catálogo/personalizado y **ausentes** por defecto en Kosher/Nivut/Música/Completo; (5) **Buscador de Agregar Apps** (`AppSearchMatcher` sin acentos/espacios, resultados instantáneos del catálogo local offline, detección de URL Google Play y búsqueda Aptoide v7 con debounce); (6) **Pantallas pequeñas (Qin F21 `320×426 dp`)**: `MikudResponsiveDialog` con `imePadding()` y botones apilados sin recortes ni regresión en teléfonos normales; (7) **Preset Studio (`docs/presets/`) + WebADB (`docs/installer/`)**: armar `.mikud` con apps Argentina + PIN PBKDF2, handoff e instalación con `PresetProvisioningReceiver` verificando que se aplique perfil, restricciones, modo oculto (`StealthModeManager`), PIN prehasheado y diferido de `DISALLOW_DEBUGGING_FEATURES` (15 s).
+
 ---
 
 ## C. BITÁCORA — última sesión conocida
 
 *(Se reemplaza en cada cierre de sesión, no se acumula.)*
 
-**30/12 — Mikud `v1.4.0` (`versionCode = 6`): perfiles modulares, ícono único + nuevo diseño, fix modo oculto, búsqueda online + APKs locales, DNS oculto + import/export, HaGeZi ON, `google.com` exacto, suspensión temporal, marca de agua (tamaño + gate kosher), limpieza total y port B.172 sin PC.**
+**30/12 — Mikud `v1.5.0` (`versionCode = 7`): integración limpia sobre `v1.4.0`, sitio web Material You + Preset Studio + instalación WebADB con preset `.mikud`/PIN, onboarding post-PIN, catálogo Argentina, buscador mejorado, UI Qin F21 y baja de `internet_filtrado`.**
 
-- **Perfiles y Tienda (`DefaultStoreCatalog`, `PlayStoreCatalog`, `PlayStoreManager`, `EnrollmentProfiles`, `PublicStorePolicy`/`Client`, `LocalStoreApkRepository`, `StoreAdminTabContent`, `MikudStoreActivity`, `ProfilesCard`):**
-  - Perfiles Track 2 livianos y modulares: **Kosher** (10 apps: Siddur Tfilon, HebDate, Zmanim, `org.breezyweather`, MJ PDF Reader, Gboard, Musicolet, Tehillim, ZArchiver, Google Translate), **+ Nivut** (9 apps incl. Waze, Uber, Moovit, Pango, Transit, Rav-Kav, HopOn, Gett, Cello), **+ Música** (Zing, Jusic, `app.tfs.music`), **Completo** (hereda Nivut+Música + Gmail, Chat, Drive, Keep, Meet, Find Hub; ± WhatsApp con Estados+Canales bloqueados por defecto). Removidas compras/media no kosher del catálogo (filtros de bloqueo intactos) y eliminada la auto-inyección de Android Auto.
-  - Búsqueda online por nombre con íconos (Aptoide v7 `ws75.aptoide.com`), toggle de categoría entera, subida de APK local (`ALLOW_ONLY` y `HOSTED_FILE` con `?` de ayuda) y tarjeta de apps permitidas en Track 1 (`ALLOWLIST`) con apertura directa desde Home.
-- **Ícono único, nuevo diseño y fix de modo oculto (`AndroidManifest.xml`, `res/xml/shortcuts.xml`, `res/drawable/ic_*`, `res/mipmap-*`, `LauncherIcons*`, `StealthModeManager`, `MikudTileService`, `LoginActivity`, `DashboardActivity`):**
-  - Eliminados `.GoogleVerifyLauncherAlias` y `.StoreLauncherAlias`; queda **1 único** `<activity-alias>` (`.LauncherAlias` tras `LoginActivity`) + `@xml/shortcuts` y accesos directos fijables.
-  - Nuevo ícono plano (retícula de enfoque + candado, cero `<aapt:attr>`) y 10 PNGs regenerados en 5 densidades.
-  - `DashboardActivity` con `taskAffinity="org.mikud.app.dashboard"` y `StealthModeManager` difiriendo la ocultación hasta `onStop()` para que activar modo oculto no cierre la app.
-- **App Blocks, Mediniut, DNS, HaGeZi y `google.com` (`AppBlocksTabContent`, `AppsTabContent`, `FiltersTabContent`, `WebViewPolicy`, `DomainSafety`, `DomainRuleEngine`, `DomainRuleIo`, `DomainRuleManager`, `WhitelistCatalog`, `HageziListManager`, `AdBlocker`, `MikudVpnService`, `EmbeddedBrowserDetector`):**
-  - Tarjetas destacadas de Play Store (accesibilidad + `?` vs bloqueo total que suspende y oculta + ventana temporal inline) y WhatsApp (6 switches). Retirada tarjeta `browsers`, kiosco y políticas Chrome/duplicadas de Mediniut (**sin** globos `?` en Mediniut).
-  - Barra superior de Filtros reducida a **2 pestañas** (Perfiles | Políticas). HaGeZi ON por defecto (5 categorías) movido colapsado abajo. DNS movido abajo solo en carril DNS (oculto en carril VPN) con secciones Permitidos/Bloqueados/Recientes e import/export `.txt`.
-  - Permitido **solo exacto** `google.com` / `www.google.com` para mapas de Transit/Find Hub; subdominios/portales y `/search` siguen bloqueados.
-- **Suspensión temporal, Marca de agua y Limpieza (`TempSuspendManager`, `WatermarkConfig`, `WatermarkService`, `PolicyManager`, `DeviceRelease`, `MikudAccessibilityService`, watchdogs/boot):**
-  - `TempSuspendManager` (doble reloj anti-manipulación) integrado en UI (`SystemTabContent`, `HomeTabContent`) y en `PackageReceiver`, `WatchdogForegroundService`, `WatchdogWorker`, `BootReceiver` y `MikudApplication`.
-  - `WatermarkConfig.Size` (`SMALL`/`MEDIUM`/`LARGE`) + puerta de elegibilidad kosher; `WatermarkService` se mantiene vivo durante suspensión mostrando el aviso rojo `"ללא הגנה"`.
-  - `DeviceRelease` y `clearAllRestrictions()` ahora des-ocultan **antes** de des-suspender, restauran `private_dns_mode=opportunistic`, limpian restricciones Chrome, content protection, `VideoViewStubInstaller`, `PlayStoreSurgicalManager`, `setUninstallBlocked` en todos los paquetes, `WorkManager.cancelAllWork()`, `AdbPairingNotificationService`, `disableSelfIfRunning()`, `LocalStoreApkRepository.clearAll()`, cachés y prefs no-MDM.
-- **Port B.172 sin PC (`provisioning/*`, `proguard-rules.pro`, `tools/build_setup_helper.py`, `app/src/main/assets/setup-helper.dex`):**
-  - Migrado a `BcTlsCrypto` TLS 1.3 sin JCA, cola mDNS serializada + `isLocalPortListening`, `ShellSession`, `SetupStateBypassScript` + cascada 3 niveles con `setup-helper.dex` embebido (3 artefactos en sync), `PendingIntent.getForegroundService`, `Intent` explícito a `LoginActivity` y UX `PORT CODE` / `ON_RESUME`.
+- **Integración limpia sobre `origin/main` (`v1.4.0`):** Rebase/reconciliación conservando el **100 %** de `v1.4.0` (perfiles modulares Track 2, ícono único `.LauncherAlias` + `@xml/shortcuts`, `StealthModeManager`, `TempSuspendManager`, `WatermarkConfig.Size` + gate kosher, `LocalStoreApkRepository`, limpieza total y port B.172 sin PC).
+- **Android (`org.mikud.app v1.5.0`, `versionCode = 7`):**
+  - `PinGatePolicy.kt`: eliminado el pedido redundante de PIN al cambiar perfiles o lista blanca dentro del panel (mantiene `INSTALL_OFFLINE_APK`).
+  - `GracePeriodManager.kt`, `MultimediaDeviceOwnerActivator.kt`, `SetupPinActivity.kt`, `InitialProfileSetupActivity.kt`: eliminado el auto-inicio silencioso de gracia de 3 días; ahora tras configurar el PIN se muestra `InitialProfileSetupActivity` con los 4 bloques modulares Track 2, Track 1, gracia opcional y saltar.
+  - `EnrollmentProfiles.kt`, `ProfilesCard.kt`: `internet_filtrado` marcado `selectable = false` y retirado del selector (se conserva en `ALL`/`LEGACY_IDS` para migración). Quedan **9 perfiles seleccionables**.
+  - `DefaultStoreCatalog.kt`, `StoreIconLoader.kt`, `MikudStoreActivity.kt`: nueva categoría `Category.ARGENTINA` (`ProfileBundle.CATALOG_ONLY`) con **9 apps verificadas** (`Ajdut Kosher`, `Iahadut HaTorah`, `DiDi` `ACCESS_NO_WEB`, `Mercado Pago`, `Ualá`, `Personal Pay`, `Brubank`, `Banco Galicia`, `Santander`). Excluidas de todos los perfiles por defecto.
+  - `AppSearchMatcher.kt`, `StoreAdminTabContent.kt`, `AppsTabContent.kt`, `WhitelistTabContent.kt`, `ProfilesCard.kt`, `MikudStoreActivity.kt`: búsqueda normalizada (diacríticos/separadores), resultados instantáneos del catálogo local + detección de URL Google Play + búsqueda Aptoide v7 con debounce en `AddStoreAppDialog`.
+  - `MikudTheme.kt` (`isVeryCompactScreen`), `MikudComponents.kt` (`MikudResponsiveDialog` + `MikudSegmentedBar` compacto), `DashboardActivity.kt` (`EXTRA_INITIAL_DEST` + nav bar compacta): optimización para pantallas tipo Qin F21 (`320×426 dp`) sin afectar teléfonos normales.
+  - `PresetProvisioningReceiver.kt` (`WRITE_SECURE_SETTINGS`, usando `StealthModeManager`), `PolicyManager.kt` (`deferDebuggingRestriction` de 15 s) y `PinManager.kt` (`isValidPrehashedPin` + `seedPrehashedAdminPinIfAbsent` para PBKDF2-HMAC-SHA256).
+- **Sitio web y Preset Studio (`docs/`):**
+  - Rediseño completo Material You Light (defecto) / Dark + HE (RTL) / EN (LTR) en `docs/index.html`, `docs/css/mikud-theme.css`, `docs/presets/` y `docs/installer/`.
+  - `docs/presets/` generado 1-a-1 desde `DefaultStoreCatalog.kt` (**93 apps**, 9 perfiles modulares, `watermarkSize`, HaGeZi ON, Chrome/kiosco retirados de UI, PIN PBKDF2 120k iteraciones, firma HMAC-SHA256 y handoff a WebADB).
+  - `docs/installer/` (`?v=1.5.0`): modo Estándar vs Preset `.mikud` personalizado con verificación HMAC local y provisión vía `PresetProvisioningReceiver`, manteniendo intacto el bypass Setup-State/Dry-Run/Nivel 3/AAPM/rescate.
+- **Release oficial y sincronización (Regla 5):**
+  - Commit base `c4b8e58` + tag `v1.5.0` → GitHub Actions `release.yml` (`52845123097`) **verde**.
+  - APK oficial firmado descargado y verificado con `apksigner` (cert SHA-256 `04cf3d6d9656df679ebbd2da1d81306c7e826d63e220c14800f8f599c1f2b3d1`), copiado a `docs/installer/downloads/mikud.apk` (`6,373,035 B`, SHA-256 `1a1767c17f5171ac01a0d76ce5f04d9d79741fafe9bf18fd72129e6e1a68e920`, `packageChecksum` `GhdnwX9RcawBoNds5fBNnXl0H6_pvxj9chKebhpo6SA`) y sincronizado en `docs/index.html`, `docs/js/main.js`, `docs/installer/js/adb-flow.js`, `docs/installer/js/i18n.js` e `installer/Mikud-Installer.cmd`.
 - **Verificación en contenedor (verde):**
-  - `./gradlew --no-daemon :app:testDebugUnitTest`: **69 suites, 670 tests, 0 fallos** (usando mirror de Google Maven Central por HTTP 429 transitorio de `repo.maven.apache.org`).
-  - `python3 tools/build_setup_helper.py --check`: `CHECK OK: 2968 bytes, sha256=8511f5ec7517ebb969e9bb4945b134a24baa1aad504fddce4747fcb7de0baac0 (3 artifacts in sync)`.
-  - `node --check docs/js/*.js docs/installer/js/*.js && node tools/test_installer_bypass.js`: **`13/13 PASS`**.
-  - Paridad HE/EN: `values/`, `values-he/` y `values-iw/` byte-idénticos (`sha256=e1c3dc2b...`), 1519 claves en HE y 1519 en EN.
-  - Higiene de marca limpia (solo URLs esperadas `Locksuite/Mikud` y test negativo).
-- **No se tachó ningún punto previo de la sección B.** Pendiente validación en equipo físico (`B.2`–`B.14`).
+  - `./gradlew --no-daemon --offline :app:testDebugUnitTest`: **72 suites, 677 tests, 0 fallos**.
+  - `python3 tools/build_setup_helper.py --check`: `CHECK OK: 2968 bytes, 3 artifacts in sync`.
+  - `node --check` + `node tools/test_installer_bypass.js` (**13/13 PASS**) + `node tools/test_preset_codec.js` (**7/7 PASS**).
+  - Paridad HE/EN: `values/`, `values-he/`, `values-iw/` byte-idénticos (`sha256=04ab1793...`), `759` claves en HE y `759` en EN.
+  - Playwright: **12/12** checks visuales/responsive (`overflow=0px`, desktop/mobile, Light/HE-RTL & Dark/EN-LTR) + E2E Preset Studio → Argentina apps → PIN PBKDF2 → WebADB handoff verde.
+  - Higiene de marca limpia (solo URLs permitidas `Locksuite/Mikud` / `locksuite.github.io`).
+- **No se tachó ningún punto previo de la sección B.** Pendiente validación en equipo físico (`B.2`–`B.15`).
