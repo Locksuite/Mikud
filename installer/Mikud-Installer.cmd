@@ -36,7 +36,7 @@ $Cfg = @{
     GatePackages     = @('com.google.android.gms','com.google.android.gsf','com.google.android.gm','com.android.vending','com.samsung.android.mobileservice')
     # Packages that are NEVER touched, whatever dumpsys says.
     NeverTouch       = @('com.whatsapp','com.whatsapp.w4b','org.mikud.app','android','com.android.settings','com.android.systemui','com.android.phone','com.android.shell','com.android.providers.settings','com.android.providers.contacts','com.android.server.telecom')
-    Version          = '1.2.0'
+    Version          = '1.3.0'
     RebootWait       = 240
     DataDir          = (Join-Path $env:LOCALAPPDATA 'Mikud')
     ScriptDir        = $ScriptDir
