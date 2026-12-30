@@ -116,6 +116,7 @@ fun FiltersTabContent(
     whitelistModeEnabled: Boolean,
     onWhitelistModeChanged: (Boolean) -> Unit,
     onOpenAppBlocks: () -> Unit = {},
+    onOpenStoreCustomizer: () -> Unit = {},
 ) {
     val mk = mikudColors()
     val policyManager = remember { PolicyManager(context) }
@@ -150,6 +151,7 @@ fun FiltersTabContent(
                         MasterProfilesCard(
                             policyManager = policyManager,
                             onApplied = { profileTick++ },
+                            onOpenStoreCustomizer = onOpenStoreCustomizer,
                         )
                     }
                     item { Spacer(Modifier.height(16.dp)) }
@@ -632,19 +634,13 @@ fun PoliciesTabContent(
                     ),
                 ),
             ),
-            // 4. Play Store blocking (3 switches)
+            // 4. Play Store blocking (2 switches)
             PolicyCategory(
                 id = "play_store",
                 title = context.getString(R.string.ui_dash_play_store_blocking),
                 icon = Icons.Rounded.ShoppingBag,
                 iconTint = Color(0xFF0284C7),
                 items = listOf(
-                    PolicySwitchItem(
-                        key = "playStoreOpenNoImages",
-                        label = context.getString(R.string.ui_dash_google_play_without_images_authorized),
-                        isChecked = policyManager.isPlayStoreOpenNoImagesEnabled(),
-                        onCheckedChange = { policyManager.setPlayStoreOpenNoImages(it).also { refreshKey++ } },
-                    ),
                     PolicySwitchItem(
                         key = "playStoreAppBlocked",
                         label = context.getString(R.string.ui_dash_block_play_store_block_the),

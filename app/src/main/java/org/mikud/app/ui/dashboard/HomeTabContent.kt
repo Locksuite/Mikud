@@ -211,6 +211,7 @@ fun HomeTabContent(
         org.mikud.app.mdm.PlayStoreCatalog.MODE_KOSHER -> stringResource(R.string.store_mode_kosher_short)
         org.mikud.app.mdm.PlayStoreCatalog.MODE_WORK -> stringResource(R.string.store_mode_work_short)
         org.mikud.app.mdm.PlayStoreCatalog.MODE_LITE -> stringResource(R.string.store_mode_lite_short)
+        org.mikud.app.mdm.PlayStoreCatalog.MODE_CUSTOM -> stringResource(R.string.store_mode_custom_short)
         else -> stringResource(R.string.store_mode_closed_short)
     }
 

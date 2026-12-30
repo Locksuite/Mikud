@@ -2,17 +2,11 @@ package org.mikud.app.ui.store
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,10 +19,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -42,8 +38,8 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
@@ -77,11 +73,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,6 +85,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.mikud.app.R
+import org.mikud.app.mdm.DefaultStoreCatalog.Category
 import org.mikud.app.mdm.EnrollmentProfiles
 import org.mikud.app.mdm.LauncherIconsManager
 import org.mikud.app.mdm.PlayStoreCatalog
@@ -98,47 +95,35 @@ import org.mikud.app.mdm.WhitelistManager
 import org.mikud.app.store.PublicStoreClient
 import org.mikud.app.store.PublicStoreInstallManager
 import org.mikud.app.store.PublicStorePolicy
-import org.mikud.app.store.PublicStorePolicy.AppSourceOverride
-import org.mikud.app.store.PublicStorePolicy.GlobalSource
 import org.mikud.app.store.PublicStorePolicy.InstalledAppInput
 import org.mikud.app.store.PublicStorePolicy.RemoteAppRelease
+import org.mikud.app.store.PublicStorePolicy.StoreErrorKind
 import org.mikud.app.store.PublicStorePolicy.StoreRowModel
 import org.mikud.app.store.PublicStorePolicy.StoreRowStatus
+import org.mikud.app.store.StoreAppIcon
 import org.mikud.app.ui.theme.MikudCard
 import org.mikud.app.ui.theme.MikudFilterChip
 import org.mikud.app.ui.theme.MikudM3Theme
 import org.mikud.app.ui.theme.MikudMode
-import org.mikud.app.ui.theme.MikudSegmentedBar
 import org.mikud.app.ui.theme.MikudStatusPill
+import org.mikud.app.ui.theme.MikudTonalCard
 import org.mikud.app.ui.theme.mikudColors
 import org.mikud.app.ui.theme.mikudSwitchColors
 import org.mikud.app.ui.theme.mikudTextFieldColors
 import org.mikud.app.util.LocaleManager
-import org.mikud.app.util.PlayStoreSurgicalManager
+import java.util.Locale
 
 /**
- * Standalone, PIN-free Mikud Store downloading strictly from independent public servers
- * (APKPure, F-Droid, IzzyOnDroid, Aptoide) with optional Safe Google Play Guard fallback.
+ * Standalone, PIN-free Mikud Storefront downloading strictly from independent public servers
+ * (APKPure, F-Droid, IzzyOnDroid, Aptoide) with real app icons, categories, featured carousel,
+ * and zero Google Play direct downloads.
  */
 class MikudStoreActivity : ComponentActivity() {
 
     companion object {
-        @Volatile
-        private var lastLaunchedForPlayReturnAtMs: Long = 0L
-        private const val PLAY_RETURN_WINDOW_MS = 10L * 60_000L
-
-        fun markLaunchingSafePlay() {
-            lastLaunchedForPlayReturnAtMs = System.currentTimeMillis()
-        }
-
-        fun shouldReturnToStore(): Boolean {
-            val at = lastLaunchedForPlayReturnAtMs
-            return at > 0L && (System.currentTimeMillis() - at) in 0..PLAY_RETURN_WINDOW_MS
-        }
-
-        fun clearSafePlayReturn() {
-            lastLaunchedForPlayReturnAtMs = 0L
-        }
+        // Kept for callers referencing these hooks safely.
+        fun shouldReturnToStore(): Boolean = false
+        fun clearSafePlayReturn() {}
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -153,16 +138,42 @@ class MikudStoreActivity : ComponentActivity() {
             }
         }
     }
-
-    override fun onResume() {
-        super.onResume()
-        if (shouldReturnToStore() && !PlayStoreSurgicalManager.isActive(this)) {
-            clearSafePlayReturn()
-        }
-    }
 }
 
-private enum class StoreFilter { ALL, UPDATES, INSTALLED, AVAILABLE }
+private enum class StoreFilter { ALL, UPDATES, INSTALLED }
+
+@Composable
+internal fun categoryLabel(cat: Category): String = when (cat) {
+    Category.TRANSPORT -> stringResource(R.string.store_cat_transport)
+    Category.BANKING -> stringResource(R.string.store_cat_banking)
+    Category.HEALTH -> stringResource(R.string.store_cat_health)
+    Category.GOVERNMENT -> stringResource(R.string.store_cat_gov)
+    Category.JEWISH -> stringResource(R.string.store_cat_jewish)
+    Category.UTILITIES -> stringResource(R.string.store_cat_utilities)
+    Category.WORK -> stringResource(R.string.store_cat_work)
+    Category.MEDIA -> stringResource(R.string.store_cat_media)
+    Category.SHOPPING -> stringResource(R.string.store_cat_shopping)
+    Category.MESSAGING -> stringResource(R.string.store_cat_messaging)
+}
+
+@Composable
+private fun localizedStoreError(kind: StoreErrorKind, fallback: String): String = when (kind) {
+    StoreErrorKind.PAIRIP -> stringResource(R.string.store_err_pairip)
+    StoreErrorKind.SIGNATURE_MISMATCH -> stringResource(R.string.store_err_sig)
+    StoreErrorKind.NOT_FOUND -> stringResource(R.string.store_err_not_found)
+    StoreErrorKind.NO_INTERNET -> stringResource(R.string.store_no_internet_banner)
+    StoreErrorKind.DOWNGRADE -> stringResource(R.string.store_err_downgrade)
+    StoreErrorKind.POLICY_BLOCKED -> stringResource(R.string.store_err_policy)
+    StoreErrorKind.INSTALL_FAILED -> fallback.ifBlank { stringResource(R.string.store_err_failed) }
+    StoreErrorKind.NONE -> fallback
+}
+
+private fun formatFileSizeMb(bytes: Long): String {
+    if (bytes <= 0L) return ""
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1.0) String.format(Locale.US, "%.1f MB", mb)
+    else "${(bytes / 1024L).coerceAtLeast(1L)} KB"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -171,38 +182,30 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
     val mk = mikudColors()
     val scope = rememberCoroutineScope()
     val queueState by PublicStoreInstallManager.state.collectAsState()
+    val isHebrew = remember { LocaleManager.effectiveLanguageCode(context) != LocaleManager.LANG_EN }
 
-    var globalSource by remember { mutableStateOf(PublicStoreClient.getGlobalSource(context)) }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(StoreFilter.ALL) }
+    var selectedCategory by remember { mutableStateOf<Category?>(null) }
     var checkingUpdates by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableIntStateOf(0) }
     var detailRow by remember { mutableStateOf<StoreRowModel?>(null) }
     var showIconsDialog by remember { mutableStateOf(false) }
 
-    val iconCache = remember { mutableStateMapOf<String, ImageBitmap?>() }
     val remoteCache = remember { mutableStateMapOf<String, RemoteAppRelease>() }
     var installedApps by remember { mutableStateOf<List<InstalledAppInput>>(emptyList()) }
     var offeredApps by remember { mutableStateOf<List<PlayStoreCatalog.StoreApp>>(emptyList()) }
     var blockedPkgs by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var overrides by remember { mutableStateOf<Map<String, AppSourceOverride>>(emptyMap()) }
     var storeOpen by remember { mutableStateOf(false) }
+    var storeMode by remember { mutableStateOf(PlayStoreCatalog.MODE_CLOSED) }
     var isNoInternet by remember { mutableStateOf(false) }
-
-    fun launchSafePlay(pkg: String, label: String) {
-        MikudStoreActivity.markLaunchingSafePlay()
-        val err = PlayStoreSurgicalManager.start(context, pkg, label)
-        if (err != null) {
-            MikudStoreActivity.clearSafePlayReturn()
-            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
-        }
-    }
 
     LaunchedEffect(refreshTick, queueState.completedCount) {
         val loaded = withContext(Dispatchers.IO) {
             val policy = PolicyManager(context)
             val noNet = policy.getNetworkMode() == EnrollmentProfiles.NetworkMode.NONE
-            val open = PlayStoreManager.isOpen(context)
+            val mode = PlayStoreManager.mode(context)
+            val open = PlayStoreCatalog.isOpen(mode)
             val offered = if (open) PlayStoreManager.offered(context) else emptyList()
             val pm = context.packageManager
             val installed = try {
@@ -234,53 +237,47 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
             } catch (_: Throwable) {
                 emptySet()
             }
-            val ovs = PublicStoreClient.getAllAppSourceOverrides(context)
             val cached = HashMap<String, RemoteAppRelease>()
             for (pkg in (offered.map { it.packageName } + installed.map { it.packageName }).distinct()) {
                 PublicStoreClient.readCachedRelease(context, pkg)?.let { cached[pkg] = it }
             }
-            Triple(Triple(noNet, open, offered), Triple(installed, blocked, ovs), cached)
+            Triple(Triple(noNet, mode, open), Triple(offered, installed, blocked), cached)
         }
         isNoInternet = loaded.first.first
-        storeOpen = loaded.first.second
-        offeredApps = loaded.first.third
-        installedApps = loaded.second.first
-        blockedPkgs = loaded.second.second
-        overrides = loaded.second.third
+        storeMode = loaded.first.second
+        storeOpen = loaded.first.third
+        offeredApps = loaded.second.first
+        installedApps = loaded.second.second
+        blockedPkgs = loaded.second.third
         for ((k, v) in loaded.third) remoteCache[k] = v
     }
 
-    val rows = remember(
-        storeOpen, offeredApps, installedApps, remoteCache.toMap(),
-        blockedPkgs, globalSource, overrides, queueState.tasks
-    ) {
+    val rows = remember(storeOpen, offeredApps, installedApps, remoteCache.toMap(), blockedPkgs, queueState.tasks, isHebrew) {
         PublicStorePolicy.buildStoreRows(
             storeOpen = storeOpen,
             offeredApps = offeredApps,
             installedApps = installedApps,
             remoteByPkg = remoteCache.toMap(),
             blockedPackages = blockedPkgs,
-            globalSource = globalSource,
-            overridesByPkg = overrides,
-            taskByPkg = queueState.tasks
+            taskByPkg = queueState.tasks,
+            isHebrew = isHebrew
         )
+    }
+
+    val availableCategories = remember(rows) {
+        rows.map { it.category }.distinct()
     }
 
     fun checkUpdatesNow(force: Boolean) {
         if (checkingUpdates || isNoInternet) return
         checkingUpdates = true
         scope.launch {
-            val targets = rows
-                .filter { it.effectiveSource == GlobalSource.PUBLIC_SERVERS }
-                .take(40)
-                .map { it.packageName }
+            val targets = rows.take(40).map { it.packageName }
             withContext(Dispatchers.IO) {
                 for (pkg in targets) {
                     val found = PublicStoreClient.probeLatest(context, pkg, forceRefresh = force)
                     if (found != null) {
-                        withContext(Dispatchers.Main) {
-                            remoteCache[pkg] = found
-                        }
+                        withContext(Dispatchers.Main) { remoteCache[pkg] = found }
                     }
                 }
             }
@@ -290,20 +287,33 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
     }
 
     val updateRows = remember(rows) { rows.filter { it.status == StoreRowStatus.UPDATE_AVAILABLE } }
-    val filteredRows = remember(rows, query, filter) {
-        val q = query.trim().lowercase()
+    val featuredRows = remember(rows) {
+        rows.filter { it.status == StoreRowStatus.AVAILABLE }.take(12)
+    }
+
+    val filteredRows = remember(rows, query, filter, selectedCategory) {
+        val q = query.trim().lowercase(Locale.ROOT)
         rows.filter { row ->
             val matchesFilter = when (filter) {
                 StoreFilter.ALL -> true
                 StoreFilter.UPDATES -> row.status == StoreRowStatus.UPDATE_AVAILABLE
                 StoreFilter.INSTALLED -> row.isInstalled
-                StoreFilter.AVAILABLE -> !row.isInstalled
             }
+            val matchesCat = selectedCategory == null || row.category == selectedCategory
             val matchesQuery = q.isEmpty() ||
-                row.label.lowercase().contains(q) ||
-                row.packageName.lowercase().contains(q)
-            matchesFilter && matchesQuery
+                row.label.lowercase(Locale.ROOT).contains(q) ||
+                row.developer.lowercase(Locale.ROOT).contains(q) ||
+                row.packageName.lowercase(Locale.ROOT).contains(q)
+            matchesFilter && matchesCat && matchesQuery
         }
+    }
+
+    val modePillLabel = when (storeMode) {
+        PlayStoreCatalog.MODE_KOSHER -> stringResource(R.string.store_mode_kosher_short)
+        PlayStoreCatalog.MODE_WORK -> stringResource(R.string.store_mode_work_short)
+        PlayStoreCatalog.MODE_LITE -> stringResource(R.string.store_mode_lite_short)
+        PlayStoreCatalog.MODE_CUSTOM -> stringResource(R.string.store_mode_custom_short)
+        else -> stringResource(R.string.store_mode_closed_short)
     }
 
     if (showIconsDialog) {
@@ -314,12 +324,7 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
             containerColor = mk.surface,
             shape = RoundedCornerShape(28.dp),
             title = {
-                Text(
-                    stringResource(R.string.home_icons_title),
-                    color = mk.ink,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
+                Text(stringResource(R.string.home_icons_title), color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -363,80 +368,64 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
         )
     }
 
-    queueState.fallbackPrompt?.let { prompt ->
-        AlertDialog(
-            onDismissRequest = { PublicStoreInstallManager.dismissFallbackPrompt() },
-            containerColor = mk.surface,
-            shape = RoundedCornerShape(28.dp),
-            title = {
-                Text(
-                    text = prompt.label,
-                    color = mk.ink,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = when (prompt.reason) {
-                            PublicStoreInstallManager.FallbackReason.PAIRIP ->
-                                stringResource(R.string.store_fallback_pairip)
-                            PublicStoreInstallManager.FallbackReason.SIGNATURE_MISMATCH ->
-                                stringResource(R.string.store_fallback_sig)
-                            PublicStoreInstallManager.FallbackReason.MIRROR_UNAVAILABLE ->
-                                stringResource(R.string.store_fallback_unavailable)
-                            PublicStoreInstallManager.FallbackReason.INSTALL_FAILED ->
-                                stringResource(R.string.store_fallback_failed)
-                        },
-                        color = mk.ink,
-                        fontSize = 14.sp
-                    )
-                    if (prompt.detail.isNotBlank()) {
-                        Text(text = prompt.detail, color = mk.muted, fontSize = 12.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        PublicStoreInstallManager.dismissFallbackPrompt()
-                        launchSafePlay(prompt.packageName, prompt.label)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(stringResource(R.string.store_open_safe_play), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { PublicStoreInstallManager.dismissFallbackPrompt() }) {
-                    Text(stringResource(R.string.ui_close), color = mk.muted)
-                }
-            }
-        )
-    }
-
     detailRow?.let { row ->
-        var rowOverride by remember(row.packageName) { mutableStateOf(row.sourceOverride) }
         AlertDialog(
             onDismissRequest = { detailRow = null },
             containerColor = mk.surface,
             shape = RoundedCornerShape(28.dp),
             title = {
-                Column {
-                    Text(row.label, color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text(row.packageName, color = mk.muted, fontSize = 11.sp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    StoreAppIcon(
+                        packageName = row.packageName,
+                        label = row.label,
+                        category = row.category,
+                        isInstalled = row.isInstalled,
+                        iconUrl = row.iconUrl,
+                        allowNetwork = !isNoInternet,
+                        size = 64.dp,
+                        cornerRadius = 18.dp
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(row.label, color = mk.ink, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (row.developer.isNotBlank()) {
+                            Text(row.developer, color = mk.acc, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(categoryLabel(row.category), color = mk.muted, fontSize = 11.sp)
+                    }
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (row.reviewStars > 0.0) {
+                            MikudStatusPill(
+                                text = String.format(Locale.US, "★ %.1f", row.reviewStars),
+                                containerColor = mk.warnSoft,
+                                contentColor = mk.warn
+                            )
+                        }
+                        val sizeText = formatFileSizeMb(row.fileSize)
+                        if (sizeText.isNotBlank()) {
+                            MikudStatusPill(text = sizeText, containerColor = mk.surfaceSub, contentColor = mk.ink)
+                        }
                         if (row.isInstalled) {
                             MikudStatusPill(
                                 text = "v${row.installedVersionName.ifBlank { row.installedVersionCode.toString() }}",
-                                containerColor = mk.surfaceSub,
-                                contentColor = mk.ink
+                                containerColor = mk.okSoft,
+                                contentColor = mk.okText
+                            )
+                        }
+                        row.remote?.let { rel ->
+                            MikudStatusPill(
+                                text = "${rel.source.displayName} ${rel.versionName}".trim(),
+                                containerColor = mk.accSoft,
+                                contentColor = mk.accText
                             )
                         }
                         if (row.access == PlayStoreCatalog.ACCESS_NO_WEB) {
@@ -446,47 +435,22 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                                 contentColor = mk.warn
                             )
                         }
-                        row.remote?.let { rel ->
-                            MikudStatusPill(
-                                text = "${rel.source.displayName} ${rel.versionName.ifBlank { "" }}".trim(),
-                                containerColor = mk.accSoft,
-                                contentColor = mk.accText
+                    }
+
+                    if (row.description.isNotBlank()) {
+                        Text(row.description, color = mk.ink, fontSize = 13.sp, lineHeight = 18.sp)
+                    }
+
+                    if (row.status == StoreRowStatus.FAILED) {
+                        MikudTonalCard(containerColor = mk.dangerSoft, cornerRadius = 14.dp) {
+                            Text(
+                                text = localizedStoreError(row.errorKind, row.statusMessage),
+                                color = mk.dangerText,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(10.dp)
                             )
                         }
                     }
-
-                    Text(
-                        stringResource(R.string.store_source_per_app),
-                        color = mk.muted,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    val ovLabels = listOf(
-                        0 to stringResource(R.string.store_source_default),
-                        1 to stringResource(R.string.store_source_public_short),
-                        2 to stringResource(R.string.store_source_play_short)
-                    )
-                    val ovIdx = when (rowOverride) {
-                        AppSourceOverride.INHERIT -> 0
-                        AppSourceOverride.PUBLIC_SERVERS -> 1
-                        AppSourceOverride.SAFE_PLAY_GUARD -> 2
-                    }
-                    MikudSegmentedBar(
-                        options = ovLabels,
-                        selected = ovIdx,
-                        onSelect = { idx ->
-                            val next = when (idx) {
-                                1 -> AppSourceOverride.PUBLIC_SERVERS
-                                2 -> AppSourceOverride.SAFE_PLAY_GUARD
-                                else -> AppSourceOverride.INHERIT
-                            }
-                            rowOverride = next
-                            PublicStoreClient.setAppSourceOverride(context, row.packageName, next)
-                            overrides = overrides.toMutableMap().apply {
-                                if (next == AppSourceOverride.INHERIT) remove(row.packageName) else put(row.packageName, next)
-                            }
-                        }
-                    )
 
                     FilledTonalButton(
                         onClick = {
@@ -496,13 +460,14 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                                 }
                                 if (found != null) {
                                     remoteCache[row.packageName] = found
+                                    detailRow = rows.firstOrNull { it.packageName == row.packageName } ?: detailRow
                                     Toast.makeText(
                                         context,
                                         "${found.source.displayName}: ${found.versionName.ifBlank { found.versionCode.toString() }}",
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 } else {
-                                    Toast.makeText(context, context.getString(R.string.store_fallback_unavailable), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.store_err_not_found), Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
@@ -515,34 +480,41 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                         Text(stringResource(R.string.store_check_update_now))
                     }
 
-                    OutlinedButton(
-                        onClick = {
-                            detailRow = null
-                            launchSafePlay(row.packageName, row.label)
-                        },
-                        enabled = !isNoInternet,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.store_open_safe_play))
-                    }
+                    Text(
+                        text = row.packageName,
+                        color = mk.muted.copy(alpha = 0.7f),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             },
             confirmButton = {
-                if (row.isInstalled) {
-                    TextButton(
-                        onClick = {
-                            detailRow = null
+                Button(
+                    onClick = {
+                        detailRow = null
+                        if (row.status == StoreRowStatus.INSTALLED) {
                             try {
                                 val intent = context.packageManager.getLaunchIntentForPackage(row.packageName)
                                 if (intent != null) context.startActivity(intent)
                             } catch (_: Throwable) {}
+                        } else if (!isNoInternet) {
+                            PublicStoreInstallManager.enqueue(context, row.packageName, row.label, row.remote)
                         }
-                    ) {
-                        Text(stringResource(R.string.store_open_app), color = mk.acc, fontWeight = FontWeight.Bold)
-                    }
+                    },
+                    enabled = row.status == StoreRowStatus.INSTALLED || !isNoInternet,
+                    colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(
+                        text = when (row.status) {
+                            StoreRowStatus.INSTALLED -> stringResource(R.string.store_open_app)
+                            StoreRowStatus.UPDATE_AVAILABLE -> stringResource(R.string.store_btn_update)
+                            StoreRowStatus.FAILED -> stringResource(R.string.store_btn_retry)
+                            else -> stringResource(R.string.store_btn_install)
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             },
             dismissButton = {
@@ -563,26 +535,36 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                     }
                 },
                 title = {
-                    Column {
-                        Text(
-                            stringResource(R.string.store_app_label),
-                            color = mk.ink,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 20.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (globalSource == GlobalSource.PUBLIC_SERVERS) {
-                                stringResource(R.string.store_mirrors_subtitle)
-                            } else {
-                                stringResource(R.string.store_source_play_short)
-                            },
-                            color = mk.muted,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(mk.accSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.ShoppingBag, contentDescription = null, tint = mk.acc, modifier = Modifier.size(19.dp))
+                        }
+                        Column {
+                            Text(
+                                stringResource(R.string.store_app_label),
+                                color = mk.ink,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 18.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$modePillLabel · ${stringResource(R.string.store_mirrors_subtitle)}",
+                                color = mk.muted,
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = mk.bg),
@@ -599,7 +581,7 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                     }
                     IconButton(onClick = { checkUpdatesNow(force = true) }, enabled = !checkingUpdates && !isNoInternet) {
                         if (checkingUpdates) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = mk.acc)
+                            CircularProgressIndicator(modifier = Modifier.size(19.dp), strokeWidth = 2.dp, color = mk.acc)
                         } else {
                             Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.store_check_updates), tint = mk.acc)
                         }
@@ -612,74 +594,43 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (isNoInternet) {
                 item {
-                    Surface(
-                        color = mk.warnSoft,
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    Surface(color = mk.warnSoft, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Icon(Icons.Rounded.WifiOff, contentDescription = null, tint = mk.warn)
-                            Text(
-                                text = stringResource(R.string.store_no_internet_banner),
-                                color = mk.warn,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
+                            Text(stringResource(R.string.store_no_internet_banner), color = mk.warn, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
             } else if (!storeOpen) {
                 item {
-                    Surface(
-                        color = mk.surfaceSub,
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    Surface(color = mk.surfaceSub, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Icon(Icons.Rounded.ShoppingBag, contentDescription = null, tint = mk.acc)
-                            Text(
-                                text = stringResource(R.string.store_closed_updates_only),
-                                color = mk.ink,
-                                fontSize = 12.sp
-                            )
+                            Text(stringResource(R.string.store_closed_updates_only), color = mk.ink, fontSize = 12.sp)
                         }
                     }
                 }
             }
 
-            item {
-                MikudSegmentedBar(
-                    options = listOf(
-                        0 to stringResource(R.string.store_source_public),
-                        1 to stringResource(R.string.store_source_play_short)
-                    ),
-                    selected = if (globalSource == GlobalSource.PUBLIC_SERVERS) 0 else 1,
-                    onSelect = { idx ->
-                        val next = if (idx == 0) GlobalSource.PUBLIC_SERVERS else GlobalSource.SAFE_PLAY_GUARD
-                        globalSource = next
-                        PublicStoreClient.setGlobalSource(context, next)
-                    }
-                )
-            }
-
+            // Pill Search Bar (App Store look)
             item {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.store_search_hint), fontSize = 14.sp) },
+                    placeholder = { Text(stringResource(R.string.store_search_hint), fontSize = 14.sp, maxLines = 1) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = mk.muted) },
                     trailingIcon = if (query.isNotEmpty()) {
                         {
@@ -689,12 +640,72 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                         }
                     } else null,
                     singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(999.dp),
                     colors = mikudTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
 
+            // Updates Available Banner with mini icons + Update All button
+            if (updateRows.isNotEmpty() && !isNoInternet) {
+                item {
+                    MikudTonalCard(containerColor = mk.accSoft, cornerRadius = 22.dp) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(modifier = Modifier.width((28 + (updateRows.take(4).size - 1) * 18).dp).height(34.dp)) {
+                                    updateRows.take(4).forEachIndexed { idx, up ->
+                                        StoreAppIcon(
+                                            packageName = up.packageName,
+                                            label = up.label,
+                                            category = up.category,
+                                            isInstalled = true,
+                                            iconUrl = up.iconUrl,
+                                            allowNetwork = false,
+                                            size = 32.dp,
+                                            cornerRadius = 10.dp,
+                                            modifier = Modifier.offset(x = (idx * 18).dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.store_filter_updates, updateRows.size),
+                                        color = mk.accText,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.store_mirrors_subtitle),
+                                        color = mk.accText.copy(alpha = 0.78f),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        val items = updateRows.map { Triple(it.packageName, it.label, it.remote) }
+                                        PublicStoreInstallManager.enqueueAllUpdates(context, items)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
+                                    shape = RoundedCornerShape(999.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(stringResource(R.string.store_update_all, updateRows.size), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Status & Category filter chips
             item {
                 Row(
                     modifier = Modifier
@@ -704,52 +715,86 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                 ) {
                     MikudFilterChip(
                         label = stringResource(R.string.store_filter_all, rows.size),
-                        selected = filter == StoreFilter.ALL,
-                        onClick = { filter = StoreFilter.ALL }
+                        selected = filter == StoreFilter.ALL && selectedCategory == null,
+                        onClick = { filter = StoreFilter.ALL; selectedCategory = null }
                     )
-                    MikudFilterChip(
-                        label = stringResource(R.string.store_filter_updates, updateRows.size),
-                        selected = filter == StoreFilter.UPDATES,
-                        onClick = { filter = StoreFilter.UPDATES }
-                    )
+                    if (updateRows.isNotEmpty()) {
+                        MikudFilterChip(
+                            label = stringResource(R.string.store_filter_updates, updateRows.size),
+                            selected = filter == StoreFilter.UPDATES,
+                            onClick = {
+                                filter = if (filter == StoreFilter.UPDATES) StoreFilter.ALL else StoreFilter.UPDATES
+                                selectedCategory = null
+                            }
+                        )
+                    }
                     MikudFilterChip(
                         label = stringResource(R.string.store_filter_installed),
                         selected = filter == StoreFilter.INSTALLED,
-                        onClick = { filter = StoreFilter.INSTALLED }
-                    )
-                    MikudFilterChip(
-                        label = stringResource(R.string.store_filter_available),
-                        selected = filter == StoreFilter.AVAILABLE,
-                        onClick = { filter = StoreFilter.AVAILABLE }
-                    )
-                }
-            }
-
-            if (updateRows.isNotEmpty() && !isNoInternet) {
-                item {
-                    Button(
                         onClick = {
-                            val items = updateRows
-                                .filter { it.effectiveSource == GlobalSource.PUBLIC_SERVERS }
-                                .map { Triple(it.packageName, it.label, it.remote) }
-                            if (items.isNotEmpty()) {
-                                PublicStoreInstallManager.enqueueAllUpdates(context, items)
-                            } else {
-                                updateRows.firstOrNull()?.let { launchSafePlay(it.packageName, it.label) }
+                            filter = if (filter == StoreFilter.INSTALLED) StoreFilter.ALL else StoreFilter.INSTALLED
+                            selectedCategory = null
+                        }
+                    )
+                    availableCategories.forEach { cat ->
+                        MikudFilterChip(
+                            label = categoryLabel(cat),
+                            selected = selectedCategory == cat,
+                            onClick = {
+                                filter = StoreFilter.ALL
+                                selectedCategory = if (selectedCategory == cat) null else cat
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(R.string.store_update_all, updateRows.size),
-                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
+            }
+
+            // Featured Horizontal Storefront Carousel
+            if (query.isBlank() && filter == StoreFilter.ALL && selectedCategory == null && featuredRows.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.store_featured_title),
+                            color = mk.ink,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 16.sp,
+                            modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(end = 6.dp)
+                        ) {
+                            items(featuredRows, key = { "feat_${it.packageName}" }) { row ->
+                                FeaturedStoreCard(
+                                    row = row,
+                                    isNoInternet = isNoInternet,
+                                    onCardClick = { detailRow = row },
+                                    onInstallClick = {
+                                        if (!isNoInternet) {
+                                            PublicStoreInstallManager.enqueue(context, row.packageName, row.label, row.remote)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section header before list
+            item {
+                Text(
+                    text = if (selectedCategory != null) categoryLabel(selectedCategory!!)
+                    else when (filter) {
+                        StoreFilter.UPDATES -> stringResource(R.string.store_filter_updates, filteredRows.size)
+                        StoreFilter.INSTALLED -> stringResource(R.string.store_filter_installed)
+                        StoreFilter.ALL -> stringResource(R.string.store_filter_all, filteredRows.size)
+                    },
+                    color = mk.ink,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp,
+                    modifier = Modifier.padding(top = 6.dp, start = 2.dp)
+                )
             }
 
             if (filteredRows.isEmpty()) {
@@ -758,41 +803,26 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(24.dp),
+                                .padding(28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.ShoppingBag, contentDescription = null, tint = mk.muted, modifier = Modifier.size(32.dp))
-                            Text(
-                                text = stringResource(R.string.store_empty),
-                                color = mk.muted,
-                                fontSize = 14.sp
-                            )
+                            Icon(Icons.Rounded.ShoppingBag, contentDescription = null, tint = mk.muted, modifier = Modifier.size(34.dp))
+                            Text(stringResource(R.string.store_empty), color = mk.muted, fontSize = 14.sp)
                         }
                     }
                 }
             } else {
                 items(filteredRows, key = { it.packageName }) { row ->
-                    LaunchedEffect(row.packageName, row.isInstalled) {
-                        if (row.isInstalled && !iconCache.containsKey(row.packageName)) {
-                            iconCache[row.packageName] = withContext(Dispatchers.IO) {
-                                loadAppIconBitmap(context, row.packageName)
-                            }
-                        }
-                    }
                     StoreAppRow(
                         row = row,
-                        icon = iconCache[row.packageName],
                         isNoInternet = isNoInternet,
                         onRowClick = { detailRow = row },
                         onActionClick = {
-                            if (isNoInternet) return@StoreAppRow
+                            if (isNoInternet && row.status != StoreRowStatus.INSTALLED) return@StoreAppRow
                             when (row.status) {
                                 StoreRowStatus.INSTALLING, StoreRowStatus.QUEUED -> {
                                     PublicStoreInstallManager.cancel(row.packageName)
-                                }
-                                StoreRowStatus.NEEDS_PLAY_FALLBACK -> {
-                                    launchSafePlay(row.packageName, row.label)
                                 }
                                 StoreRowStatus.INSTALLED -> {
                                     try {
@@ -801,18 +831,88 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                                     } catch (_: Throwable) {}
                                 }
                                 StoreRowStatus.UPDATE_AVAILABLE, StoreRowStatus.AVAILABLE, StoreRowStatus.FAILED -> {
-                                    if (row.effectiveSource == GlobalSource.SAFE_PLAY_GUARD) {
-                                        launchSafePlay(row.packageName, row.label)
-                                    } else {
-                                        PublicStoreInstallManager.enqueue(context, row.packageName, row.label, row.remote)
-                                    }
+                                    PublicStoreInstallManager.enqueue(context, row.packageName, row.label, row.remote)
                                 }
                             }
                         }
                     )
                 }
             }
-            item { Spacer(Modifier.height(16.dp)) }
+            item { Spacer(Modifier.height(18.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun FeaturedStoreCard(
+    row: StoreRowModel,
+    isNoInternet: Boolean,
+    onCardClick: () -> Unit,
+    onInstallClick: () -> Unit
+) {
+    val mk = mikudColors()
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = mk.surface,
+        shadowElevation = if (mk.isDark) 0.dp else 1.dp,
+        modifier = Modifier
+            .width(142.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = onCardClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StoreAppIcon(
+                packageName = row.packageName,
+                label = row.label,
+                category = row.category,
+                isInstalled = row.isInstalled,
+                iconUrl = row.iconUrl,
+                allowNetwork = !isNoInternet,
+                size = 64.dp,
+                cornerRadius = 18.dp
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = row.label,
+                    color = mk.ink,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = row.developer.ifBlank { categoryLabel(row.category) },
+                    color = mk.muted,
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+            if (row.reviewStars > 0.0) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(12.dp))
+                    Text(String.format(Locale.US, "%.1f", row.reviewStars), color = mk.muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Button(
+                onClick = onInstallClick,
+                enabled = !isNoInternet,
+                colors = ButtonDefaults.buttonColors(containerColor = mk.accSoft, contentColor = mk.accText),
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().height(32.dp)
+            ) {
+                Text(stringResource(R.string.store_btn_install), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
     }
 }
@@ -820,7 +920,6 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
 @Composable
 private fun StoreAppRow(
     row: StoreRowModel,
-    icon: ImageBitmap?,
     isNoInternet: Boolean,
     onRowClick: () -> Unit,
     onActionClick: () -> Unit
@@ -830,38 +929,24 @@ private fun StoreAppRow(
         cornerRadius = 22.dp,
         modifier = Modifier.clickable(onClick = onRowClick)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (icon != null) {
-                    Image(
-                        bitmap = icon,
-                        contentDescription = row.label,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(mk.accSoft),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = row.label.firstOrNull()?.uppercase() ?: "?",
-                            color = mk.accText,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                    }
-                }
+                StoreAppIcon(
+                    packageName = row.packageName,
+                    label = row.label,
+                    category = row.category,
+                    isInstalled = row.isInstalled,
+                    iconUrl = row.iconUrl,
+                    allowNetwork = !isNoInternet,
+                    size = 56.dp,
+                    cornerRadius = 15.dp
+                )
 
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = row.label,
                         color = mk.ink,
@@ -870,51 +955,54 @@ private fun StoreAppRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val verLine = buildString {
+                    val metaParts = buildList {
+                        add(row.developer.ifBlank { categoryLabel(row.category) })
                         if (row.isInstalled) {
-                            append("v")
-                            append(row.installedVersionName.ifBlank { row.installedVersionCode.toString() })
-                        } else {
-                            append(row.packageName)
+                            add("v${row.installedVersionName.ifBlank { row.installedVersionCode.toString() }}")
                         }
-                        if (row.remote != null && row.status == StoreRowStatus.UPDATE_AVAILABLE && row.remote.versionName.isNotBlank()) {
-                            append(" -> v")
-                            append(row.remote.versionName)
-                        }
+                        val sz = formatFileSizeMb(row.fileSize)
+                        if (sz.isNotBlank()) add(sz)
                     }
                     Text(
-                        text = verLine,
+                        text = metaParts.joinToString(" · "),
                         color = mk.muted,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val badgeText = when {
-                            row.effectiveSource == GlobalSource.SAFE_PLAY_GUARD -> stringResource(R.string.store_source_play_short)
-                            row.remote != null -> row.remote.source.displayName
-                            else -> stringResource(R.string.store_source_public_short)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 1.dp)
+                    ) {
+                        if (row.reviewStars > 0.0) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(12.dp))
+                                Text(String.format(Locale.US, "%.1f", row.reviewStars), color = mk.ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
-                        Text(
-                            text = badgeText,
-                            color = mk.acc,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(mk.accSoft)
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
+                        row.remote?.let { rel ->
+                            Text(
+                                text = rel.source.displayName,
+                                color = mk.acc,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(mk.accSoft)
+                                    .padding(horizontal = 7.dp, vertical = 1.5.dp)
+                            )
+                        }
                         if (row.access == PlayStoreCatalog.ACCESS_NO_WEB) {
                             Text(
                                 text = stringResource(R.string.store_access_noweb),
                                 color = mk.warn,
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(mk.warnSoft)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .padding(horizontal = 7.dp, vertical = 1.5.dp)
                             )
                         }
                     }
@@ -924,21 +1012,10 @@ private fun StoreAppRow(
                     StoreRowStatus.INSTALLING, StoreRowStatus.QUEUED -> {
                         OutlinedButton(
                             onClick = onActionClick,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(999.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Text(stringResource(R.string.ui_dash_cancel), fontSize = 12.sp)
-                        }
-                    }
-                    StoreRowStatus.NEEDS_PLAY_FALLBACK -> {
-                        Button(
-                            onClick = onActionClick,
-                            enabled = !isNoInternet,
-                            colors = ButtonDefaults.buttonColors(containerColor = mk.warn, contentColor = mk.surface),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(stringResource(R.string.store_btn_play), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.ui_dash_cancel), fontSize = 11.5.sp, maxLines = 1)
                         }
                     }
                     StoreRowStatus.UPDATE_AVAILABLE -> {
@@ -946,32 +1023,43 @@ private fun StoreAppRow(
                             onClick = onActionClick,
                             enabled = !isNoInternet,
                             colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                         ) {
-                            Text(stringResource(R.string.store_btn_update), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.store_btn_update), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
-                    StoreRowStatus.AVAILABLE, StoreRowStatus.FAILED -> {
+                    StoreRowStatus.FAILED -> {
+                        Button(
+                            onClick = onActionClick,
+                            enabled = !isNoInternet,
+                            colors = ButtonDefaults.buttonColors(containerColor = mk.dangerSoft, contentColor = mk.dangerText),
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(stringResource(R.string.store_btn_retry), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                    StoreRowStatus.AVAILABLE -> {
                         Button(
                             onClick = onActionClick,
                             enabled = !isNoInternet,
                             colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 13.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.store_btn_install), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.store_btn_install), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                     StoreRowStatus.INSTALLED -> {
                         FilledTonalButton(
                             onClick = onActionClick,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                         ) {
-                            Text(stringResource(R.string.store_open_app), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.store_open_app), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                     }
                 }
@@ -1001,39 +1089,18 @@ private fun StoreAppRow(
                 }
                 if (row.statusMessage.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "${row.statusMessage} (${row.progressPercent}%)",
-                        color = mk.muted,
-                        fontSize = 11.sp
-                    )
+                    Text("${row.statusMessage} (${row.progressPercent}%)", color = mk.muted, fontSize = 10.5.sp)
                 }
-            } else if (row.status == StoreRowStatus.FAILED && row.statusMessage.isNotBlank()) {
+            } else if (row.status == StoreRowStatus.FAILED) {
                 Spacer(Modifier.height(6.dp))
-                Text(text = row.statusMessage, color = mk.danger, fontSize = 11.sp)
+                Text(
+                    text = localizedStoreError(row.errorKind, row.statusMessage),
+                    color = mk.danger,
+                    fontSize = 11.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
-}
-
-private fun loadAppIconBitmap(context: Context, packageName: String): ImageBitmap? = try {
-    val drawable = context.packageManager.getApplicationIcon(packageName)
-    drawableToBitmap(drawable)?.asImageBitmap()
-} catch (_: Throwable) {
-    null
-}
-
-private fun drawableToBitmap(drawable: Drawable): Bitmap? = try {
-    if (drawable is BitmapDrawable && drawable.bitmap != null) {
-        drawable.bitmap
-    } else {
-        val w = drawable.intrinsicWidth.coerceAtLeast(1).coerceAtMost(144)
-        val h = drawable.intrinsicHeight.coerceAtLeast(1).coerceAtMost(144)
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        drawable.setBounds(0, 0, canvas.width, canvas.height)
-        drawable.draw(canvas)
-        bmp
-    }
-} catch (_: Throwable) {
-    null
 }

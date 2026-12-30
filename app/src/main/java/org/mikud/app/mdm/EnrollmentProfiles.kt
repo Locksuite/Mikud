@@ -50,8 +50,14 @@ object EnrollmentProfiles {
     /** Profile 5: filtered DNS internet + Work Store (Levels 1–2). */
     const val PROFILE_WORK = "trabajo"
 
-    /** Profile 6: filtered DNS internet + Lite Store (Levels 1–3). */
+    /** Profile 6: filtered DNS internet + Complete Store (Levels 1–3: adds only WhatsApp/Mail/Messaging). */
     const val PROFILE_LITE = "lite"
+
+    /** UI-facing alias for [PROFILE_LITE] ("Complete / מלא"). */
+    const val PROFILE_COMPLETE = PROFILE_LITE
+
+    /** Profile 7: filtered DNS internet + manually selected Custom Store apps. */
+    const val PROFILE_CUSTOM_STORE = "tienda_personalizada"
 
     /** Período de gracia de la primera configuración. No es elegible por el usuario. */
     const val PROFILE_GRACE = "gracia"
@@ -68,8 +74,17 @@ object EnrollmentProfiles {
      */
     private val LEGACY_IDS: Map<String, String> = mapOf(
         "solo_llamadas" to PROFILE_NO_INTERNET,
-        "base_minima" to PROFILE_NO_INTERNET
+        "base_minima" to PROFILE_NO_INTERNET,
+        "completo" to PROFILE_LITE
     )
+
+    /** Two distinct operating tracks ("maslulim"): Open Installs vs Locked Store Profiles. */
+    enum class Track {
+        /** Open for offline APK installs; internet is OFF or limited to explicit apps. */
+        OPEN_INSTALLS,
+        /** Sideloading blocked; filtered DNS internet with curated or custom Store profiles. */
+        LOCKED_STORE
+    }
 
     /** Cómo se reparte internet entre las apps. Ver `InternetAccessPolicy`. */
     enum class NetworkMode(val key: String) {
@@ -90,12 +105,13 @@ object EnrollmentProfiles {
 
     /**
      * @param restrictions  Restricciones `DISALLOW_*` fijas (las de instalación se agregan
-     *                      en [buildData] según el interruptor de PIN para APK).
+     *                      en [buildData] según el track y el interruptor de PIN para APK).
      * @param switches      Interruptores con las claves EXACTAS de `importPolicyPresetJson`.
      * @param network       Reparto de internet.
      * @param allowGoogleAccount Deja internet a Play services (gms/gsf) para agregar una
      *                      cuenta de Google y sincronizar.
      * @param selectable    Si el usuario lo puede elegir en el selector.
+     * @param track         Operating track (Open Installs vs Locked Store).
      */
     data class MasterProfile(
         val id: String,
@@ -108,7 +124,8 @@ object EnrollmentProfiles {
         val iabMode: String? = null,
         val network: NetworkMode,
         val allowGoogleAccount: Boolean,
-        val selectable: Boolean
+        val selectable: Boolean,
+        val track: Track = Track.LOCKED_STORE
     ) {
         /** Localized texts, resolved against the current system language. */
         val label: String get() = AppText.get(labelRes)
@@ -235,7 +252,8 @@ object EnrollmentProfiles {
         iabMode = EmbeddedBrowserDetector.MODE_STRICT,
         network = NetworkMode.NONE,
         allowGoogleAccount = false,
-        selectable = true
+        selectable = true,
+        track = Track.OPEN_INSTALLS
     )
 
     private val SELECTED_APPS = MasterProfile(
@@ -249,21 +267,8 @@ object EnrollmentProfiles {
         iabMode = EmbeddedBrowserDetector.MODE_STRICT,
         network = NetworkMode.ALLOWLIST,
         allowGoogleAccount = true,
-        selectable = true
-    )
-
-    private val FILTERED_DNS = MasterProfile(
-        id = PROFILE_FILTERED_DNS,
-        labelRes = R.string.profile_3_label,
-        summaryRes = R.string.profile_3_summary,
-        warningRes = R.string.profile_3_warning,
-        restrictions = ANTI_TAMPER,
-        switches = FILTERED_SWITCHES,
-        storeMode = PlayStoreCatalog.MODE_CLOSED,
-        iabMode = EmbeddedBrowserDetector.MODE_STRICT,
-        network = NetworkMode.DNS_FILTER,
-        allowGoogleAccount = true,
-        selectable = true
+        selectable = true,
+        track = Track.OPEN_INSTALLS
     )
 
     private val KOSHER = MasterProfile(
@@ -277,7 +282,8 @@ object EnrollmentProfiles {
         iabMode = EmbeddedBrowserDetector.MODE_STANDARD,
         network = NetworkMode.DNS_FILTER,
         allowGoogleAccount = true,
-        selectable = true
+        selectable = true,
+        track = Track.LOCKED_STORE
     )
 
     private val WORK = MasterProfile(
@@ -291,7 +297,8 @@ object EnrollmentProfiles {
         iabMode = EmbeddedBrowserDetector.MODE_STANDARD,
         network = NetworkMode.DNS_FILTER,
         allowGoogleAccount = true,
-        selectable = true
+        selectable = true,
+        track = Track.LOCKED_STORE
     )
 
     private val LITE = MasterProfile(
@@ -305,7 +312,38 @@ object EnrollmentProfiles {
         iabMode = EmbeddedBrowserDetector.MODE_STANDARD,
         network = NetworkMode.DNS_FILTER,
         allowGoogleAccount = true,
-        selectable = true
+        selectable = true,
+        track = Track.LOCKED_STORE
+    )
+
+    private val CUSTOM_STORE = MasterProfile(
+        id = PROFILE_CUSTOM_STORE,
+        labelRes = R.string.profile_custom_store_label,
+        summaryRes = R.string.profile_custom_store_summary,
+        warningRes = null,
+        restrictions = ANTI_TAMPER,
+        switches = FILTERED_SWITCHES,
+        storeMode = PlayStoreCatalog.MODE_CUSTOM,
+        iabMode = EmbeddedBrowserDetector.MODE_STANDARD,
+        network = NetworkMode.DNS_FILTER,
+        allowGoogleAccount = true,
+        selectable = true,
+        track = Track.LOCKED_STORE
+    )
+
+    private val FILTERED_DNS = MasterProfile(
+        id = PROFILE_FILTERED_DNS,
+        labelRes = R.string.profile_3_label,
+        summaryRes = R.string.profile_3_summary,
+        warningRes = R.string.profile_3_warning,
+        restrictions = ANTI_TAMPER,
+        switches = FILTERED_SWITCHES,
+        storeMode = PlayStoreCatalog.MODE_CLOSED,
+        iabMode = EmbeddedBrowserDetector.MODE_STRICT,
+        network = NetworkMode.DNS_FILTER,
+        allowGoogleAccount = true,
+        selectable = true,
+        track = Track.LOCKED_STORE
     )
 
     private val GRACE = MasterProfile(
@@ -319,14 +357,30 @@ object EnrollmentProfiles {
         iabMode = EmbeddedBrowserDetector.MODE_STRICT,
         network = NetworkMode.OPEN,
         allowGoogleAccount = true,
-        selectable = false
+        selectable = false,
+        track = Track.OPEN_INSTALLS
     )
 
-    /** Todos los perfiles, en el orden en que se muestran. */
-    val ALL: List<MasterProfile> = listOf(NO_INTERNET, SELECTED_APPS, FILTERED_DNS, KOSHER, WORK, LITE, GRACE)
+    /** All profiles ordered by Track: Open Installs -> Locked Store Profiles -> Grace. */
+    val ALL: List<MasterProfile> = listOf(
+        NO_INTERNET,
+        SELECTED_APPS,
+        KOSHER,
+        WORK,
+        LITE,
+        CUSTOM_STORE,
+        FILTERED_DNS,
+        GRACE
+    )
 
-    /** Los que el usuario puede elegir (con PIN). */
+    /** Profiles selectable by the user (with PIN). */
     val SELECTABLE: List<MasterProfile> = ALL.filter { it.selectable }
+
+    /** Track 1 selectable profiles (Open Installs). */
+    val OPEN_INSTALL_PROFILES: List<MasterProfile> = SELECTABLE.filter { it.track == Track.OPEN_INSTALLS }
+
+    /** Track 2 selectable profiles (Locked Installs + Store Profiles). */
+    val LOCKED_STORE_PROFILES: List<MasterProfile> = SELECTABLE.filter { it.track == Track.LOCKED_STORE }
 
     /** Normaliza un id guardado o recibido: los ids viejos se migran ([LEGACY_IDS]). */
     fun canonicalId(id: String?): String? {
@@ -342,38 +396,35 @@ object EnrollmentProfiles {
     fun isSelectable(id: String?): Boolean = !id.isNullOrBlank() && SELECTABLE.any { it.id == id }
 
     /**
-     * Perfil que aplica el alta por QR: el que pida el QR si es uno elegible con su id
-     * NUEVO; cualquier otra cosa (ausente, viejo o desconocido) arranca la gracia.
+     * Perfil que aplica el alta por QR: el que pida el QR si es uno elegible;
+     * `completo` se normaliza a `lite`; `base_minima`, `gracia`, ausente o desconocido arrancan gracia.
      */
-    fun provisioningProfileFor(requested: String?): String =
-        if (!requested.isNullOrBlank() && SELECTABLE.any { it.id == requested }) requested
+    fun provisioningProfileFor(requested: String?): String {
+        val normalized = if (requested == "completo") PROFILE_LITE else requested
+        return if (!normalized.isNullOrBlank() && SELECTABLE.any { it.id == normalized }) normalized
         else PROFILE_GRACE
+    }
 
     /**
-     * Valor por omisión del interruptor "Pedir PIN para instalar APK sin conexión": **SÍ**.
-     *
-     * Un APK sin conexión no trae internet (no está en la lista y la VPN lo corta), pero
-     * puede traer contenido empaquetado sin filtrar (videos, juegos, imágenes) o
-     * herramientas que intenten salir por otro lado. En una app de filtrado lo
-     * conservador es que instalar requiera a quien tiene el PIN; quien quiera libertad
-     * lo apaga una vez, con el PIN.
+     * Default value of "Require PIN for offline APK installs" on Track 1 (Open Installs): **NO**.
+     * Track 2 (Locked Store) always blocks external APK installs regardless of this switch.
      */
-    const val DEFAULT_OFFLINE_INSTALL_REQUIRES_PIN = true
+    const val DEFAULT_OFFLINE_INSTALL_REQUIRES_PIN = false
 
     /**
-     * ¿Quedan bloqueadas las restricciones de instalación? Gracia: nunca (es para
-     * instalar). Perfiles que cortan internet: según el interruptor de PIN.
+     * Are Android install restrictions (`DISALLOW_INSTALL_APPS` / `DISALLOW_INSTALL_UNKNOWN_SOURCES`) blocked?
+     *  - Grace: never (setup window).
+     *  - Track 2 (`LOCKED_STORE`): ALWAYS blocked (installs happen only via Mikud Store).
+     *  - Track 1 (`OPEN_INSTALLS`): follows the user's optional PIN toggle.
      */
-    fun installRestrictionsBlocked(profile: MasterProfile, offlineInstallRequiresPin: Boolean): Boolean =
-        profile.id != PROFILE_GRACE && offlineInstallRequiresPin
+    fun installRestrictionsBlocked(profile: MasterProfile, offlineInstallRequiresPin: Boolean): Boolean = when {
+        profile.id == PROFILE_GRACE -> false
+        profile.track == Track.LOCKED_STORE -> true
+        else -> offlineInstallRequiresPin
+    }
 
     /**
-     * Arma el objeto `data` del perfil para `importPolicyPresetJson`. Función pura.
-     *
-     * @param offlineInstallRequiresPin interruptor "Pedir PIN para instalar APK". Con PIN,
-     *   `DISALLOW_INSTALL_APPS`/`DISALLOW_INSTALL_UNKNOWN_SOURCES` quedan puestas y se
-     *   instala abriendo la ventana temporal de instalación (que pide el PIN).
-     * @return el objeto `data`, o `null` si el id no existe.
+     * Builds the `data` JSON payload for `importPolicyPresetJson`. Pure function.
      */
     @JvmOverloads
     fun buildData(
@@ -395,6 +446,9 @@ object EnrollmentProfiles {
 
         for ((key, value) in profile.switches) data.put(key, value)
         profile.storeMode?.let { data.put("playStoreMode", it) }
+        if (profile.id != PROFILE_CUSTOM_STORE && profile.id != PROFILE_GRACE) {
+            data.put("clearStoreOverrides", true)
+        }
         profile.iabMode?.let { data.put("iabFinderMode", it) }
         data.put("networkMode", profile.network.key)
         data.put("googleAccountInternet", profile.allowGoogleAccount)

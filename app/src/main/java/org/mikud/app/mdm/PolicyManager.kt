@@ -2585,10 +2585,19 @@ class PolicyManager(private val context: Context) {
         dataObj.put("iabFinderEnabled", isEmbeddedBrowserFinderEnabled())
         dataObj.put("iabFinderSimulation", isEmbeddedBrowserSimulation())
         dataObj.put("iabFinderMode", getEmbeddedBrowserMode())
-        // Play store mode (closed/kosher/work/lite). Text, not boolean: there are four modes. Extra
-        // packages and the catalog do NOT travel in the profile (the catalog lives in local preferences;
-        // extras are per device).
+        // Store mode (closed/kosher/work/lite(complete)/custom) plus device extras and full user
+        // preferences so exported presets restore the complete setup.
         dataObj.put("playStoreMode", PlayStoreManager.mode(context))
+        dataObj.put("playStoreExtras", PlayStoreManager.exportExtrasJsonArray(context))
+        dataObj.put("networkMode", getNetworkMode().key)
+        dataObj.put("googleAccountInternet", isGoogleAccountInternetAllowed())
+        val allowlistArr = org.json.JSONArray()
+        getInternetAllowedApps().sorted().forEach { allowlistArr.put(it) }
+        dataObj.put("internetAllowedApps", allowlistArr)
+        dataObj.put("offlineInstallRequiresPin", isOfflineInstallPinRequired())
+        getAppliedMasterProfileId().takeIf { it.isNotBlank() }?.let { dataObj.put("masterProfileId", it) }
+        dataObj.put("storeIconVisible", LauncherIconsManager.isStoreIconUserVisible(context))
+        dataObj.put("googleVerifyIconVisible", LauncherIconsManager.isGoogleVerifyIconUserVisible(context))
         dataObj.put("whatsappBlockMedia", isWhatsAppBlockMediaEnabled())
         dataObj.put("whatsappBlockGroupLinks", isWhatsAppBlockGroupLinksEnabled())
         dataObj.put("whatsappBlockVideoGif", isWhatsAppBlockVideoGifEnabled())
@@ -2826,14 +2835,46 @@ class PolicyManager(private val context: Context) {
                 setEmbeddedBrowserMode(importedIabMode)
             }
 
-            // Play store. Key ABSENT or with an unrecognized value = not touched (a profile saved before the
-            // store neither opens nor closes it). It goes BEFORE the whitelist below: the mode changes what
-            // the store contributes to DNS, and `setWhitelistModeEnabled` reloads the filter with the new
-            // mode already applied.
+            // Play store. Key ABSENT or with an unrecognized value = not touched.
+            // Extras/overrides are applied BEFORE applying the mode and reloading the whitelist.
+            if (dataObj.has("playStoreExtras")) {
+                val extrasJson = dataObj.optJSONArray("playStoreExtras")?.toString() ?: "[]"
+                PlayStoreManager.replaceExtras(context, extrasJson)
+            } else if (dataObj.optBoolean("clearStoreOverrides", false)) {
+                PlayStoreManager.clearExtras(context)
+            }
             PlayStoreManager.applyProfileMode(context, dataObj.optString("playStoreMode", ""))
             setPlayStoreOpenNoImages(
                 dataObj.optBoolean("playStoreOpenNoImages", isPlayStoreOpenNoImagesEnabled())
             )
+            if (dataObj.has("offlineInstallRequiresPin")) {
+                PrefsHelper.getMdmPrefs(context).edit()
+                    .putBoolean(
+                        NetKeys.KEY_OFFLINE_INSTALL_PIN,
+                        dataObj.optBoolean("offlineInstallRequiresPin", EnrollmentProfiles.DEFAULT_OFFLINE_INSTALL_REQUIRES_PIN)
+                    )
+                    .apply()
+            }
+            if (dataObj.has("masterProfileId")) {
+                val canonical = EnrollmentProfiles.canonicalId(dataObj.optString("masterProfileId", ""))
+                if (canonical != null && EnrollmentProfiles.byId(canonical) != null) {
+                    PrefsHelper.getMdmPrefs(context).edit()
+                        .putString("master_profile_id", canonical)
+                        .apply()
+                }
+            }
+            if (dataObj.has("storeIconVisible")) {
+                LauncherIconsManager.setStoreIconUserVisible(
+                    context,
+                    dataObj.optBoolean("storeIconVisible", true)
+                )
+            }
+            if (dataObj.has("googleVerifyIconVisible")) {
+                LauncherIconsManager.setGoogleVerifyIconUserVisible(
+                    context,
+                    dataObj.optBoolean("googleVerifyIconVisible", true)
+                )
+            }
 
             // Whitelist. As with the rest: the default value is the CURRENT one, so an old profile does not
             // move a device from "simulation" to "really block" or the other way round without saying so.
@@ -2882,6 +2923,18 @@ class PolicyManager(private val context: Context) {
             }
             if (dataObj.has("watermarkEnabled")) {
                 WatermarkConfig.setEnabled(context, dataObj.optBoolean("watermarkEnabled", false))
+            }
+
+            val allowlistArr = dataObj.optJSONArray("internetAllowedApps")
+            if (allowlistArr != null) {
+                val allowedSet = LinkedHashSet<String>()
+                for (i in 0 until allowlistArr.length()) {
+                    val pkg = allowlistArr.optString(i, "").trim()
+                    if (pkg.isNotEmpty() && canHaveInternet(pkg)) {
+                        allowedSet.add(pkg)
+                    }
+                }
+                saveInternetAllowedApps(allowedSet)
             }
 
             // Profiles 1/2: internet split. Key absent or unknown = not touched.
@@ -3180,6 +3233,19 @@ class PolicyManager(private val context: Context) {
             onNetworkPlanChanged()
         }
         return true
+    }
+
+    /** Replaces the Profile 2 internet allowlist with validated packages. */
+    fun setInternetAllowedApps(packages: Collection<String>) {
+        val filtered = LinkedHashSet<String>()
+        for (pkg in packages) {
+            val clean = pkg.trim()
+            if (clean.isNotEmpty() && canHaveInternet(clean)) {
+                filtered.add(clean)
+            }
+        }
+        saveInternetAllowedApps(filtered)
+        onNetworkPlanChanged()
     }
 
     private fun installedBrowserPackagesSafe(): Set<String> = try {

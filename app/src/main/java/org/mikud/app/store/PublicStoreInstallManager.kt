@@ -18,6 +18,7 @@ import org.mikud.app.mdm.WhitelistManager
 import org.mikud.app.receiver.PackageReceiver
 import org.mikud.app.store.PublicStorePolicy.ActiveTaskState
 import org.mikud.app.store.PublicStorePolicy.RemoteAppRelease
+import org.mikud.app.store.PublicStorePolicy.StoreErrorKind
 import org.mikud.app.store.PublicStorePolicy.StoreRowStatus
 import org.mikud.app.util.ApkSignatureVerifier
 import org.mikud.app.util.InstallAccessWindow
@@ -31,13 +32,15 @@ import java.util.zip.ZipFile
 /**
  * Single-threaded FIFO download + verify + install queue for Mikud's public-server App Store.
  *
+ * Strictly downloads ONLY from independent public mirrors (APKPure, F-Droid, IzzyOnDroid, Aptoide).
+ * Zero Google Play direct-download fallback prompts.
+ *
  * Security checks before EVERY install:
  *  - Rejects when Profile 1 (`NetworkMode.NONE`) is active.
  *  - Rejects `NEVER_OFFERED`, known browsers, admin-blocked/suspended apps, and Whitelist-blocked apps.
  *  - New installs (not already on device) require `PlayStoreManager.isOpen(ctx)` and `PlayStoreManager.isOffered(ctx, pkg)`.
  *  - Inspects AXML manifest / split bundle for exact package match, `minSdk`, ABI, anti-downgrade, and `com.pairip.licensecheck`.
- *  - Updates verify signing cert via [ApkSignatureVerifier]; mismatch or PairIP transitions to `NEEDS_PLAY_FALLBACK`
- *    so the UI offers a 1-tap launch into Safe Google Play Guard.
+ *  - Updates verify signing cert via [ApkSignatureVerifier].
  *  - Calls `PackageReceiver.markStoreInstall` and `InstallAccessWindow.prepareTemporaryInstallAccess`
  *    before committing the `PackageInstaller` session.
  */
@@ -47,24 +50,9 @@ object PublicStoreInstallManager {
     private const val TMP_DIR_NAME = "mikud_store_tmp"
     private const val PAIRIP_NEEDLE = "com.pairip.licensecheck"
 
-    enum class FallbackReason {
-        PAIRIP,
-        SIGNATURE_MISMATCH,
-        MIRROR_UNAVAILABLE,
-        INSTALL_FAILED
-    }
-
-    data class FallbackPrompt(
-        val packageName: String,
-        val label: String,
-        val reason: FallbackReason,
-        val detail: String
-    )
-
     data class StoreQueueState(
         val tasks: Map<String, ActiveTaskState> = emptyMap(),
         val activePackage: String? = null,
-        val fallbackPrompt: FallbackPrompt? = null,
         val completedCount: Int = 0
     )
 
@@ -134,10 +122,6 @@ object PublicStoreInstallManager {
         }
     }
 
-    fun dismissFallbackPrompt() {
-        _state.value = _state.value.copy(fallbackPrompt = null)
-    }
-
     fun clearTask(packageName: String) {
         val updated = _state.value.tasks.toMutableMap()
         updated.remove(packageName)
@@ -168,7 +152,7 @@ object PublicStoreInstallManager {
                 Log.w(TAG, "Install pipeline failed for $pkg: ${t.message}")
                 val isCancel = activeCancelled.get() || t.message == "Cancelled"
                 if (!isCancel) {
-                    markFallback(pkg, label, FallbackReason.INSTALL_FAILED, t.message ?: "Error")
+                    markFailed(pkg, StoreErrorKind.INSTALL_FAILED, t.message ?: "Error")
                 }
             } finally {
                 cleanTempDir(ctx, pkg)
@@ -189,11 +173,11 @@ object PublicStoreInstallManager {
         // 1. Policy & security gate
         val policy = PolicyManager(ctx)
         if (policy.getNetworkMode() == EnrollmentProfiles.NetworkMode.NONE) {
-            markFailed(pkg, "No internet profile active")
+            markFailed(pkg, StoreErrorKind.NO_INTERNET, "")
             return
         }
         if (pkg in PlayStoreCatalog.NEVER_OFFERED || pkg in PolicyManager.KNOWN_BROWSER_PACKAGES) {
-            markFailed(pkg, "Package is not allowed")
+            markFailed(pkg, StoreErrorKind.POLICY_BLOCKED, "")
             return
         }
         val wlDecision = try {
@@ -202,27 +186,27 @@ object PublicStoreInstallManager {
             null
         }
         if (wlDecision == WhitelistManager.STATE_BLOCK) {
-            markFailed(pkg, "Blocked by whitelist policy")
+            markFailed(pkg, StoreErrorKind.POLICY_BLOCKED, "")
             return
         }
         val isInstalled = PlayStoreManager.isInstalled(ctx, pkg)
         if (!isInstalled && (!PlayStoreManager.isOpen(ctx) || !PlayStoreManager.isOffered(ctx, pkg))) {
-            markFailed(pkg, "Store is closed or app is not offered")
+            markFailed(pkg, StoreErrorKind.POLICY_BLOCKED, "")
             return
         }
 
         // 2. Resolve from public mirrors
-        updateTask(pkg, StoreRowStatus.INSTALLING, 5, "Checking public servers...")
+        updateTask(pkg, StoreRowStatus.INSTALLING, 5, "APKPure / F-Droid / Aptoide")
         val release = preResolved ?: PublicStoreClient.probeLatest(ctx, pkg, forceRefresh = false)
         if (release == null) {
-            markFallback(pkg, label, FallbackReason.MIRROR_UNAVAILABLE, "Not found on APKPure, F-Droid or Aptoide")
+            markFailed(pkg, StoreErrorKind.NOT_FOUND, "")
             return
         }
         if (activeCancelled.get()) return
 
         val installedVc = installedVersionCode(ctx, pkg)
         if (isInstalled && release.versionCode > 0L && release.versionCode < installedVc) {
-            markFailed(pkg, "Available version is older than installed")
+            markFailed(pkg, StoreErrorKind.DOWNGRADE, "")
             return
         }
 
@@ -244,16 +228,16 @@ object PublicStoreInstallManager {
         if (activeCancelled.get()) return
 
         // 4. Verify & install
-        updateTask(pkg, StoreRowStatus.INSTALLING, 88, "Verifying package...")
+        updateTask(pkg, StoreRowStatus.INSTALLING, 88, label)
         if (downloadedFiles.size == 1) {
             val file = downloadedFiles[0].second
             when (val prep = SplitApkInstaller.prepareForInstall(ctx, file, pkg)) {
                 is SplitApkInstaller.PrepareResult.Error -> {
-                    markFallback(pkg, label, FallbackReason.INSTALL_FAILED, prep.message)
+                    markFailed(pkg, StoreErrorKind.INSTALL_FAILED, prep.message)
                     return
                 }
                 SplitApkInstaller.PrepareResult.SingleApk -> {
-                    if (!verifySingleApk(ctx, file, pkg, label, isInstalled, installedVc)) return
+                    if (!verifySingleApk(ctx, file, pkg, isInstalled, installedVc)) return
                     commitProtectedInstall(ctx, pkg, isInstalled) {
                         SplitApkInstaller.commitApkFiles(
                             context = ctx,
@@ -267,7 +251,7 @@ object PublicStoreInstallManager {
                 is SplitApkInstaller.PrepareResult.ReadySplits -> {
                     val baseTmp = File(tmpDir, "verify_base.apk")
                     SplitApkInstaller.extractEntryToTempFile(file, prep.base.entryName, baseTmp)
-                    val ok = verifySingleApk(ctx, baseTmp, pkg, label, isInstalled, installedVc)
+                    val ok = verifySingleApk(ctx, baseTmp, pkg, isInstalled, installedVc)
                     try { baseTmp.delete() } catch (_: Throwable) {}
                     if (!ok) return
                     commitProtectedInstall(ctx, pkg, isInstalled) {
@@ -286,7 +270,7 @@ object PublicStoreInstallManager {
         } else {
             val baseFile = downloadedFiles.firstOrNull { it.first == "base.apk" }?.second
                 ?: downloadedFiles.first().second
-            if (!verifySingleApk(ctx, baseFile, pkg, label, isInstalled, installedVc)) return
+            if (!verifySingleApk(ctx, baseFile, pkg, isInstalled, installedVc)) return
             commitProtectedInstall(ctx, pkg, isInstalled) {
                 SplitApkInstaller.commitApkFiles(
                     context = ctx,
@@ -297,59 +281,48 @@ object PublicStoreInstallManager {
                 )
             }
         }
-        updateTask(pkg, StoreRowStatus.INSTALLING, 96, "Installing...")
+        updateTask(pkg, StoreRowStatus.INSTALLING, 96, label)
     }
 
     private fun verifySingleApk(
         ctx: Context,
         apkFile: File,
         pkg: String,
-        label: String,
         isInstalled: Boolean,
         installedVc: Long
     ): Boolean {
         val manifestBytes = readManifestBytes(apkFile) ?: run {
-            markFallback(pkg, label, FallbackReason.INSTALL_FAILED, "Unreadable AndroidManifest.xml")
+            markFailed(pkg, StoreErrorKind.INSTALL_FAILED, "Unreadable AndroidManifest.xml")
             return false
         }
         val manifest = BinaryManifestParser.parse(manifestBytes) ?: run {
-            markFallback(pkg, label, FallbackReason.INSTALL_FAILED, "Invalid binary manifest")
+            markFailed(pkg, StoreErrorKind.INSTALL_FAILED, "Invalid binary manifest")
             return false
         }
         if (manifest.packageName != pkg) {
-            markFailed(pkg, "Package mismatch (${manifest.packageName})")
+            markFailed(pkg, StoreErrorKind.POLICY_BLOCKED, "Package mismatch (${manifest.packageName})")
             return false
         }
         if (manifest.minSdkVersion > Build.VERSION.SDK_INT) {
-            markFailed(pkg, "Requires Android API ${manifest.minSdkVersion}")
+            markFailed(pkg, StoreErrorKind.INSTALL_FAILED, "Requires Android API ${manifest.minSdkVersion}")
             return false
         }
         if (isInstalled && manifest.versionCode > 0L && manifest.versionCode < installedVc) {
-            markFailed(pkg, "Cannot downgrade installed version")
+            markFailed(pkg, StoreErrorKind.DOWNGRADE, "")
             return false
         }
         if (BinaryManifestParser.containsString(manifestBytes, PAIRIP_NEEDLE)) {
-            markFallback(
-                pkg,
-                label,
-                FallbackReason.PAIRIP,
-                "App requires Google Play license verification (PairIP)"
-            )
+            markFailed(pkg, StoreErrorKind.PAIRIP, "")
             return false
         }
         if (isInstalled) {
             when (val sig = ApkSignatureVerifier.verify(ctx, apkFile.absolutePath, pkg)) {
                 is ApkSignatureVerifier.Result.Mismatch -> {
-                    markFallback(
-                        pkg,
-                        label,
-                        FallbackReason.SIGNATURE_MISMATCH,
-                        "Mirror signature differs from installed app"
-                    )
+                    markFailed(pkg, StoreErrorKind.SIGNATURE_MISMATCH, "")
                     return false
                 }
                 is ApkSignatureVerifier.Result.Unknown -> {
-                    markFallback(pkg, label, FallbackReason.SIGNATURE_MISMATCH, sig.reason)
+                    markFailed(pkg, StoreErrorKind.SIGNATURE_MISMATCH, sig.reason)
                     return false
                 }
                 ApkSignatureVerifier.Result.Match, ApkSignatureVerifier.Result.NotInstalled -> Unit
@@ -403,12 +376,7 @@ object PublicStoreInstallManager {
             )
         } else {
             val detail = message?.takeIf { it.isNotBlank() } ?: "Install failed ($status)"
-            val label = try {
-                PlayStoreManager.installedLabel(context, packageName) ?: packageName
-            } catch (_: Throwable) {
-                packageName
-            }
-            markFallback(packageName, label, FallbackReason.INSTALL_FAILED, detail)
+            markFailed(packageName, StoreErrorKind.INSTALL_FAILED, detail)
         }
     }
 
@@ -445,23 +413,14 @@ object PublicStoreInstallManager {
 
     private fun updateTask(pkg: String, status: StoreRowStatus, progress: Int, message: String) {
         val updated = _state.value.tasks.toMutableMap()
-        updated[pkg] = ActiveTaskState(status, progress.coerceIn(0, 100), message)
+        updated[pkg] = ActiveTaskState(status, progress.coerceIn(0, 100), message, StoreErrorKind.NONE)
         _state.value = _state.value.copy(tasks = updated)
     }
 
-    private fun markFailed(pkg: String, message: String) {
+    private fun markFailed(pkg: String, kind: StoreErrorKind, detail: String) {
         val updated = _state.value.tasks.toMutableMap()
-        updated[pkg] = ActiveTaskState(StoreRowStatus.FAILED, 0, message)
+        updated[pkg] = ActiveTaskState(StoreRowStatus.FAILED, 0, detail, kind)
         _state.value = _state.value.copy(tasks = updated)
-    }
-
-    private fun markFallback(pkg: String, label: String, reason: FallbackReason, detail: String) {
-        val updated = _state.value.tasks.toMutableMap()
-        updated[pkg] = ActiveTaskState(StoreRowStatus.NEEDS_PLAY_FALLBACK, 0, detail)
-        _state.value = _state.value.copy(
-            tasks = updated,
-            fallbackPrompt = FallbackPrompt(pkg, label, reason, detail)
-        )
     }
 
     private fun cleanTempDir(ctx: Context, pkg: String) {

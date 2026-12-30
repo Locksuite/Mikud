@@ -346,7 +346,7 @@ object PlayStoreManager {
         val extras = extraApps(ctx)
         val blocked = blockedChecker(ctx)
         val base = PlayStoreCatalog.effective(mode, global, extras, blocked)
-        return withUniversalAndroidAuto(ctx, base, global, extras, blocked)
+        return if (mode == PlayStoreCatalog.MODE_CUSTOM) base else withUniversalAndroidAuto(ctx, base, global, extras, blocked)
     }
 
     /**
@@ -361,7 +361,7 @@ object PlayStoreManager {
         val extras = extraApps(ctx)
         val blocked = blockedChecker(ctx)
         val base = PlayStoreCatalog.listed(mode, global, extras, blocked)
-        return withUniversalAndroidAuto(ctx, base, global, extras, blocked)
+        return if (mode == PlayStoreCatalog.MODE_CUSTOM) base else withUniversalAndroidAuto(ctx, base, global, extras, blocked)
     }
 
     fun offeredPackages(context: Context): Set<String> =
@@ -775,6 +775,94 @@ object PlayStoreManager {
         val next = extraApps(ctx).filterNot { it.packageName == built.packageName } + built
         return replaceExtras(ctx, serialize(next))
     }
+
+    /** Returns true if [packageName] is currently enabled/offered under the active Store mode + overrides. */
+    fun isAppEnabledInCurrentMode(context: Context, packageName: String): Boolean {
+        val ctx = context.applicationContext
+        val mode = mode(ctx)
+        if (!PlayStoreCatalog.isOpen(mode)) return false
+        return PlayStoreCatalog.effective(mode, globalApps(ctx), extraApps(ctx)).any { it.packageName == packageName }
+    }
+
+    /**
+     * Toggles [packageName] on or off for the current Store mode while keeping `extras` minimal:
+     * if [enabled] matches the mode's built-in default, any override for that package is removed.
+     */
+    fun setCatalogAppEnabled(context: Context, packageName: String, enabled: Boolean): Boolean {
+        val ctx = context.applicationContext
+        val cleanPkg = packageName.trim()
+        if (!PlayStoreCatalog.isValidPackageName(cleanPkg) || cleanPkg in PlayStoreCatalog.NEVER_OFFERED) return false
+        val currentMode = mode(ctx)
+        val globalEntry = globalApps(ctx).firstOrNull { it.packageName == cleanPkg }
+        val existingExtra = extraApps(ctx).firstOrNull { it.packageName == cleanPkg }
+        val baseIncluded = currentMode != PlayStoreCatalog.MODE_CUSTOM &&
+            currentMode != PlayStoreCatalog.MODE_CLOSED &&
+            globalEntry != null &&
+            globalEntry.tier in PlayStoreCatalog.TIER_KOSHER..PlayStoreCatalog.maxTier(currentMode)
+
+        val currentExtras = extraApps(ctx)
+        if (enabled == baseIncluded) {
+            if (existingExtra == null) return true
+            val next = currentExtras.filterNot { it.packageName == cleanPkg }
+            return replaceExtras(ctx, serialize(next))
+        }
+        val ref = existingExtra ?: globalEntry
+        val raw = PlayStoreCatalog.RawApp(
+            packageName = cleanPkg,
+            label = ref?.label,
+            tier = null,
+            access = ref?.access ?: PlayStoreCatalog.ACCESS_FULL,
+            allow = ref?.allow,
+            block = ref?.block,
+            iconUrl = ref?.iconUrl,
+            status = if (enabled) PlayStoreCatalog.STATUS_ENABLED else PlayStoreCatalog.STATUS_BLOCKED
+        )
+        val built = PlayStoreCatalog.build(raw, extra = true) ?: return false
+        val next = currentExtras.filterNot { it.packageName == cleanPkg } + built
+        return replaceExtras(ctx, serialize(next))
+    }
+
+    /** Switches to [PlayStoreCatalog.MODE_CUSTOM] seeded with all apps from [sourceMode]. */
+    fun seedCustomFromTier(context: Context, sourceMode: String): Boolean {
+        val ctx = context.applicationContext
+        val maxTier = PlayStoreCatalog.maxTier(sourceMode)
+        val seeded = if (maxTier <= 0) {
+            emptyList()
+        } else {
+            globalApps(ctx)
+                .filter { it.tier in PlayStoreCatalog.TIER_KOSHER..maxTier && it.status == PlayStoreCatalog.STATUS_ENABLED }
+                .map { app ->
+                    app.copy(tier = 0, extra = true, status = PlayStoreCatalog.STATUS_ENABLED)
+                }
+        }
+        val json = serialize(seeded)
+        prefs(ctx).edit()
+            .putString(KEY_MODE, PlayStoreCatalog.MODE_CUSTOM)
+            .putString(KEY_EXTRAS, json)
+            .putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+            .apply()
+        extrasCache = null
+        reconcile(ctx)
+        try { PolicyManager(ctx).syncPlayStoreOpenModeState() } catch (_: Exception) { }
+        notifyChanged(ctx)
+        return true
+    }
+
+    /** Clears all per-device Store extras/overrides. */
+    fun clearExtras(context: Context) {
+        val ctx = context.applicationContext
+        prefs(ctx).edit().remove(KEY_EXTRAS).putLong(KEY_UPDATED_AT, System.currentTimeMillis()).apply()
+        extrasCache = null
+        reconcile(ctx)
+        notifyChanged(ctx)
+    }
+
+    /** Serializes current per-device Store extras/overrides for complete preset export. */
+    fun exportExtrasJsonArray(context: Context): JSONArray =
+        JSONArray(serialize(extraApps(context.applicationContext)))
+
+    /** Number of manual app overrides/extras stored on this device. */
+    fun countCustomOverrides(context: Context): Int = extraApps(context.applicationContext).size
 
     /** Clears all local catalog/extras overrides back to [DefaultStoreCatalog.APPS]. */
     fun resetCatalogOverrides(context: Context) {

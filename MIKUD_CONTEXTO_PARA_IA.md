@@ -48,7 +48,7 @@ siempre lista para instalar.
 **Mikud (מיקוד — "Use with direction / שימוש עם כיוון")** es una app gratuita, independiente y 100 % offline de filtrado y bloqueo **Device Owner** para Android (`minSdk = 24`, `targetSdk = 34`, `compileSdk = 36`).
 
 - **Paquete base:** `org.mikud.app`
-- **Versión actual en repo:** `versionCode = 4`, `versionName = "1.2.0"`
+- **Versión actual en repo:** `versionCode = 5`, `versionName = "1.3.0"`
 - **Idiomas:** Hebreo (RTL por defecto) e Inglés (LTR)
 - **Códigos del marcador:**
   - `*#*#64583#*#*` — abrir Mikud (incluso si está oculta)
@@ -65,50 +65,57 @@ CAPA 1 — SISTEMA OPERATIVO (mdm/PolicyManager.kt)
   políticas administradas de Google Chrome.
 
 CAPA 2 — RED LOCAL (service/MikudVpnService.kt)
-  VPN local en el dispositivo (sin servidor externo):
-  - Perfil 1 (sin_internet): bloquea todo el tráfico (Wi-Fi y datos).
-  - Perfil 2 (apps_con_internet): túnel completo que permite solo apps aprobadas
-    (por defecto Gmail y Waze; navegadores y Play Store nunca entran).
-  - Perfiles 3–6 (internet_filtrado, kosher_estricto, trabajo, lite): túnel
-    dividido DNS local con listas HaGeZi, reglas personalizadas (Trie:
-    BLOCK/ALLOW/FORCE_BLOCK/FORCE_ALLOW) y filtros multimedia en caché caliente
-    (WhatsApp, Spotify, Google Maps 101 hosts, SHEIN, AliExpress, Cookidoo,
-    MyHeritage, InShot/Pulsar/Subway offline).
+  VPN local en el dispositivo (sin servidor externo), organizada en 2 carriles:
+  - Carril 1 — Abierto a instalaciones (Track.OPEN_INSTALLS):
+    · sin_internet: bloquea todo el tráfico (Wi-Fi y datos).
+    · apps_con_internet: túnel completo que permite solo apps aprobadas
+      (elegibles desde el catálogo categorizado de Mikud o apps instaladas;
+      navegadores y Play Store nunca entran).
+  - Carril 2 — Bloqueado a instalaciones + Internet filtrado (Track.LOCKED_STORE):
+    · Perfiles de tienda (kosher_estricto, trabajo, lite/Completo,
+      tienda_personalizada e internet_filtrado): túnel dividido DNS local con
+      listas HaGeZi, reglas personalizadas (Trie: BLOCK/ALLOW/FORCE_BLOCK/
+      FORCE_ALLOW) y filtros multimedia en caché caliente (WhatsApp, Spotify,
+      Google Maps 101 hosts, SHEIN, AliExpress, Cookidoo, MyHeritage,
+      InShot/Pulsar/Subway offline).
 
 CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
   Servicio de Accesibilidad: bloquea navegadores y WebViews embebidos / Custom
   Tabs, Estados/Canales/enlaces de grupos de WhatsApp, Gemini en Google Mensajes,
-  Asistente / Gemini / Circle to Search / Lens / Bixby, y ejecuta la guardia
-  segura de Google Play (ficha completa sin imágenes ni overlays, salida
-  inmediata al cambiar o bajar).
+  y Asistente / Gemini / Circle to Search / Lens / Bixby. La Tienda Mikud
+  descarga únicamente desde mirrors públicos independientes (sin opción de
+  descarga directa desde Google Play en la UI).
 ```
 
-### Perfiles de uso (`mdm/EnrollmentProfiles.kt`)
+### Perfiles de uso — 2 carriles (`mdm/EnrollmentProfiles.kt`)
 
-| Perfil | ID | Comportamiento |
+| Carril / Perfil | ID | Comportamiento |
 |---|---|---|
-| Perfil 1 — Sin internet | `sin_internet` | Ninguna app tiene internet (ni Wi-Fi ni datos). Llamadas y SMS siguen andando. Instalación de APK offline según ajuste con PIN. Tienda cerrada. |
-| Perfil 2 — Apps seleccionadas | `apps_con_internet` | Bloquea todo excepto la lista explícita del usuario (por defecto Gmail y Waze; permite cuenta Google/Play services). Navegadores y Play Store nunca se incluyen. Tienda cerrada. |
-| Perfil 3 — Internet filtrado (DNS) | `internet_filtrado` | Internet filtrado DNS + Maps 101 hosts + Chrome administrado + navegadores bloqueados. Tienda cerrada. |
-| Perfil 4 — Kosher + Tienda (Nivel 1) | `kosher_estricto` | Internet filtrado DNS + Tienda Mikud abierta a Nivel 1 (bancos, salud, transporte, correo, Waze y utilidades). |
-| Perfil 5 — Trabajo + Tienda (Niveles 1–2) | `trabajo` | Internet filtrado DNS + Tienda Mikud Niveles 1–2 (suma WhatsApp, oficina, reuniones, mapas). |
-| Perfil 6 — Lite + Tienda completa (Niveles 1–3) | `lite` | Internet filtrado DNS + Tienda Mikud Niveles 1–3 (suma música y herramientas con filtros DNS multimedia). |
-| Gracia (no elegible) | `gracia` | 3 días iniciales para instalar y configurar apps (navegadores siempre bloqueados). Al vencer aplica el perfil elegido o Perfil 1. (`base_minima` está excluido a propósito y migra a `sin_internet`.) |
+| **Carril 1 — Abierto a instalaciones** (`Track.OPEN_INSTALLS`, `פתוח להתקנות`) | | Instalación de APKs offline abierta por defecto (switch opcional de bloqueo con PIN). Tienda cerrada. |
+| · Sin internet | `sin_internet` | Ninguna app tiene internet (ni Wi-Fi ni datos). Llamadas y SMS siguen andando. |
+| · Apps seleccionadas | `apps_con_internet` | Bloquea todo excepto la lista explícita del usuario (elegible desde el catálogo categorizado de Mikud o apps instaladas; por defecto Gmail y Waze; permite cuenta Google/Play services). Navegadores y Play Store nunca se incluyen. |
+| **Carril 2 — Bloqueado a instalaciones + Internet filtrado** (`Track.LOCKED_STORE`, `חסום להתקנות`) | | Instalaciones APK externas **siempre bloqueadas** (`DISALLOW_INSTALL_APPS` / `DISALLOW_INSTALL_UNKNOWN_SOURCES`). Internet filtrado DNS + Maps 101 hosts + Chrome administrado + navegadores bloqueados. |
+| · Kosher (Nivel 1) | `kosher_estricto` | Tienda Mikud Nivel 1 (bancos, salud, transporte, gobierno, apps judías, Waze y utilidades; **sin** WhatsApp/mail/mensajería). |
+| · Trabajo (Niveles 1–2) | `trabajo` | Tienda Mikud Niveles 1–2 (suma el resto del catálogo: oficina, mapas, hogar inteligente, música/media y compras; **sin** WhatsApp/mail/mensajería). |
+| · Completo / מלא (Niveles 1–3) | `lite` | Tienda Mikud Niveles 1–3 (suma **únicamente** WhatsApp, correo y mensajería/reuniones). |
+| · Tienda personalizada | `tienda_personalizada` | Tienda Mikud elegida a mano desde cero o partiendo de Kosher/Trabajo/Completo con ajustes por app y paquetes extra. |
+| · Tienda cerrada | `internet_filtrado` | Internet filtrado DNS + Chrome administrado + navegadores bloqueados. Tienda cerrada. |
+| Gracia (no elegible) | `gracia` | 3 días iniciales para instalar y configurar apps (navegadores siempre bloqueados). Al vencer aplica el perfil elegido o `sin_internet`. (`base_minima` está excluido a propósito y migra a `sin_internet`.) |
 
 ### Mapa de archivos clave (`app/src/main/java/org/mikud/app/`)
 
 | Archivo / paquete | Responsabilidad |
 |---|---|
 | `MikudApplication.kt` | Entrada del proceso (Direct Boot seguro, init diferido hasta `ACTION_USER_UNLOCKED`, `Configuration.Provider` de WorkManager, `DiagLog`, `LauncherIconsManager`). |
-| `mdm/PolicyManager.kt` | Motor central MDM: restricciones DPM/UM, perfiles, `reapplyAllRestrictions()`, suspensión/purga, FRP opcional, Chrome administrado. |
+| `mdm/PolicyManager.kt` | Motor central MDM: restricciones DPM/UM, perfiles, `reapplyAllRestrictions()`, suspensión/purga, FRP opcional, Chrome administrado, `setInternetAllowedApps()` y presets completos (`exportPolicyPresetJson`/`importPolicyPresetJson` guardan y restauran `playStoreMode`, `playStoreExtras`, `networkMode`, `googleAccountInternet`, `internetAllowedApps`, `offlineInstallRequiresPin`, `masterProfileId` y visibilidad de íconos). |
 | `mdm/PolicySpec.kt` / `PolicyReconciler.kt` | Registro declarativo de restricciones (incl. `no_add_clone_profile` API 34+, `no_add_private_space` API 35+, `no_assist_content`) y comparación antes de escribir. |
-| `mdm/EnrollmentProfiles.kt` | 6 perfiles elegibles (sin `base_minima`) y Gracia (función pura sin `Context`). |
+| `mdm/EnrollmentProfiles.kt` | 2 carriles (`OPEN_INSTALLS` vs `LOCKED_STORE`), perfiles elegibles (sin `base_minima`) y Gracia (función pura sin `Context`). |
 | `mdm/InternetAccessPolicy.kt` | Reglas de reparto de internet por app. |
 | `mdm/AppController.kt` / `AppUnhideGuard.kt` | Ocultar/suspender/desinstalar apps (bloquea `com.samsung.android.themestore` por defecto sin tocar `themecenter`) y protección contra auto-desinstalación al des-ocultar. |
-| `mdm/DefaultStoreCatalog.kt`, `PlayStoreCatalog.kt`, `PlayStoreManager.kt`, `PlayStoreOpenModePolicy.kt`, `PlayStoreSurgicalPolicy.kt` | Catálogo curado embebido de 3 niveles (cero backends privados), gestión local de extras y guardia segura de Google Play sin imágenes ni overlays. |
+| `mdm/DefaultStoreCatalog.kt`, `PlayStoreCatalog.kt`, `PlayStoreManager.kt`, `PlayStoreOpenModePolicy.kt`, `PlayStoreSurgicalPolicy.kt` | Catálogo curado embebido de 3 niveles con categorías (`CatalogMeta` bilingüe EN/HE: Kosher sin mensajería, Trabajo = resto sin mensajería, Completo/`lite` = solo WhatsApp/mail/mensajería), modo `MODE_CUSTOM` (`personalizada`), personalización por app, seed desde cualquier nivel y gestión local de extras. |
 | `mdm/BinaryManifestParser.kt`, `SplitApkBundle.kt`, `util/SplitApkInstaller.kt` | Inspección AXML pura (incluye detección `com.pairip.licensecheck`), validación streaming de `.xapk`/`.apks` (Zip Slip/ABIs/densidad/idioma) e instalación atómica vía `PackageInstaller`. |
 | `mdm/LauncherIconsPolicy.kt`, `LauncherIconsManager.kt` | Gestión de íconos opcionales de pantalla de inicio (`.GoogleVerifyLauncherAlias` y `.StoreLauncherAlias`). |
-| `store/MiniJson.kt`, `PublicStorePolicy.kt`, `PublicStoreClient.kt`, `PublicStoreInstallManager.kt` | Tienda pública 100 % independiente de servidores/cuentas propias: consulta APKPure (`tapi` + redirect `winudf`), F-Droid, IzzyOnDroid y Aptoide (HTTPS estricto, redirects validados por salto, SHA-256/MD5, anti-downgrade, `ApkSignatureVerifier`, cola FIFO y fallback a Safe Google Play). |
+| `store/MiniJson.kt`, `PublicStorePolicy.kt`, `PublicStoreClient.kt`, `PublicStoreInstallManager.kt`, `StoreIconLoader.kt` | Tienda pública 100 % independiente de servidores/cuentas propias y sin opción de Google Play en UI: consulta APKPure (`tapi` + redirect `winudf`), F-Droid, IzzyOnDroid y Aptoide (HTTPS estricto, redirects validados por salto, SHA-256/MD5, anti-downgrade, `ApkSignatureVerifier`, cola FIFO, errores estructurados `StoreErrorKind`). `StoreIconLoader` carga íconos reales con `LruCache(180)`, caché en disco de 7 días y concurrencia acotada (`Semaphore(4)`). |
 | `mdm/ChromePolicy.kt` | Políticas administradas de Chrome (SafeSearch, sin incógnito, DoH off, URLBlocklist/URLAllowlist). |
 | `mdm/AssistantBlockPolicy.kt` | Bloqueo Capa 3 de Asistente / Gemini / Circle to Search / Lens / Bixby. |
 | `mdm/SpotifyMediaPolicy.kt`, `MapsMediaPolicy.kt`, `ShopAppsNoImagesPolicy.kt`, `CookidooMediaPolicy.kt`, `MyHeritageMediaPolicy.kt` | Filtros DNS en caché caliente para Spotify, Google Maps (**101 hosts** B.159), SHEIN, AliExpress, Cookidoo y MyHeritage (preservando `cf.mhcache.com`). |
@@ -128,7 +135,8 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
 | `update/HageziListManager.kt`, `GitHubReleaseChecker.kt`, `MikudSelfUpdater.kt`, `ReleaseVersion.kt` | Actualización opt-in de listas HaGeZi por categoría, comprobación diaria opcional (OFF por defecto) y auto-actualización desde el panel con PIN (GitHub Releases o APK local offline) con validación HTTPS, SHA-256, firma y anti-downgrade (`MIKUD_UPDATE_REPO` por defecto `"Locksuite/Mikud"`). |
 | `provisioning/` | Alta por QR, ADB inalámbrico sin PC (Android 11+: TLS 1.3 + SPAKE2 + `A_STLS`), ADB TCP local, root y `RomAutoEnroll`. |
 | `diag/*` | Diagnóstico local (sin subida remota): `DiagLog`, `DiagStore`, `DiagSanitizer`, `DiagCollector`, `DiagExits`, `AnrTraceHead`. |
-| `ui/*` | Compose Material You (M3) bilingüe HE/EN: 5 pestañas (`Home`, `Store`, `Apps`, `Filters`, `System`), `MikudStoreActivity` independiente sin PIN, `AppBlocksTabContent` (18 tarjetas B.171 limpias), `StoreAdminTabContent`, `ProfilesCard` agrupado en 2 bloques, toggle Claro/Oscuro en TopAppBar, `LoginActivity` con acceso directo a Tienda. |
+| `AndroidManifest.xml`, `res/mipmap-*`, `res/drawable/ic_*` | `.LauncherAlias` declarado estrictamente **después** de `LoginActivity` (evita que Android 13 `QEMAY-QM01` descarte el ícono), `@mipmap/` PNGs en 5 densidades + adaptive icons planos sin `<aapt:attr>` (respaldado por `AndroidManifestTest`). |
+| `ui/*` | Compose Material You (M3) bilingüe HE/EN: 5 pestañas (`Home`, `Store`, `Apps`, `Filters`, `System`), `MikudStoreActivity` estilo App Store (íconos reales, carrusel destacado, chips de categoría, banner de actualizaciones, detalle enriquecido, sin PIN ni Play), `ProfilesCard` de 2 carriles con selector desde catálogo + guardado de preset completo, `StoreAdminTabContent` con personalizador visual inline y copia desde Kosher/Trabajo/Completo, `AppBlocksTabContent` (18 tarjetas B.171), toggle Claro/Oscuro en TopAppBar. |
 
 ### Sitio estático, herramientas y CI/CD
 
@@ -163,7 +171,7 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
 ### Compilar y probar
 
 ```powershell
-# Pruebas unitarias (57 suites)
+# Pruebas unitarias (65 suites, 633 tests)
 .\gradlew.bat --no-daemon :app:testDebugUnitTest
 
 # Compilar release firmado (requiere local.properties apuntando a mikud-release.jks)
@@ -220,17 +228,19 @@ node --check docs\installer\js\*.js
 
 **B.11 — Probar Tienda pública, 6 perfiles (sin `base_minima`), Maps 101 hosts y Bloqueo de apps en equipo real.** Confirmar en dispositivo físico: (1) `MikudStoreActivity` (sin PIN desde Login/Home o ícono opcional de inicio) resolviendo y descargando APKs/XAPKs desde **APKPure, F-Droid, IzzyOnDroid y Aptoide** con verificación de firma y fallback a Safe Google Play (`PairIP` / firma distinta); (2) perfiles `kosher_estricto` (Nivel 1), `trabajo` (Niveles 1–2) y `lite` (Niveles 1–3) activando su modo de tienda y DNS filtrado (y que `base_minima` siga rechazado/migrado a `sin_internet`); (3) bloqueo de Google Maps B.159 (101 hosts, preservando tiles/GPS/rutas tras limpiar caché); (4) pantalla **Bloqueo de apps** (18 tarjetas, incluidos Cookidoo, MyHeritage, InShot offline, Galaxy Themes sin tocar `themecenter` y Canva); (5) barra de 5 pestañas (`Home`/`Store`/`Apps`/`Filters`/`System`) y toggle Claro/Oscuro en ~320 dp HE (RTL) y EN (LTR).
 
+**B.12 — Probar `v1.3.0` en equipo real (incluyendo `alps QEMAY-QM01` Android 13 / SDK 33).** Confirmar en dispositivo físico: (1) **visibilidad del ícono en `QEMAY-QM01` Android 13** (ícono principal + íconos opcionales de Tienda y Verificación Google) tras el fix de orden `.LauncherAlias` después de `LoginActivity` y migración a `@mipmap/` PNG + adaptive icons planos sin `<aapt:attr>`; (2) **Tienda Mikud renovada** cargando íconos reales desde mirrors públicos (`StoreIconLoader`), carrusel destacado, chips de categoría, banner de actualizaciones, diálogo de detalle y descargas sin ninguna opción de Google Play directo; (3) **2 carriles separados** (`Track.OPEN_INSTALLS` con selector de apps desde el catálogo categorizado e instalación offline abierta/opcional con PIN vs `Track.LOCKED_STORE` con instalaciones APK siempre bloqueadas y perfiles de tienda **Kosher** sin mensajería / **Trabajo** resto sin mensajería / **Completo (`lite`)** solo WhatsApp+correo+mensajería / **Tienda personalizada**); (4) **guardado y restauración completa de presets** (local y `.mikud`) verificando `playStoreMode`, `playStoreExtras`, `networkMode`, `googleAccountInternet`, `internetAllowedApps`, `offlineInstallRequiresPin`, `masterProfileId` y visibilidad de íconos.
+
 ---
 
 ## C. BITÁCORA — última sesión conocida
 
 *(Se reemplaza en cada cierre de sesión, no se acumula.)*
 
-**30/12 — Mikud `v1.2.0`: Tienda con servidores públicos, perfiles faltantes (sin Nivel 3), Maps B.159 (101 hosts), Bloqueo de apps (B.171) y overhaul UI/UX Material You.**
+**30/12 — Mikud `v1.3.0`: Storefront con íconos reales, niveles Kosher/Trabajo/Completo/Personalizada, 2 carriles, sin Google Play directo y fix de ícono en Android 13 `QEMAY-QM01`.**
 
-- **Tienda pública 100 % independiente (`store/*`, `ui/store/MikudStoreActivity.kt`, `DefaultStoreCatalog.kt`, `SplitApk*`, `BinaryManifestParser.kt`, `LauncherIcons*`):** consulta exclusivamente mirrors públicos (**APKPure `tapi` + redirect `winudf`, F-Droid, IzzyOnDroid, Aptoide** con `TRUSTED`/ARM/`<3a`/anti-downgrade/SHA-256/MD5/firma), cero servidores/cuentas propias, cola FIFO, soporte Split-APK/XAPK/APKS y fallback a **Safe Google Play Guard**. Catálogo curado embebido de 3 niveles (sin navegadores, redes ni apps regionales) + gestión local de extras y toggle de íconos en inicio.
-- **Perfiles faltantes sin Nivel 3 (`EnrollmentProfiles.kt`):** agregados `kosher_estricto` (Tienda Nivel 1), `trabajo` (Niveles 1–2) y `lite` (Niveles 1–3) con `FILTERED_SWITCHES` (Maps 101 hosts + Chrome administrado + navegadores bloqueados). `base_minima` ("el 3") queda excluido, migra a `sin_internet` y `isSelectable("base_minima")` devuelve `false`.
-- **Maps mejorado y políticas B.171 limpias:** `MapsMediaPolicy` ampliado a **101 hosts** en caché caliente de `MikudVpnService` (antes de `INFRASTRUCTURE`), nuevos `CookidooMediaPolicy` y `MyHeritageMediaPolicy` (preservando `cf.mhcache.com`), **InShot** offline en `PerAppInternetBlockPolicy`, `com.samsung.android.themestore` (sin `themecenter`) en `DEFAULT_BLOCKED_PACKAGES`, `themestore` + `com.canva.editor` en `PopularRestrictedApps`. Corregido bug `logPackage != "desconocido"` → `"unknown"` en `MikudVpnService.kt`.
-- **Sección «Bloqueo de apps» y UI/UX Material You:** nuevas pantallas `AppBlocksTabContent.kt` (18 tarjetas con íconos asíncronos, buscador y chips) y `StoreAdminTabContent.kt`; barra inferior de 5 pestañas (`Home`/`Store`/`Apps`/`Filters`/`System`); toggle Claro/Oscuro en `TopAppBar`; `ProfilesCard` agrupado en **Network Lock** vs **Tienda**; `FiltersTabContent` en `Profiles | Policies | DNS & Whitelist`; acceso directo sin PIN a la Tienda desde `LoginActivity` y `HomeTabContent`.
-- **Bilingüe y tests:** 123 claves nuevas en HE/EN con paridad total (`strings.xml`: 575, `strings_ui.xml`: 771, espejo byte-a-byte en `values-he/` y `values-iw/`). `Base64` reemplazado por decodificador puro compatible con `minSdk = 24`. Verificado localmente: **`630/630` tests unitarios OK**, `:app:assembleDebug` en verde y auditoría de marca/privacidad limpia (0 rastros prohibidos). Pendiente validación en equipo físico (`B.2`–`B.11`).
-- **Release firmado `v1.2.0` (`versionCode = 4`, `5,913,457 B`):** publicado por GitHub Actions (`Release Build` `#52653077985`, `5m55s`). Certificado SHA-256 verificado idéntico (`04cf3d6d9656df679ebbd2da1d81306c7e826d63e220c14800f8f599c1f2b3d1`). SHA-256: `e1e0234a0f4a9b96776812234d93e12fdebef501f17ea3a05d401fca86b32c05`. `packageChecksum`: `4eAjSg9Km5Z3aBIjTZPhL96-9QHxfqOgXUAfyoazLAU`.
+- **Fix de ícono faltante en Android 13 `alps QEMAY-QM01` (`AndroidManifest.xml`, `res/mipmap-*`, `res/drawable/ic_*`, `AndroidManifestTest.kt`):** se movió `<activity-alias android:name=".LauncherAlias">` estrictamente **después** de `<activity android:name=".ui.auth.LoginActivity">`, se eliminaron los `.webp` viejos del robot Android, se generaron PNGs supersampled en 5 densidades (`mdpi`..`xxxhdpi`) para `ic_launcher`, `ic_launcher_round`, `ic_store_app` e `ic_google_verify_app`, y se reemplazaron los adaptive icons XML por vectores planos sin `<aapt:attr>`.
+- **Catálogo reorganizado (`DefaultStoreCatalog.kt`, `PlayStoreCatalog.kt`, `PlayStoreManager.kt`):** `CatalogMeta` bilingüe EN/HE en 10 categorías con IDs israelíes verificados. **Kosher (Nivel 1)** = apps kosher esenciales sin WhatsApp/correo/mensajería; **Trabajo (Nivel 2)** = resto del catálogo (oficina, mapas, hogar inteligente, música/media, compras) sin mensajería; **Completo / מלא (Nivel 3, `lite`)** = suma **únicamente** WhatsApp, correo y mensajería/reuniones. Nuevo modo `MODE_CUSTOM` (`personalizada`) con toggle por app, copia desde cualquier nivel y gestión de extras.
+- **2 carriles separados y presets completos (`EnrollmentProfiles.kt`, `PolicyManager.kt`, `ProfilesCard.kt`):** `Track.OPEN_INSTALLS` (`פתוח להתקנות`, APK offline abierto por defecto con switch opcional de PIN; `sin_internet` o `apps_con_internet` con selector desde catálogo/instaladas) vs `Track.LOCKED_STORE` (`חסום להתקנות`, APK externas siempre bloqueadas + DNS filtrado; perfiles de tienda Kosher/Trabajo/Completo/Personalizada/Cerrada). `exportPolicyPresetJson`/`importPolicyPresetJson` guardan y restauran todas las preferencias (extras, modo red, allowlist, PIN offline, perfil maestro e íconos).
+- **Tienda estilo App Store sin Google Play directo (`store/StoreIconLoader.kt`, `PublicStore*.kt`, `MikudStoreActivity.kt`, `StoreAdminTabContent.kt`):** eliminada toda UI de descarga directa desde Google Play (`Safe Play` / `PlayStoreModeGroup.kt` / `playStoreOpenNoImages` en UI). Nuevo `StoreIconLoader` (`LruCache(180)`, disco 7 días, `Semaphore(4)`) cargando íconos reales desde mirrors públicos (Aptoide `getMeta`, APKPure `tapi`, F-Droid, IzzyOnDroid). Storefront con carrusel destacado, chips de categoría, banner de actualizaciones con mini-íconos y detalle enriquecido.
+- **Bilingüe, limpiezas y tests:** paridad completa HE/EN (`strings.xml`: 615 claves, `strings_ui.xml`: 771 claves, espejo byte-a-byte en `values-he/` y `values-iw/`). Corregidos warnings menores en `PolicyManager.kt` (`takeIf { it.isNotBlank() }`) y `StoreIconLoader.kt`, y limpiados comentarios de marca en `DefaultStoreCatalog.kt`. Verificación: **`65` suites, `633/633` tests unitarios OK**, `:app:assembleDebug` en verde. Pendiente validación física (`B.2`–`B.12`).
+- **Release firmado `v1.3.0` (`versionCode = 5`):** *(pendiente de completar tras CI `release.yml` en el siguiente commit de sincronización).*

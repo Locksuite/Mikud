@@ -28,7 +28,8 @@ class GraceExpiryPolicyTest {
             EnrollmentProfiles.PROFILE_FILTERED_DNS,
             EnrollmentProfiles.PROFILE_KOSHER,
             EnrollmentProfiles.PROFILE_WORK,
-            EnrollmentProfiles.PROFILE_LITE
+            EnrollmentProfiles.PROFILE_LITE,
+            EnrollmentProfiles.PROFILE_CUSTOM_STORE
         )) {
             val r = GracePeriodManager.resolveExpiryTarget(id)
             assertEquals(id, r.profileId)

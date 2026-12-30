@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -29,7 +31,10 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -66,19 +71,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.mikud.app.R
+import org.mikud.app.mdm.DefaultStoreCatalog
 import org.mikud.app.mdm.EnrollmentProfiles
+import org.mikud.app.mdm.EnrollmentProfiles.Track
 import org.mikud.app.mdm.GracePeriodManager
 import org.mikud.app.mdm.IsraeliAppCatalog
+import org.mikud.app.mdm.PlayStoreCatalog
+import org.mikud.app.mdm.PlayStoreManager
 import org.mikud.app.mdm.PolicyManager
 import org.mikud.app.mdm.ProfileNotifier
 import org.mikud.app.security.LockoutStatus
 import org.mikud.app.security.PinGatePolicy
 import org.mikud.app.security.PinManager
 import org.mikud.app.security.SessionManager
+import org.mikud.app.store.StoreAppIcon
 import org.mikud.app.ui.ltr
+import org.mikud.app.ui.store.categoryLabel
 import org.mikud.app.ui.theme.MikudCard
+import org.mikud.app.ui.theme.MikudFilterChip
 import org.mikud.app.ui.theme.MikudIconBadge
 import org.mikud.app.ui.theme.MikudSearchField
+import org.mikud.app.ui.theme.MikudSegmentedBar
 import org.mikud.app.ui.theme.MikudStatusPill
 import org.mikud.app.ui.theme.MikudTonalCard
 import org.mikud.app.ui.theme.mikudColors
@@ -105,12 +118,7 @@ fun PinConfirmDialog(message: String, onDismiss: () -> Unit, onConfirmed: () -> 
             )
         },
         title = {
-            Text(
-                text = stringResource(R.string.pin_dialog_title),
-                color = mk.ink,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-            )
+            Text(stringResource(R.string.pin_dialog_title), color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -169,7 +177,77 @@ fun PinConfirmDialog(message: String, onDismiss: () -> Unit, onConfirmed: () -> 
 private class PendingPin(val message: String, val action: () -> Unit)
 
 @Composable
-fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
+internal fun SaveFullPresetDialog(
+    policyManager: PolicyManager,
+    onDismiss: () -> Unit,
+    onSaved: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val mk = mikudColors()
+    val scope = rememberCoroutineScope()
+    var presetName by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = mk.surface,
+        shape = RoundedCornerShape(28.dp),
+        icon = {
+            MikudIconBadge(icon = Icons.Rounded.Save, tint = mk.acc, containerColor = mk.accSoft, size = 44.dp, cornerRadius = 16.dp)
+        },
+        title = {
+            Text(stringResource(R.string.store_save_preset_title), color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.ui_dash_saves_all_active_policies_and), color = mk.muted, fontSize = 12.sp, lineHeight = 17.sp)
+                OutlinedTextField(
+                    value = presetName,
+                    onValueChange = { presetName = it },
+                    label = { Text(stringResource(R.string.ui_dash_e_g_strong_block_a)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = mikudTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val clean = presetName.trim()
+                    if (clean.isEmpty()) {
+                        Toast.makeText(context, context.getString(R.string.ui_dash_enter_a_name_for_the), Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            val json = policyManager.exportPolicyPresetJson(clean)
+                            policyManager.saveLocalPreset(clean, json)
+                        }
+                        Toast.makeText(context, context.getString(R.string.store_save_preset_saved, clean), Toast.LENGTH_LONG).show()
+                        onSaved()
+                        onDismiss()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(stringResource(R.string.store_admin_save), fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.ui_dash_cancel), color = mk.muted)
+            }
+        }
+    )
+}
+
+@Composable
+fun MasterProfilesCard(
+    policyManager: PolicyManager,
+    onApplied: () -> Unit,
+    onOpenStoreCustomizer: () -> Unit = {},
+) {
     val context = LocalContext.current
     val mk = mikudColors()
     val scope = rememberCoroutineScope()
@@ -177,8 +255,10 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingPin?>(null) }
     var showEndGraceChooser by remember { mutableStateOf(false) }
+    var showSavePresetDialog by remember { mutableStateOf(false) }
 
     val appliedId = remember(tick) { EnrollmentProfiles.canonicalId(policyManager.getAppliedMasterProfileId()) }
+    val appliedProfile = remember(appliedId) { EnrollmentProfiles.byId(appliedId) }
     val graceActive = remember(tick) { GracePeriodManager.isActive(context) }
     val graceRemaining = remember(tick) { GracePeriodManager.remainingMs(context) }
     val graceTarget = remember(tick) {
@@ -186,6 +266,14 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
     }
     val choicePending = remember(tick) { GracePeriodManager.isChoicePending(context) }
     val installPinRequired = remember(tick) { policyManager.isOfflineInstallPinRequired() }
+    val customOverridesCount = remember(tick) { PlayStoreManager.countCustomOverrides(context) }
+
+    var selectedTrack by remember {
+        mutableStateOf(
+            if (appliedProfile?.track == Track.OPEN_INSTALLS) Track.OPEN_INSTALLS
+            else Track.LOCKED_STORE
+        )
+    }
 
     fun requirePin(action: PinGatePolicy.Action, message: String, block: () -> Unit) {
         val needs = PinGatePolicy.requiresPin(action, installPinRequired, graceActive)
@@ -211,29 +299,21 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
         }
     }
 
+    if (showSavePresetDialog) {
+        SaveFullPresetDialog(
+            policyManager = policyManager,
+            onDismiss = { showSavePresetDialog = false }
+        )
+    }
+
     MikudCard(cornerRadius = 24.dp) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.profiles_card_title),
-                    color = mk.ink,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                )
-                Text(
-                    text = stringResource(R.string.profiles_card_subtitle),
-                    color = mk.muted,
-                    fontSize = 12.sp,
-                )
-                Text(
-                    text = stringResource(R.string.ui_profiles_explain),
-                    color = mk.muted,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                )
+                Text(stringResource(R.string.profiles_card_title), color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(stringResource(R.string.profiles_card_subtitle), color = mk.muted, fontSize = 12.sp)
             }
 
             if (choicePending) {
@@ -261,13 +341,40 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
                 }
             }
 
-            val networkProfiles = EnrollmentProfiles.SELECTABLE.filter { it.storeMode == null || it.storeMode == org.mikud.app.mdm.PlayStoreCatalog.MODE_CLOSED }
-            val storeProfiles = EnrollmentProfiles.SELECTABLE.filter { it.storeMode != null && it.storeMode != org.mikud.app.mdm.PlayStoreCatalog.MODE_CLOSED }
+            // 2-Track ("Maslulim") Selector
+            MikudSegmentedBar(
+                options = listOf(
+                    Track.OPEN_INSTALLS to stringResource(R.string.track_open_installs_title),
+                    Track.LOCKED_STORE to stringResource(R.string.track_locked_store_title),
+                ),
+                selected = selectedTrack,
+                onSelect = { selectedTrack = it }
+            )
 
-            val renderProfileCard: @Composable (EnrollmentProfiles.MasterProfile) -> Unit = { profile ->
+            ProfileNoticeBanner(
+                text = stringResource(
+                    if (selectedTrack == Track.OPEN_INSTALLS) R.string.track_open_installs_sub
+                    else R.string.track_locked_store_sub
+                ),
+                bg = if (selectedTrack == Track.OPEN_INSTALLS) mk.warnSoft.copy(alpha = 0.7f) else mk.accSoft.copy(alpha = 0.7f),
+                fg = if (selectedTrack == Track.OPEN_INSTALLS) mk.warn else mk.accText
+            )
+
+            val trackProfiles = if (selectedTrack == Track.OPEN_INSTALLS) {
+                EnrollmentProfiles.OPEN_INSTALL_PROFILES
+            } else {
+                EnrollmentProfiles.LOCKED_STORE_PROFILES
+            }
+
+            trackProfiles.forEach { profile ->
                 val isApplied = !graceActive && profile.id == appliedId
                 val isTarget = graceActive && profile.id == graceTarget
                 val highlighted = isApplied || isTarget
+                val storeCount = remember(profile.id, tick) {
+                    if (profile.storeMode != null && PlayStoreCatalog.isOpen(profile.storeMode)) {
+                        PlayStoreManager.countForMode(context, profile.storeMode)
+                    } else 0
+                }
 
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -296,9 +403,19 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
                                 fontSize = 14.sp,
                                 modifier = Modifier.weight(1f),
                             )
+                            if (storeCount > 0) {
+                                MikudStatusPill(
+                                    text = "$storeCount",
+                                    containerColor = if (highlighted) mk.acc else mk.surface,
+                                    contentColor = if (highlighted) mk.onAcc else mk.ink
+                                )
+                            }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             when (profile.network) {
                                 EnrollmentProfiles.NetworkMode.NONE -> MikudStatusPill(
                                     text = stringResource(R.string.profile_chip_no_net),
@@ -316,21 +433,11 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
                                     contentColor = mk.okText,
                                 )
                             }
-                            when (profile.storeMode) {
-                                org.mikud.app.mdm.PlayStoreCatalog.MODE_KOSHER -> MikudStatusPill(
-                                    text = stringResource(R.string.store_mode_kosher_short),
-                                    containerColor = mk.accSoft,
-                                    contentColor = mk.accText,
-                                )
-                                org.mikud.app.mdm.PlayStoreCatalog.MODE_WORK -> MikudStatusPill(
-                                    text = stringResource(R.string.store_mode_work_short),
-                                    containerColor = mk.accSoft,
-                                    contentColor = mk.accText,
-                                )
-                                org.mikud.app.mdm.PlayStoreCatalog.MODE_LITE -> MikudStatusPill(
-                                    text = stringResource(R.string.store_mode_lite_short),
-                                    containerColor = mk.accSoft,
-                                    contentColor = mk.accText,
+                            if (isApplied && customOverridesCount > 0 && profile.track == Track.LOCKED_STORE && profile.id != EnrollmentProfiles.PROFILE_CUSTOM_STORE) {
+                                MikudStatusPill(
+                                    text = stringResource(R.string.store_customized_badge, customOverridesCount),
+                                    containerColor = mk.warnSoft,
+                                    contentColor = mk.warn
                                 )
                             }
                             if (isApplied) {
@@ -356,21 +463,13 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
                             lineHeight = 16.sp,
                         )
                         profile.warning?.let { warn ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = mk.warnSoft.copy(alpha = 0.75f),
-                            ) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = mk.warnSoft.copy(alpha = 0.75f)) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.Top,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Warning,
-                                        contentDescription = null,
-                                        tint = mk.warn,
-                                        modifier = Modifier.size(14.dp).padding(top = 1.dp),
-                                    )
+                                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = mk.warn, modifier = Modifier.size(14.dp).padding(top = 1.dp))
                                     Text(warn, color = mk.warn, fontSize = 11.sp, lineHeight = 15.sp)
                                 }
                             }
@@ -383,11 +482,7 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
                                         if (graceActive) {
                                             GracePeriodManager.chooseTarget(context, profile.id)
                                             tick++
-                                            Toast.makeText(
-                                                context,
-                                                context.getString(R.string.grace_choose_target_toast, profile.label),
-                                                Toast.LENGTH_LONG,
-                                            ).show()
+                                            Toast.makeText(context, context.getString(R.string.grace_choose_target_toast, profile.label), Toast.LENGTH_LONG).show()
                                         } else {
                                             applyProfile(profile.id)
                                         }
@@ -395,10 +490,7 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
                                 },
                                 enabled = !busy,
                                 shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = mk.acc,
-                                    contentColor = mk.onAcc,
-                                ),
+                                colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
@@ -412,78 +504,77 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
                 }
             }
 
-            Text(
-                text = stringResource(R.string.profile_group_network_lock),
-                color = mk.muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 4.dp, start = 2.dp),
-            )
-            networkProfiles.forEach { renderProfileCard(it) }
+            if (selectedTrack == Track.OPEN_INSTALLS) {
+                InternetAllowlistSection(
+                    policyManager = policyManager,
+                    profileUsesList = graceActive ||
+                        appliedId == EnrollmentProfiles.PROFILE_SELECTED_APPS ||
+                        graceTarget == EnrollmentProfiles.PROFILE_SELECTED_APPS,
+                    tick = tick,
+                    onChanged = { tick++ },
+                    requirePin = { action, msg, block -> requirePin(action, msg, block) },
+                )
 
-            Text(
-                text = stringResource(R.string.profile_group_store),
-                color = mk.muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 8.dp, start = 2.dp),
-            )
-            storeProfiles.forEach { renderProfileCard(it) }
-
-            InternetAllowlistSection(
-                policyManager = policyManager,
-                profileUsesList = graceActive ||
-                    appliedId == EnrollmentProfiles.PROFILE_SELECTED_APPS ||
-                    graceTarget == EnrollmentProfiles.PROFILE_SELECTED_APPS,
-                tick = tick,
-                onChanged = { tick++ },
-                requirePin = { action, msg, block -> requirePin(action, msg, block) },
-            )
-
-            MikudTonalCard(cornerRadius = 18.dp) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.install_pin_switch_title),
-                            color = mk.ink,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        )
-                        Switch(
-                            checked = installPinRequired,
-                            enabled = !busy,
-                            colors = mikudSwitchColors(),
-                            onCheckedChange = { wanted ->
-                                requirePin(
-                                    PinGatePolicy.Action.TOGGLE_INSTALL_PIN_SWITCH,
-                                    context.getString(R.string.install_pin_switch_title),
-                                ) {
-                                    scope.launch {
-                                        withContext(Dispatchers.IO) { policyManager.setOfflineInstallPinRequired(wanted) }
-                                        tick++
+                MikudTonalCard(cornerRadius = 18.dp) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.install_pin_switch_title),
+                                color = mk.ink,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            )
+                            Switch(
+                                checked = installPinRequired,
+                                enabled = !busy,
+                                colors = mikudSwitchColors(),
+                                onCheckedChange = { wanted ->
+                                    requirePin(
+                                        PinGatePolicy.Action.TOGGLE_INSTALL_PIN_SWITCH,
+                                        context.getString(R.string.install_pin_switch_title),
+                                    ) {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { policyManager.setOfflineInstallPinRequired(wanted) }
+                                            tick++
+                                        }
                                     }
-                                }
-                            },
-                        )
-                    }
-                    Text(
-                        text = stringResource(if (installPinRequired) R.string.install_pin_switch_on else R.string.install_pin_switch_off),
-                        color = mk.muted,
-                        fontSize = 11.sp,
-                    )
-                    if (graceActive) {
+                                },
+                            )
+                        }
                         Text(
-                            text = stringResource(R.string.install_pin_switch_grace),
-                            color = mk.acc,
+                            text = stringResource(if (installPinRequired) R.string.install_pin_switch_on else R.string.install_pin_switch_off),
+                            color = mk.muted,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
                         )
                     }
                 }
+            } else {
+                ProfileNoticeBanner(stringResource(R.string.track_locked_banner), mk.surfaceSub, mk.ink)
+                FilledTonalButton(
+                    onClick = onOpenStoreCustomizer,
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.store_customize_btn), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+
+            // Save full setup (track + store profile + custom apps + allowlist + policies) as Preset
+            OutlinedButton(
+                onClick = { showSavePresetDialog = true },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Save, contentDescription = null, tint = mk.acc, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.store_save_preset_btn), color = mk.acc, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
     }
@@ -505,11 +596,7 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
             containerColor = mk.surface,
             shape = RoundedCornerShape(28.dp),
             title = {
-                Text(
-                    text = stringResource(R.string.grace_end_now_dialog_title),
-                    color = mk.ink,
-                    fontWeight = FontWeight.Bold,
-                )
+                Text(stringResource(R.string.grace_end_now_dialog_title), color = mk.ink, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -541,11 +628,7 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
 
 @Composable
 private fun ProfileNoticeBanner(text: String, bg: Color, fg: Color) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = bg,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    Surface(shape = RoundedCornerShape(14.dp), color = bg, modifier = Modifier.fillMaxWidth()) {
         Text(
             text = text,
             color = fg,
@@ -582,7 +665,9 @@ private fun labelOf(context: Context, pkg: String): String = try {
     val pm = context.packageManager
     pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
 } catch (_: Exception) {
-    IsraeliAppCatalog.byPackage(pkg)?.label ?: pkg
+    DefaultStoreCatalog.META_BY_PKG[pkg]?.app?.label
+        ?: IsraeliAppCatalog.byPackage(pkg)?.label
+        ?: pkg
 }
 
 @Composable
@@ -597,8 +682,8 @@ private fun InternetAllowlistSection(
     val mk = mikudColors()
     val scope = rememberCoroutineScope()
     val list = remember(tick) { policyManager.getInternetAllowedApps().toList() }
-    var showPicker by remember { mutableStateOf(false) }
-    var showSuggestions by remember { mutableStateOf(false) }
+    var showCatalogPicker by remember { mutableStateOf(false) }
+    var showInstalledPicker by remember { mutableStateOf(false) }
 
     fun add(pkg: String) {
         val label = labelOf(context, pkg)
@@ -617,58 +702,37 @@ private fun InternetAllowlistSection(
     }
 
     MikudTonalCard(cornerRadius = 20.dp) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.internet_list_title),
-                color = mk.ink,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-            )
-            Text(
-                text = stringResource(R.string.internet_list_subtitle),
-                color = mk.muted,
-                fontSize = 11.5.sp,
-                lineHeight = 16.sp,
-            )
-            ProfileNoticeBanner(
-                stringResource(R.string.internet_list_filter_warning),
-                mk.warnSoft,
-                mk.warn,
-            )
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.internet_list_title), color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(stringResource(R.string.internet_list_subtitle), color = mk.muted, fontSize = 11.5.sp, lineHeight = 16.sp)
+            ProfileNoticeBanner(stringResource(R.string.internet_list_filter_warning), mk.warnSoft, mk.warn)
             if (!profileUsesList) {
-                Text(
-                    text = stringResource(R.string.internet_list_inactive),
-                    color = mk.acc,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Text(stringResource(R.string.internet_list_inactive), color = mk.acc, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
             }
             if (list.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.internet_list_empty),
-                    color = mk.muted,
-                    fontSize = 12.sp,
-                )
+                Text(stringResource(R.string.internet_list_empty), color = mk.muted, fontSize = 12.sp)
             } else {
                 list.forEach { pkg ->
                     val label = labelOf(context, pkg)
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = mk.surface,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    val inst = remember(pkg, tick) { isInstalled(context, pkg) }
+                    Surface(shape = RoundedCornerShape(14.dp), color = mk.surface, modifier = Modifier.fillMaxWidth()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                         ) {
+                            StoreAppIcon(
+                                packageName = pkg,
+                                label = label,
+                                category = DefaultStoreCatalog.categoryOf(pkg),
+                                isInstalled = inst,
+                                allowNetwork = false,
+                                size = 34.dp,
+                                cornerRadius = 10.dp
+                            )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(label, color = mk.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Text(pkg.ltr(), color = mk.muted, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                Text(label, color = mk.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(pkg.ltr(), color = mk.muted, fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             TextButton(
                                 onClick = {
@@ -688,123 +752,101 @@ private fun InternetAllowlistSection(
                 }
             }
 
-            FilledTonalButton(
-                onClick = { showPicker = true },
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.internet_list_add_installed), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-
-            val suggestions = IsraeliAppCatalog.notYetIn(list)
-            if (suggestions.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { showSuggestions = !showSuggestions }
-                        .padding(vertical = 6.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = { showCatalogPicker = true },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.internet_list_suggestions),
-                        color = mk.acc,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = if (showSuggestions) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = mk.acc,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(stringResource(R.string.internet_list_pick_catalog), fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                AnimatedVisibility(visible = showSuggestions) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        suggestions.forEach { s ->
-                            val installed = remember(s.packageName, tick) { isInstalled(context, s.packageName) }
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = mk.surface.copy(alpha = 0.7f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { add(s.packageName) },
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = mk.acc, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(s.label, color = mk.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                    if (!installed) {
-                                        Text(
-                                            text = stringResource(R.string.internet_list_not_installed),
-                                            color = mk.muted,
-                                            fontSize = 10.sp,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                OutlinedButton(
+                    onClick = { showInstalledPicker = true },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = mk.acc)
+                    Spacer(Modifier.width(5.dp))
+                    Text(stringResource(R.string.internet_list_pick_installed), color = mk.acc, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
     }
 
-    if (showPicker) {
+    if (showCatalogPicker) {
         var query by remember { mutableStateOf("") }
-        val apps = remember { launchableApps(context).filter { policyManager.canHaveInternet(it.packageName) } }
+        var catFilter by remember { mutableStateOf<DefaultStoreCatalog.Category?>(null) }
+        val catalogItems = remember {
+            DefaultStoreCatalog.CATALOG.filter { policyManager.canHaveInternet(it.app.packageName) }
+        }
         AlertDialog(
-            onDismissRequest = { showPicker = false },
+            onDismissRequest = { showCatalogPicker = false },
             containerColor = mk.surface,
             shape = RoundedCornerShape(28.dp),
-            title = {
-                Text(
-                    text = stringResource(R.string.internet_list_pick_title),
-                    color = mk.ink,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
+            title = { Text(stringResource(R.string.internet_list_pick_catalog), color = mk.ink, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MikudSearchField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = stringResource(R.string.internet_list_search),
-                    )
-                    val q = query.trim().lowercase()
-                    val filtered = apps.filter {
-                        it.packageName !in list &&
-                            (q.isEmpty() || it.label.lowercase().contains(q) || it.packageName.contains(q))
-                    }
-                    LazyColumn(
-                        modifier = Modifier.heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    MikudSearchField(value = query, onValueChange = { query = it }, placeholder = stringResource(R.string.internet_list_search))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(filtered, key = { it.packageName }) { app ->
+                        MikudFilterChip(
+                            label = stringResource(R.string.store_cat_all),
+                            selected = catFilter == null,
+                            onClick = { catFilter = null }
+                        )
+                        catalogItems.map { it.category }.distinct().forEach { cat ->
+                            MikudFilterChip(
+                                label = categoryLabel(cat),
+                                selected = catFilter == cat,
+                                onClick = { catFilter = if (catFilter == cat) null else cat }
+                            )
+                        }
+                    }
+                    val q = query.trim().lowercase()
+                    val filtered = catalogItems.filter {
+                        it.app.packageName !in list &&
+                            (catFilter == null || it.category == catFilter) &&
+                            (q.isEmpty() || it.app.label.lowercase().contains(q) || it.app.packageName.contains(q))
+                    }
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(filtered, key = { it.app.packageName }) { meta ->
+                            val inst = remember(meta.app.packageName) { isInstalled(context, meta.app.packageName) }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = mk.surfaceSub,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        showPicker = false
-                                        add(app.packageName)
-                                    },
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                                    showCatalogPicker = false
+                                    add(meta.app.packageName)
+                                }
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(10.dp)
                                 ) {
-                                    Text(app.label, color = mk.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(app.packageName.ltr(), color = mk.muted, fontFamily = FontFamily.Monospace, fontSize = 10.5.sp)
+                                    StoreAppIcon(
+                                        packageName = meta.app.packageName,
+                                        label = meta.app.label,
+                                        category = meta.category,
+                                        isInstalled = inst,
+                                        allowNetwork = false,
+                                        size = 36.dp,
+                                        cornerRadius = 11.dp
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(meta.app.label, color = mk.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(categoryLabel(meta.category), color = mk.muted, fontSize = 10.5.sp)
+                                    }
+                                    if (!inst) {
+                                        Text(stringResource(R.string.internet_list_not_installed), color = mk.muted, fontSize = 10.sp)
+                                    }
                                 }
                             }
                         }
@@ -813,7 +855,66 @@ private fun InternetAllowlistSection(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showPicker = false }) {
+                TextButton(onClick = { showCatalogPicker = false }) {
+                    Text(stringResource(R.string.pin_dialog_cancel), color = mk.muted)
+                }
+            }
+        )
+    }
+
+    if (showInstalledPicker) {
+        var query by remember { mutableStateOf("") }
+        val apps = remember { launchableApps(context).filter { policyManager.canHaveInternet(it.packageName) } }
+        AlertDialog(
+            onDismissRequest = { showInstalledPicker = false },
+            containerColor = mk.surface,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text(stringResource(R.string.internet_list_pick_title), color = mk.ink, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MikudSearchField(value = query, onValueChange = { query = it }, placeholder = stringResource(R.string.internet_list_search))
+                    val q = query.trim().lowercase()
+                    val filtered = apps.filter {
+                        it.packageName !in list &&
+                            (q.isEmpty() || it.label.lowercase().contains(q) || it.packageName.contains(q))
+                    }
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(filtered, key = { it.packageName }) { app ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = mk.surfaceSub,
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                                    showInstalledPicker = false
+                                    add(app.packageName)
+                                },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(10.dp)
+                                ) {
+                                    StoreAppIcon(
+                                        packageName = app.packageName,
+                                        label = app.label,
+                                        category = DefaultStoreCatalog.categoryOf(app.packageName),
+                                        isInstalled = true,
+                                        allowNetwork = false,
+                                        size = 36.dp,
+                                        cornerRadius = 11.dp
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(app.label, color = mk.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(app.packageName.ltr(), color = mk.muted, fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showInstalledPicker = false }) {
                     Text(stringResource(R.string.pin_dialog_cancel), color = mk.muted)
                 }
             },

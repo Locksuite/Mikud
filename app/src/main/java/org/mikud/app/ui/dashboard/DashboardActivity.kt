@@ -560,6 +560,9 @@ fun DashboardScreen(
                         appsSubTab = 0
                         selectedDest = DashboardDest.APPS
                     },
+                    onOpenStoreCustomizer = {
+                        selectedDest = DashboardDest.STORE
+                    },
                 )
                 DashboardDest.SYSTEM -> SystemTabContent(
                     context = context,

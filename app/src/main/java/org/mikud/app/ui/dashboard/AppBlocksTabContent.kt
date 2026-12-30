@@ -447,11 +447,6 @@ fun AppBlocksTabContent(context: Context) {
                         label = context.getString(R.string.ab_suspend_app_toggle),
                         checked = isPkgBlocked("com.android.vending"),
                         onToggle = { togglePackageSuspend("com.android.vending", it) }
-                    ),
-                    AppBlockToggle(
-                        label = context.getString(R.string.ab_play_open_no_images_toggle),
-                        checked = policyManager.isPlayStoreOpenNoImagesEnabled(),
-                        onToggle = { policyManager.setPlayStoreOpenNoImages(it).also { refreshKey++ } }
                     )
                 )
             ),

@@ -59,9 +59,13 @@ object PlayStoreCatalog {
     const val MODE_KOSHER = "kosher"
     const val MODE_WORK = "trabajo"
     const val MODE_LITE = "lite"
+    /** UI-facing alias for [MODE_LITE] ("Complete / מלא" — adds only WhatsApp, Mail & Messaging). */
+    const val MODE_COMPLETE = MODE_LITE
+    /** Manual Store selection mode: offers ONLY apps explicitly enabled in `extras`. */
+    const val MODE_CUSTOM = "personalizada"
 
-    /** En el orden en que se muestran (de más cerrada a más abierta). */
-    val MODES: List<String> = listOf(MODE_CLOSED, MODE_KOSHER, MODE_WORK, MODE_LITE)
+    /** Display order (closed -> curated tiers -> manual custom). */
+    val MODES: List<String> = listOf(MODE_CLOSED, MODE_KOSHER, MODE_WORK, MODE_LITE, MODE_CUSTOM)
 
     /** Lo que rige si nadie eligió nada: sin tienda. */
     const val DEFAULT_MODE = MODE_CLOSED
@@ -152,11 +156,18 @@ object PlayStoreCatalog {
 
     // ── Modos y niveles ─────────────────────────────────────────────────────────
 
-    /** Modo válido o, si no se reconoce, el que rige por defecto (CERRADA). */
-    fun normalizeMode(raw: String?): String {
-        val v = raw?.trim()?.lowercase() ?: return DEFAULT_MODE
-        return if (v in MODES) v else DEFAULT_MODE
+    private fun mapModeAlias(raw: String?): String? {
+        val v = raw?.trim()?.lowercase() ?: return null
+        return when (v) {
+            "completo", "complete" -> MODE_LITE
+            "custom" -> MODE_CUSTOM
+            in MODES -> v
+            else -> null
+        }
     }
+
+    /** Modo válido o, si no se reconoce, el que rige por defecto (CERRADA). */
+    fun normalizeMode(raw: String?): String = mapModeAlias(raw) ?: DEFAULT_MODE
 
     /**
      * Modo para un perfil automático / preset: `null` significa "no tocar" (clave
@@ -164,20 +175,20 @@ object PlayStoreCatalog {
      * ("clave ausente = no se toca"): un perfil viejo que no habla de la tienda no debe
      * cerrarla ni abrirla.
      */
-    fun modeFromProfile(raw: String?): String? {
-        val v = raw?.trim()?.lowercase() ?: return null
-        return if (v in MODES) v else null
-    }
+    fun modeFromProfile(raw: String?): String? = mapModeAlias(raw)
 
-    /** Hasta qué nivel llega un modo. 0 = cerrada (y todo lo desconocido). */
-    fun maxTier(mode: String?): Int = when (mode?.trim()?.lowercase()) {
+    /** Hasta qué nivel llega un modo. 0 = cerrada, personalizada y todo lo desconocido. */
+    fun maxTier(mode: String?): Int = when (mapModeAlias(mode)) {
         MODE_KOSHER -> TIER_KOSHER
         MODE_WORK -> TIER_WORK
         MODE_LITE -> TIER_LITE
         else -> 0
     }
 
-    fun isOpen(mode: String?): Boolean = maxTier(mode) > 0
+    fun isOpen(mode: String?): Boolean {
+        val m = mapModeAlias(mode) ?: return false
+        return m == MODE_CUSTOM || maxTier(m) > 0
+    }
 
     // ── Validación de campos ────────────────────────────────────────────────────
 
@@ -346,7 +357,14 @@ object PlayStoreCatalog {
         global: Collection<StoreApp>,
         extras: Collection<StoreApp>
     ): Collection<StoreApp> {
-        val limit = maxTier(mode)
+        val m = mapModeAlias(mode) ?: return emptyList()
+        if (m == MODE_CLOSED) return emptyList()
+        if (m == MODE_CUSTOM) {
+            val byPackage = LinkedHashMap<String, StoreApp>()
+            for (app in extras) byPackage[app.packageName] = app
+            return byPackage.values
+        }
+        val limit = maxTier(m)
         if (limit <= 0) return emptyList()
         val byPackage = LinkedHashMap<String, StoreApp>()
         for (app in global) {

@@ -64,6 +64,9 @@ class PlayStoreCatalogTest {
         assertEquals(MODE_KOSHER, PlayStoreCatalog.normalizeMode(" KOSHER "))
         assertEquals(MODE_WORK, PlayStoreCatalog.normalizeMode("trabajo"))
         assertEquals(MODE_LITE, PlayStoreCatalog.normalizeMode("Lite"))
+        assertEquals(MODE_LITE, PlayStoreCatalog.normalizeMode("completo"))
+        assertEquals(PlayStoreCatalog.MODE_CUSTOM, PlayStoreCatalog.normalizeMode("custom"))
+        assertEquals(PlayStoreCatalog.MODE_CUSTOM, PlayStoreCatalog.normalizeMode("personalizada"))
     }
 
     @Test
@@ -73,6 +76,8 @@ class PlayStoreCatalogTest {
         assertNull(PlayStoreCatalog.modeFromProfile("cualquiera"))
         assertEquals(MODE_CLOSED, PlayStoreCatalog.modeFromProfile("cerrada"))
         assertEquals(MODE_LITE, PlayStoreCatalog.modeFromProfile(" lite "))
+        assertEquals(MODE_LITE, PlayStoreCatalog.modeFromProfile("completo"))
+        assertEquals(PlayStoreCatalog.MODE_CUSTOM, PlayStoreCatalog.modeFromProfile("personalizada"))
     }
 
     @Test
@@ -80,11 +85,24 @@ class PlayStoreCatalogTest {
         assertEquals(0, PlayStoreCatalog.maxTier(MODE_CLOSED))
         assertEquals(0, PlayStoreCatalog.maxTier(null))
         assertEquals(0, PlayStoreCatalog.maxTier("raro"))
+        assertEquals(0, PlayStoreCatalog.maxTier(PlayStoreCatalog.MODE_CUSTOM))
         assertEquals(1, PlayStoreCatalog.maxTier(MODE_KOSHER))
         assertEquals(2, PlayStoreCatalog.maxTier(MODE_WORK))
         assertEquals(3, PlayStoreCatalog.maxTier(MODE_LITE))
         assertFalse(PlayStoreCatalog.isOpen(MODE_CLOSED))
         assertTrue(PlayStoreCatalog.isOpen(MODE_KOSHER))
+        assertTrue(PlayStoreCatalog.isOpen(PlayStoreCatalog.MODE_CUSTOM))
+    }
+
+    @Test
+    fun customMode_soloOfreceExtras_yCerradaSigueVacia() {
+        val extras = listOf(extra("com.custom.one", label = "One"))
+        assertTrue(PlayStoreCatalog.effective(MODE_CLOSED, catalog, extras).isEmpty())
+        assertEquals(
+            listOf("com.custom.one"),
+            pkgs(PlayStoreCatalog.effective(PlayStoreCatalog.MODE_CUSTOM, catalog, extras))
+        )
+        assertTrue(PlayStoreCatalog.effective(PlayStoreCatalog.MODE_CUSTOM, catalog, emptyList()).isEmpty())
     }
 
     // ── Niveles acumulativos ────────────────────────────────────────────────────

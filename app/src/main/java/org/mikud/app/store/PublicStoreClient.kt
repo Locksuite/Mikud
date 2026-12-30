@@ -10,7 +10,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
@@ -18,73 +17,32 @@ import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * HTTPS client querying public third-party APK mirrors in priority order:
+ * HTTPS client querying independent public third-party APK mirrors in priority order:
  *   1. APKPure (`tapi.pureapk.com` -> fallback `d.apkpure.*` redirect to `*.winudf.com`)
  *   2. F-Droid (`f-droid.org`)
  *   3. IzzyOnDroid (`apt.izzysoft.de`)
  *   4. Aptoide (`ws75.aptoide.com` with strict TRUSTED/ARM/age checks)
  *
+ * Also fetches verified public app icon URLs & icon bytes for the Storefront UI.
+ *
  * Security invariants:
  *  - `instanceFollowRedirects = false`; every redirect hop is re-validated against the allowlist.
  *  - Only HTTPS on port 443 without userinfo is allowed.
- *  - HTML responses are rejected; downloads are capped at 512 MB.
+ *  - HTML responses are rejected; APK downloads capped at 512 MB; icons capped at 512 KB.
  *  - SHA-256 (APKPure) or MD5 (Aptoide) digests are verified whenever supplied by the mirror.
  */
 object PublicStoreClient {
 
     private const val TAG = "PublicStoreClient"
-    private const val CONNECT_TIMEOUT_MS = 15_000
-    private const val READ_TIMEOUT_MS = 30_000
+    private const val CONNECT_TIMEOUT_MS = 12_000
+    private const val READ_TIMEOUT_MS = 25_000
+    private const val ICON_CONNECT_TIMEOUT_MS = 6_000
+    private const val ICON_READ_TIMEOUT_MS = 8_000
     private const val DOWNLOAD_READ_TIMEOUT_MS = 60_000
     private const val MAX_JSON_BYTES = 4 * 1024 * 1024
     private const val MAX_REDIRECTS = 5
 
     private fun prefs(context: Context) = PrefsHelper.getMdmPrefs(context.applicationContext)
-
-    fun getGlobalSource(context: Context): PublicStorePolicy.GlobalSource =
-        PublicStorePolicy.GlobalSource.fromKey(
-            prefs(context).getString(PublicStorePolicy.PREF_GLOBAL_SOURCE, null)
-        )
-
-    fun setGlobalSource(context: Context, source: PublicStorePolicy.GlobalSource) {
-        prefs(context).edit().putString(PublicStorePolicy.PREF_GLOBAL_SOURCE, source.key).apply()
-    }
-
-    fun getAppSourceOverride(context: Context, packageName: String): PublicStorePolicy.AppSourceOverride =
-        PublicStorePolicy.AppSourceOverride.fromKey(
-            prefs(context).getString(PublicStorePolicy.PREF_PER_APP_SOURCE_PREFIX + packageName, null)
-        )
-
-    fun setAppSourceOverride(
-        context: Context,
-        packageName: String,
-        override: PublicStorePolicy.AppSourceOverride
-    ) {
-        val edit = prefs(context).edit()
-        val key = PublicStorePolicy.PREF_PER_APP_SOURCE_PREFIX + packageName
-        if (override == PublicStorePolicy.AppSourceOverride.INHERIT) {
-            edit.remove(key)
-        } else {
-            edit.putString(key, override.key)
-        }
-        edit.apply()
-    }
-
-    fun getAllAppSourceOverrides(context: Context): Map<String, PublicStorePolicy.AppSourceOverride> {
-        val all = prefs(context).all
-        val prefix = PublicStorePolicy.PREF_PER_APP_SOURCE_PREFIX
-        val out = LinkedHashMap<String, PublicStorePolicy.AppSourceOverride>()
-        for ((k, v) in all) {
-            if (k.startsWith(prefix) && v is String) {
-                val pkg = k.removePrefix(prefix)
-                val ov = PublicStorePolicy.AppSourceOverride.fromKey(v)
-                if (ov != PublicStorePolicy.AppSourceOverride.INHERIT) {
-                    out[pkg] = ov
-                }
-            }
-        }
-        return out
-    }
 
     fun readCachedRelease(context: Context, packageName: String): RemoteAppRelease? {
         val raw = prefs(context).getString(PublicStorePolicy.PREF_META_CACHE_PREFIX + packageName, null)
@@ -96,6 +54,12 @@ object PublicStoreClient {
         val url = MiniJson.str(obj, "downloadUrl") ?: return null
         if (!PublicStorePolicy.validateHttpsUrl(url)) return null
         val vc = MiniJson.long(obj, "versionCode") ?: 0L
+        val starsRaw = obj["reviewStars"]
+        val stars = when (starsRaw) {
+            is Number -> starsRaw.toDouble()
+            is String -> starsRaw.toDoubleOrNull() ?: 0.0
+            else -> 0.0
+        }.let { if (it.isFinite() && it >= 0.0) it.coerceAtMost(5.0) else 0.0 }
         return RemoteAppRelease(
             packageName = packageName,
             versionCode = vc,
@@ -107,14 +71,22 @@ object PublicStoreClient {
             source = source,
             via = MiniJson.str(obj, "via").orEmpty(),
             isBundle = MiniJson.bool(obj, "isBundle") == true,
-            label = MiniJson.str(obj, "label").orEmpty()
+            label = MiniJson.str(obj, "label").orEmpty(),
+            iconUrl = MiniJson.str(obj, "iconUrl").orEmpty().takeIf { PublicStorePolicy.validateIconUrl(it) }.orEmpty(),
+            developer = MiniJson.str(obj, "developer").orEmpty(),
+            descriptionShort = MiniJson.str(obj, "descriptionShort").orEmpty(),
+            reviewStars = stars
         )
     }
 
     private fun saveCachedRelease(context: Context, release: RemoteAppRelease) {
         if (release.extraSplits.isNotEmpty()) return // Avoid caching ephemeral multi-split URLs long-term
-        fun esc(s: String): String = s.replace("\\", "\\\\").replace("\"", "\\\"")
-        val json = """{"savedAt":${System.currentTimeMillis()},"source":"${release.source.id}","via":"${esc(release.via)}","versionCode":${release.versionCode},"versionName":"${esc(release.versionName)}","downloadUrl":"${esc(release.downloadUrl)}","fileSize":${release.fileSize},"sha256":"${esc(release.sha256Hex)}","md5":"${esc(release.md5Hex)}","isBundle":${release.isBundle},"label":"${esc(release.label)}"}"""
+        fun esc(s: String): String = s
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", " ")
+            .replace("\r", " ")
+        val json = """{"savedAt":${System.currentTimeMillis()},"source":"${release.source.id}","via":"${esc(release.via)}","versionCode":${release.versionCode},"versionName":"${esc(release.versionName)}","downloadUrl":"${esc(release.downloadUrl)}","fileSize":${release.fileSize},"sha256":"${esc(release.sha256Hex)}","md5":"${esc(release.md5Hex)}","isBundle":${release.isBundle},"label":"${esc(release.label)}","iconUrl":"${esc(release.iconUrl)}","developer":"${esc(release.developer)}","descriptionShort":"${esc(release.descriptionShort.take(180))}","reviewStars":${release.reviewStars}}"""
         prefs(context).edit()
             .putString(PublicStorePolicy.PREF_META_CACHE_PREFIX + release.packageName, json)
             .apply()
@@ -159,6 +131,102 @@ object PublicStoreClient {
             return it
         }
         return null
+    }
+
+    /**
+     * Fast public-mirror lookup returning an allowlisted HTTPS icon URL for [packageName].
+     * Uses cached metadata first, then Aptoide getMeta (~50 ms), then APKPure tapi, then F-Droid/IzzyOnDroid.
+     */
+    fun fetchIconUrlFromPublicMirrors(context: Context, packageName: String): String? {
+        readCachedRelease(context, packageName)?.iconUrl?.takeIf { it.isNotBlank() }?.let { return it }
+
+        // 1. Aptoide getMeta (fast, broad coverage including Israeli banking/transit apps)
+        try {
+            val body = fetchText(
+                PublicStorePolicy.buildAptoideGetMetaUrl(packageName),
+                PublicStorePolicy.APTOIDE_HOSTS,
+                mapOf("User-Agent" to PublicStorePolicy.ANDROID_BROWSER_UA, "Accept" to "application/json"),
+                connectTimeoutMs = ICON_CONNECT_TIMEOUT_MS,
+                readTimeoutMs = ICON_READ_TIMEOUT_MS
+            )
+            PublicStorePolicy.parseAptoideIconUrl(body)?.let { return it }
+        } catch (_: Throwable) { }
+
+        // 2. APKPure tapi JSON (also caches release metadata if valid)
+        try {
+            val abis = try { Build.SUPPORTED_ABIS?.toList().orEmpty() } catch (_: Throwable) { listOf("arm64-v8a", "armeabi-v7a") }
+            val sdk = Build.VERSION.SDK_INT
+            val url = PublicStorePolicy.buildApkPureTapiUrl(packageName)
+            val headers = mapOf(
+                "User-Agent" to PublicStorePolicy.APKPURE_APP_UA,
+                "user-agent-webview" to PublicStorePolicy.ANDROID_BROWSER_UA,
+                "Accept" to "application/json",
+                "ual-access-businessid" to "projecta",
+                "ual-access-projecta" to PublicStorePolicy.buildApkPureTapiHeadersJson(abis, sdk)
+            )
+            val body = fetchText(
+                url,
+                PublicStorePolicy.APKPURE_HOSTS,
+                headers,
+                connectTimeoutMs = ICON_CONNECT_TIMEOUT_MS,
+                readTimeoutMs = ICON_READ_TIMEOUT_MS
+            )
+            PublicStorePolicy.parseApkPureTapiJson(body, packageName, abis, sdk)?.let {
+                saveCachedRelease(context, it)
+                if (it.iconUrl.isNotBlank()) return it.iconUrl
+            }
+            PublicStorePolicy.parseApkPureTapiIconUrl(body)?.let { return it }
+        } catch (_: Throwable) { }
+
+        // 3. F-Droid / IzzyOnDroid static icon paths
+        for (iconUrl in PublicStorePolicy.buildFdroidIconUrls(packageName)) {
+            if (PublicStorePolicy.validateIconUrl(iconUrl)) {
+                val probe = downloadIconBytes(iconUrl)
+                if (probe != null && probe.isNotEmpty()) return iconUrl
+            }
+        }
+        return null
+    }
+
+    /**
+     * Downloads icon bytes from an allowlisted HTTPS mirror host (strict size cap, no HTML).
+     */
+    fun downloadIconBytes(url: String): ByteArray? {
+        if (!PublicStorePolicy.validateIconUrl(url)) return null
+        return try {
+            val (conn, _) = followRedirects(
+                url,
+                "GET",
+                PublicStorePolicy.ALLOWED_ICON_HOSTS,
+                mapOf("User-Agent" to PublicStorePolicy.ANDROID_BROWSER_UA, "Accept" to "image/*"),
+                connectTimeoutMs = ICON_CONNECT_TIMEOUT_MS,
+                readTimeoutMs = ICON_READ_TIMEOUT_MS
+            )
+            try {
+                if (conn.responseCode !in 200..299) return null
+                val ct = conn.contentType?.lowercase(Locale.ROOT).orEmpty()
+                if (ct.contains("text/html")) return null
+                if (conn.contentLengthLong > PublicStorePolicy.MAX_ICON_BYTES) return null
+                conn.inputStream.use { input ->
+                    val baos = ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > PublicStorePolicy.MAX_ICON_BYTES) return null
+                        baos.write(buf, 0, n)
+                    }
+                    val bytes = baos.toByteArray()
+                    if (bytes.size < 64 || PublicStorePolicy.isHtmlLikeBytes(bytes, bytes.size)) null else bytes
+                }
+            } finally {
+                try { conn.disconnect() } catch (_: Throwable) { }
+            }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun probeApkPure(
@@ -244,7 +312,6 @@ object PublicStoreClient {
 
     /**
      * Downloads a single APK/XAPK (or base + split APKs for Aptoide) into [destDir].
-     * Returns logical-name -> File pairs ready for inspection & `SplitApkInstaller`.
      */
     fun downloadRelease(
         release: RemoteAppRelease,
@@ -336,7 +403,7 @@ object PublicStoreClient {
         onProgress: (percent: Int) -> Unit,
         isCancelled: () -> Boolean
     ) {
-        val (conn, _) = followRedirects(url, "GET", allowlist, headers, DOWNLOAD_READ_TIMEOUT_MS)
+        val (conn, _) = followRedirects(url, "GET", allowlist, headers, CONNECT_TIMEOUT_MS, DOWNLOAD_READ_TIMEOUT_MS)
         try {
             val code = conn.responseCode
             if (code !in 200..299) {
@@ -417,9 +484,11 @@ object PublicStoreClient {
     private fun fetchText(
         url: String,
         allowlist: Set<String>,
-        headers: Map<String, String>
+        headers: Map<String, String>,
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS
     ): String? {
-        val (conn, _) = followRedirects(url, "GET", allowlist, headers, READ_TIMEOUT_MS)
+        val (conn, _) = followRedirects(url, "GET", allowlist, headers, connectTimeoutMs, readTimeoutMs)
         return try {
             if (conn.responseCode !in 200..299) return null
             conn.inputStream.use { input ->
@@ -445,6 +514,7 @@ object PublicStoreClient {
         method: String,
         allowlist: Set<String>,
         headers: Map<String, String>,
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
         readTimeoutMs: Int = READ_TIMEOUT_MS
     ): Pair<HttpsURLConnection, String> {
         var currentUrl = startUrl.trim()
@@ -456,7 +526,7 @@ object PublicStoreClient {
                 ?: throw IOException("Expected HTTPS connection")
             conn.instanceFollowRedirects = false
             conn.requestMethod = method
-            conn.connectTimeout = CONNECT_TIMEOUT_MS
+            conn.connectTimeout = connectTimeoutMs
             conn.readTimeout = readTimeoutMs
             conn.useCaches = false
             for ((k, v) in headers) conn.setRequestProperty(k, v)

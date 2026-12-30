@@ -166,12 +166,6 @@ fun LoginScreen(
     var inputPin by remember { mutableStateOf("") }
     var lockoutTimeRemaining by remember { mutableLongStateOf(0L) }
     var warningText by remember { mutableStateOf("") }
-
-    var showAppUpdateDialog by remember { mutableStateOf(false) }
-    var updatableApps by remember { mutableStateOf<List<AppInfoData>>(emptyList()) }
-    var isUpdatableLoading by remember { mutableStateOf(false) }
-    var appUpdateSearch by remember { mutableStateOf("") }
-    var accessibilityReady by remember { mutableStateOf(false) }
     val isOfflineRom = remember { RomAutoEnroll.isOfflineRomMode() }
 
     var isDeviceOwner by remember {
@@ -466,52 +460,29 @@ fun LoginScreen(
                             fontSize = 14.sp,
                         )
                     }
-                    Row(
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(context, org.mikud.app.ui.verification.GoogleVerificationActivity::class.java)
+                                )
+                            } catch (_: Exception) {}
+                        },
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        androidx.compose.material3.OutlinedButton(
-                            onClick = { showAppUpdateDialog = true },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SystemUpdate,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.store_source_play_short),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        androidx.compose.material3.OutlinedButton(
-                            onClick = {
-                                try {
-                                    context.startActivity(
-                                        Intent(context, org.mikud.app.ui.verification.GoogleVerificationActivity::class.java)
-                                    )
-                                } catch (_: Exception) {}
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.VerifiedUser,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.widget_verify_label),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.VerifiedUser,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.widget_verify_label),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
 
@@ -773,198 +744,6 @@ fun LoginScreen(
                 isDeviceOwner = true
                 showMultimediaDialog = false
                 Toast.makeText(context, context.getString(R.string.ui_setup_device_owner_ok), Toast.LENGTH_LONG).show()
-            },
-        )
-    }
-
-    LaunchedEffect(showAppUpdateDialog) {
-        if (!showAppUpdateDialog) {
-            appUpdateSearch = ""
-            return@LaunchedEffect
-        }
-        isUpdatableLoading = true
-        updatableApps = withContext(Dispatchers.IO) {
-            try {
-                AppController(context)
-                    .getUserApps(loadIcon = false)
-                    .filter { !it.isCritical && it.appType != "system" }
-            } catch (_: Exception) {
-                emptyList()
-            }
-        }
-        isUpdatableLoading = false
-
-        while (true) {
-            accessibilityReady = MikudAccessibilityService.instance != null
-            delay(1500L)
-        }
-    }
-
-    if (showAppUpdateDialog) {
-        val filtered = remember(updatableApps, appUpdateSearch) {
-            val q = appUpdateSearch.trim().lowercase()
-            if (q.isEmpty()) updatableApps
-            else updatableApps.filter {
-                it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q)
-            }
-        }
-
-        AlertDialog(
-            onDismissRequest = { showAppUpdateDialog = false },
-            containerColor = mk.surface,
-            shape = RoundedCornerShape(28.dp),
-            title = {
-                Text(
-                    text = stringResource(R.string.ui_login_update_apps),
-                    color = mk.ink,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.ui_login_update_desc),
-                        color = mk.muted,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                    )
-
-                    if (!accessibilityReady) {
-                        MikudTonalCard(
-                            containerColor = mk.warnSoft,
-                            cornerRadius = 14.dp,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Warning,
-                                    contentDescription = null,
-                                    tint = mk.warn,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.ui_login_update_no_a11y),
-                                    color = mk.warn,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    }
-
-                    MikudSearchField(
-                        value = appUpdateSearch,
-                        onValueChange = { appUpdateSearch = it },
-                        placeholder = stringResource(R.string.ui_search_app),
-                    )
-
-                    val updateListMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.42f)
-                        .dp
-                        .coerceIn(120.dp, 300.dp)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 120.dp, max = updateListMaxHeight),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isUpdatableLoading) {
-                            CircularProgressIndicator(color = mk.acc)
-                        } else if (filtered.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.ui_no_apps_found),
-                                color = mk.muted,
-                                textAlign = TextAlign.Center,
-                            )
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                items(filtered.size) { index ->
-                                    val app = filtered[index]
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = mk.surfaceSub,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                                Text(
-                                                    text = app.label,
-                                                    color = mk.ink,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 14.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = app.packageName.ltr(),
-                                                    color = mk.muted,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontSize = 11.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            Button(
-                                                onClick = {
-                                                    val error = UpdateFlowManager.start(
-                                                        context = context,
-                                                        packageName = app.packageName,
-                                                        source = UpdateFlowManager.SOURCE_LOCAL,
-                                                        cancelable = true,
-                                                    )
-                                                    if (error != null) {
-                                                        Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-                                                    } else {
-                                                        showAppUpdateDialog = false
-                                                    }
-                                                },
-                                                enabled = accessibilityReady,
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = mk.acc,
-                                                    contentColor = mk.onAcc,
-                                                    disabledContainerColor = mk.switchOffTrack,
-                                                    disabledContentColor = mk.muted,
-                                                ),
-                                                shape = RoundedCornerShape(12.dp),
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            ) {
-                                                Text(
-                                                    text = stringResource(R.string.ui_update),
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAppUpdateDialog = false }) {
-                    Text(
-                        text = stringResource(R.string.ui_close),
-                        color = mk.acc,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
             },
         )
     }

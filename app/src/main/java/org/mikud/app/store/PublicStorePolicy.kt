@@ -1,5 +1,6 @@
 package org.mikud.app.store
 
+import org.mikud.app.mdm.DefaultStoreCatalog
 import org.mikud.app.mdm.PlayStoreCatalog
 import java.net.URI
 import java.net.URLDecoder
@@ -16,17 +17,15 @@ import java.util.TimeZone
  *   2. F-Droid (`f-droid.org`)
  *   3. IzzyOnDroid (`apt.izzysoft.de`)
  *   4. Aptoide (`ws75.aptoide.com`)
- * Plus on-device Safe Google Play Guard fallback (`PlayStoreSurgicalManager`).
  *
- * Zero private/owner servers, zero Google-account token dispensers.
+ * Zero private/owner servers, zero Google-account token dispensers, zero direct Play downloads.
  */
 object PublicStorePolicy {
 
-    const val PREF_GLOBAL_SOURCE = "mikud_store_global_source"
-    const val PREF_PER_APP_SOURCE_PREFIX = "mikud_store_app_source_"
     const val PREF_META_CACHE_PREFIX = "mikud_store_meta_"
     const val META_CACHE_TTL_MS = 6L * 60L * 60L * 1000L
     const val MAX_DOWNLOAD_BYTES = 512L * 1024L * 1024L
+    const val MAX_ICON_BYTES = 512 * 1024
     const val MAX_VALID_VERSION_CODE = 2_140_000_000L
     const val APTOIDE_MAX_AGE_MS = 3L * 365L * 24L * 60L * 60L * 1000L
 
@@ -34,27 +33,6 @@ object PublicStorePolicy {
         "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
     const val APKPURE_APP_UA =
         "Dalvik/2.1.0 (Linux; U; Android 13; Pixel 7 Build/TQ3A.230901.001); APKPure/3.20.22 (Aegon)"
-
-    enum class GlobalSource(val key: String) {
-        PUBLIC_SERVERS("public_servers"),
-        SAFE_PLAY_GUARD("safe_play_guard");
-
-        companion object {
-            fun fromKey(raw: String?): GlobalSource =
-                entries.firstOrNull { it.key == raw } ?: PUBLIC_SERVERS
-        }
-    }
-
-    enum class AppSourceOverride(val key: String) {
-        INHERIT("inherit"),
-        PUBLIC_SERVERS("public_servers"),
-        SAFE_PLAY_GUARD("safe_play_guard");
-
-        companion object {
-            fun fromKey(raw: String?): AppSourceOverride =
-                entries.firstOrNull { it.key == raw } ?: INHERIT
-        }
-    }
 
     enum class MirrorSource(val id: String, val displayName: String) {
         APKPURE("apkpure", "APKPure"),
@@ -66,6 +44,17 @@ object PublicStorePolicy {
             fun fromId(raw: String?): MirrorSource? =
                 entries.firstOrNull { it.id == raw }
         }
+    }
+
+    enum class StoreErrorKind {
+        NONE,
+        NO_INTERNET,
+        POLICY_BLOCKED,
+        NOT_FOUND,
+        DOWNGRADE,
+        PAIRIP,
+        SIGNATURE_MISMATCH,
+        INSTALL_FAILED
     }
 
     data class SplitDownload(
@@ -86,7 +75,11 @@ object PublicStorePolicy {
         val source: MirrorSource,
         val via: String = "",
         val isBundle: Boolean = false,
-        val label: String = ""
+        val label: String = "",
+        val iconUrl: String = "",
+        val developer: String = "",
+        val descriptionShort: String = "",
+        val reviewStars: Double = 0.0
     )
 
     val APKPURE_HOSTS: Set<String> = setOf(
@@ -117,6 +110,21 @@ object PublicStorePolicy {
 
     val ALL_ALLOWED_DOWNLOAD_HOSTS: Set<String> = APKPURE_HOSTS + FDROID_HOSTS + APTOIDE_HOSTS
 
+    val ALLOWED_ICON_HOSTS: Set<String> = setOf(
+        ".winudf.com",
+        ".apkpure.com",
+        ".apkpure.net",
+        ".cdnpure.com",
+        ".aptoide.com",
+        "f-droid.org",
+        ".f-droid.org",
+        "apt.izzysoft.de",
+        ".izzysoft.de",
+        ".googleusercontent.com",
+        ".ggpht.com",
+        ".gstatic.com"
+    )
+
     private val SHA256_RE = Regex("^[0-9a-f]{64}$")
     private val MD5_RE = Regex("^[0-9a-f]{32}$")
     private val BOGUS_VN_RE = Regex("^(?:(?:899|999)\\.999|99999+)|\\.99999+")
@@ -134,6 +142,7 @@ object PublicStorePolicy {
         "com.google.android.apps.docs",
         "com.google.android.apps.docs.editors.docs",
         "com.google.android.apps.docs.editors.sheets",
+        "com.google.android.apps.docs.editors.slides",
         "com.google.android.apps.tachyon",
         "com.google.android.apps.dynamite",
         "com.google.android.apps.translate",
@@ -174,6 +183,8 @@ object PublicStorePolicy {
         }
     }
 
+    fun validateIconUrl(rawUrl: String?): Boolean = validateHttpsUrl(rawUrl, ALLOWED_ICON_HOSTS)
+
     fun isBogusVersion(versionCode: Long, versionName: String? = ""): Boolean {
         if (versionCode <= 0L || versionCode >= MAX_VALID_VERSION_CODE) return true
         if (versionCode == 999_999_999L || versionCode == 99_999_999L || versionCode == Int.MAX_VALUE.toLong()) {
@@ -190,12 +201,6 @@ object PublicStorePolicy {
         if (take <= 0) return false
         val head = String(bytes, 0, take, Charsets.UTF_8).trimStart().lowercase(Locale.ROOT)
         return head.startsWith("<!doctype") || head.startsWith("<html") || head.startsWith("<?xml")
-    }
-
-    fun effectiveSource(global: GlobalSource, override: AppSourceOverride): GlobalSource = when (override) {
-        AppSourceOverride.PUBLIC_SERVERS -> GlobalSource.PUBLIC_SERVERS
-        AppSourceOverride.SAFE_PLAY_GUARD -> GlobalSource.SAFE_PLAY_GUARD
-        AppSourceOverride.INHERIT -> global
     }
 
     fun urlEncode(value: String): String = URLEncoder.encode(value, "UTF-8")
@@ -221,6 +226,14 @@ object PublicStorePolicy {
     fun buildIzzyApiUrl(pkg: String): String =
         "https://apt.izzysoft.de/fdroid/api/v1/packages/${urlEncode(pkg)}"
 
+    fun buildFdroidIconUrls(pkg: String): List<String> {
+        val enc = urlEncode(pkg)
+        return listOf(
+            "https://f-droid.org/repo/$enc/en-US/icon.png",
+            "https://apt.izzysoft.de/fdroid/repo/$enc/en-US/icon.png"
+        )
+    }
+
     fun buildAptoideGetMetaUrl(pkg: String): String =
         "https://ws75.aptoide.com/api/7/app/getMeta?package_name=${urlEncode(pkg)}"
 
@@ -232,6 +245,47 @@ object PublicStorePolicy {
         val abisJson = supportedAbis.ifEmpty { listOf("arm64-v8a", "armeabi-v7a") }
             .joinToString(",") { "\"${it.replace("\"", "")}\"" }
         return """{"device_info":{"abis":[$abisJson],"os_ver":"$sdk","os_ver_name":"$sdk","brand":"Google","manufacturer":"Google","model":"Pixel 7","language":"en-US","country":"US","country_code":"US"},"app_info":{"version_code":3202227,"version_name":"3.20.22"}}"""
+    }
+
+    private fun extractApkPureIconUrl(item: Map<String, Any?>): String {
+        val iconObj = MiniJson.obj(item, "icon")
+        val thumb = iconObj?.let { MiniJson.obj(it, "thumbnail") }?.let { MiniJson.str(it, "url")?.trim() }
+        if (validateIconUrl(thumb)) return thumb!!
+        val orig = iconObj?.let { MiniJson.obj(it, "original") }?.let { MiniJson.str(it, "url")?.trim() }
+        if (validateIconUrl(orig)) return orig!!
+        val legacy = MiniJson.str(item, "icon_url")?.trim()
+        if (validateIconUrl(legacy)) return legacy!!
+        return ""
+    }
+
+    private fun extractDouble(map: Map<String, Any?>, key: String): Double {
+        val v = map[key] ?: return 0.0
+        return when (v) {
+            is Number -> v.toDouble()
+            is String -> v.trim().toDoubleOrNull() ?: 0.0
+            else -> 0.0
+        }.let { if (it.isFinite() && it >= 0.0) it else 0.0 }
+    }
+
+    /** Lightweight helper to pull an icon URL from an APKPure `tapi` JSON response. */
+    fun parseApkPureTapiIconUrl(json: String?): String? {
+        val root = MiniJson.parseObject(json) ?: return null
+        val list = MiniJson.arr(root, "version_list") ?: return null
+        for (raw in list) {
+            @Suppress("UNCHECKED_CAST")
+            val item = raw as? Map<String, Any?> ?: continue
+            val icon = extractApkPureIconUrl(item)
+            if (icon.isNotEmpty()) return icon
+        }
+        return null
+    }
+
+    /** Lightweight helper to pull an icon URL from an Aptoide `getMeta` JSON response. */
+    fun parseAptoideIconUrl(json: String?): String? {
+        val root = MiniJson.parseObject(json) ?: return null
+        val data = MiniJson.obj(root, "data") ?: return null
+        val icon = MiniJson.str(data, "icon")?.trim() ?: return null
+        return icon.takeIf { validateIconUrl(it) }
     }
 
     /**
@@ -287,6 +341,11 @@ object PublicStorePolicy {
             val isBundle = assetType.contains("XAPK") || assetType.contains("APKS") ||
                 url.lowercase(Locale.ROOT).contains(".xapk") || url.lowercase(Locale.ROOT).contains("/xapk/")
 
+            val iconUrl = extractApkPureIconUrl(item)
+            val developer = MiniJson.str(item, "developer")?.trim().orEmpty()
+            val descShort = MiniJson.str(item, "description_short")?.trim().orEmpty()
+            val stars = extractDouble(item, "review_stars").coerceIn(0.0, 5.0)
+
             val candidate = RemoteAppRelease(
                 packageName = expectedPkg,
                 versionCode = vc,
@@ -297,7 +356,11 @@ object PublicStorePolicy {
                 source = MirrorSource.APKPURE,
                 via = "tapi",
                 isBundle = isBundle,
-                label = title
+                label = title,
+                iconUrl = iconUrl,
+                developer = developer,
+                descriptionShort = descShort,
+                reviewStars = stars
             )
             val better = best == null ||
                 candidate.versionCode > best.versionCode ||
@@ -506,6 +569,9 @@ object PublicStorePolicy {
         val md5 = if (MD5_RE.matches(rawMd5)) rawMd5 else ""
         val size = MiniJson.long(file, "filesize")?.coerceAtLeast(0L) ?: 0L
         val title = MiniJson.str(data, "name")?.trim().orEmpty()
+        val iconUrl = MiniJson.str(data, "icon")?.trim()?.takeIf { validateIconUrl(it) }.orEmpty()
+        val devObj = MiniJson.obj(data, "developer")
+        val developer = devObj?.let { MiniJson.str(it, "name")?.trim() }.orEmpty()
 
         val splits = ArrayList<SplitDownload>()
         val aab = MiniJson.obj(data, "aab")
@@ -535,7 +601,9 @@ object PublicStorePolicy {
             source = MirrorSource.APTOIDE,
             via = "meta",
             isBundle = splits.isNotEmpty(),
-            label = title
+            label = title,
+            iconUrl = iconUrl,
+            developer = developer
         )
     }
 
@@ -557,7 +625,6 @@ object PublicStorePolicy {
         INSTALLED,
         QUEUED,
         INSTALLING,
-        NEEDS_PLAY_FALLBACK,
         FAILED
     }
 
@@ -572,23 +639,29 @@ object PublicStorePolicy {
     data class ActiveTaskState(
         val status: StoreRowStatus,
         val progressPercent: Int = 0,
-        val message: String = ""
+        val message: String = "",
+        val errorKind: StoreErrorKind = StoreErrorKind.NONE
     )
 
     data class StoreRowModel(
         val packageName: String,
         val label: String,
         val tier: Int,
+        val category: DefaultStoreCatalog.Category,
         val access: String,
         val isInstalled: Boolean,
         val installedVersionCode: Long,
         val installedVersionName: String,
         val remote: RemoteAppRelease?,
-        val sourceOverride: AppSourceOverride,
-        val effectiveSource: GlobalSource,
         val status: StoreRowStatus,
         val progressPercent: Int = 0,
-        val statusMessage: String = ""
+        val statusMessage: String = "",
+        val errorKind: StoreErrorKind = StoreErrorKind.NONE,
+        val iconUrl: String = "",
+        val developer: String = "",
+        val description: String = "",
+        val reviewStars: Double = 0.0,
+        val fileSize: Long = 0L
     )
 
     fun buildStoreRows(
@@ -597,9 +670,8 @@ object PublicStorePolicy {
         installedApps: List<InstalledAppInput>,
         remoteByPkg: Map<String, RemoteAppRelease>,
         blockedPackages: Set<String>,
-        globalSource: GlobalSource,
-        overridesByPkg: Map<String, AppSourceOverride>,
-        taskByPkg: Map<String, ActiveTaskState>
+        taskByPkg: Map<String, ActiveTaskState>,
+        isHebrew: Boolean = false
     ): List<StoreRowModel> {
         val installedMap = installedApps.associateBy { it.packageName }
         val offeredMap = if (storeOpen) offeredApps.associateBy { it.packageName } else emptyMap()
@@ -625,8 +697,6 @@ object PublicStorePolicy {
             val inst = installedMap[pkg]
             val off = offeredMap[pkg]
             val remote = remoteByPkg[pkg]
-            val override = overridesByPkg[pkg] ?: AppSourceOverride.INHERIT
-            val effSource = effectiveSource(globalSource, override)
             val task = taskByPkg[pkg]
 
             val hasUpdate = inst != null && remote != null && remote.versionCode > inst.versionCode
@@ -641,21 +711,33 @@ object PublicStorePolicy {
                 ?: remote?.label?.takeIf { it.isNotBlank() }
                 ?: PlayStoreCatalog.fallbackLabel(pkg)
 
+            val iconUrl = remote?.iconUrl?.takeIf { it.isNotBlank() }
+                ?: off?.iconUrl?.takeIf { !it.isNullOrBlank() }
+                ?: ""
+
+            val catalogSummary = DefaultStoreCatalog.summaryFor(pkg, isHebrew)
+            val description = catalogSummary.ifBlank { remote?.descriptionShort.orEmpty() }
+
             rows.add(
                 StoreRowModel(
                     packageName = pkg,
                     label = label,
-                    tier = off?.tier ?: 0,
+                    tier = off?.tier ?: DefaultStoreCatalog.META_BY_PKG[pkg]?.app?.tier ?: 0,
+                    category = DefaultStoreCatalog.categoryOf(pkg),
                     access = off?.access ?: PlayStoreCatalog.ACCESS_FULL,
                     isInstalled = inst != null,
                     installedVersionCode = inst?.versionCode ?: 0L,
                     installedVersionName = inst?.versionName.orEmpty(),
                     remote = remote,
-                    sourceOverride = override,
-                    effectiveSource = effSource,
                     status = baseStatus,
                     progressPercent = task?.progressPercent ?: 0,
-                    statusMessage = task?.message.orEmpty()
+                    statusMessage = task?.message.orEmpty(),
+                    errorKind = task?.errorKind ?: StoreErrorKind.NONE,
+                    iconUrl = iconUrl,
+                    developer = remote?.developer.orEmpty(),
+                    description = description,
+                    reviewStars = remote?.reviewStars ?: 0.0,
+                    fileSize = remote?.fileSize ?: 0L
                 )
             )
         }
@@ -666,11 +748,10 @@ object PublicStorePolicy {
                     when (it.status) {
                         StoreRowStatus.INSTALLING -> 0
                         StoreRowStatus.QUEUED -> 1
-                        StoreRowStatus.NEEDS_PLAY_FALLBACK -> 2
-                        StoreRowStatus.FAILED -> 3
-                        StoreRowStatus.UPDATE_AVAILABLE -> 4
-                        StoreRowStatus.AVAILABLE -> 5
-                        StoreRowStatus.INSTALLED -> 6
+                        StoreRowStatus.FAILED -> 2
+                        StoreRowStatus.UPDATE_AVAILABLE -> 3
+                        StoreRowStatus.AVAILABLE -> 4
+                        StoreRowStatus.INSTALLED -> 5
                     }
                 },
                 { it.label.lowercase(Locale.ROOT) },

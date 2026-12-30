@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Orange QR corners inside 66dp safe zone -->
+    <path
+        android:fillColor="#FF9100"
+        android:pathData="M31,42h-5V30c0,-2.76 2.24,-5 5,-5h12v5H31V42zM77,25H65v5h12v12h5V30C82,27.24 79.76,25 77,25zM31,78V66h-5v12c0,2.76 2.24,5 5,5h12v-5H31zM77,78H65v5h12c2.76,0 5,-2.24 5,-5V66h-5V78z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,32L37,39.2v12.5c0,11 7.2,21.3 17,24.3c9.8,-3 17,-13.3 17,-24.3V39.2L54,32z" />
+    <path
+        android:fillColor="#00C853"
+        android:pathData="M51,61.2L42.8,53l3.6,-3.6l4.6,4.6l11,-11l3.6,3.6L51,61.2z" />
+</vector>
