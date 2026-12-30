@@ -115,9 +115,11 @@ fun FiltersTabContent(
     onSubTabChange: (Int) -> Unit,
     whitelistModeEnabled: Boolean,
     onWhitelistModeChanged: (Boolean) -> Unit,
+    onOpenAppBlocks: () -> Unit = {},
 ) {
     val mk = mikudColors()
     val policyManager = remember { PolicyManager(context) }
+    var dnsInnerTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Activity & Rules, 1 = Whitelist Mode
 
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -127,9 +129,9 @@ fun FiltersTabContent(
         ) {
             MikudSegmentedBar(
                 options = listOf(
-                    0 to stringResource(R.string.ui_dash_tab_policies),
-                    1 to stringResource(R.string.ui_dash_tab_dns),
-                    2 to stringResource(R.string.ui_dash_tab_whitelist),
+                    0 to stringResource(R.string.ui_dash_tab_profiles),
+                    1 to stringResource(R.string.ui_dash_tab_policies),
+                    2 to stringResource(R.string.ui_dash_tab_dns),
                 ),
                 selected = subTab,
                 onSelect = onSubTabChange,
@@ -137,72 +139,108 @@ fun FiltersTabContent(
         }
 
         when (subTab) {
-            0 -> PoliciesTabContent(context = context)
-            1 -> DnsActivityTabContent(context = context)
+            0 -> {
+                var profileTick by remember { mutableIntStateOf(0) }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(key = "profiles_only_${profileTick}") {
+                        MasterProfilesCard(
+                            policyManager = policyManager,
+                            onApplied = { profileTick++ },
+                        )
+                    }
+                    item { Spacer(Modifier.height(16.dp)) }
+                }
+            }
+            1 -> PoliciesTabContent(context = context, onOpenAppBlocks = onOpenAppBlocks)
             else -> {
-                if (whitelistModeEnabled) {
-                    WhitelistTabContent(
-                        context = context,
-                        onDisableWhitelist = {
-                            policyManager.setWhitelistModeEnabled(false)
-                            onWhitelistModeChanged(false)
-                        },
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        item {
-                            MikudCard(cornerRadius = 24.dp) {
-                                Column(
-                                    modifier = Modifier.padding(20.dp),
-                                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        org.mikud.app.ui.theme.MikudFilterChip(
+                            label = stringResource(R.string.ui_dash_tab_dns),
+                            selected = dnsInnerTab == 0,
+                            onClick = { dnsInnerTab = 0 },
+                        )
+                        org.mikud.app.ui.theme.MikudFilterChip(
+                            label = stringResource(R.string.ui_dash_tab_whitelist),
+                            selected = dnsInnerTab == 1,
+                            onClick = { dnsInnerTab = 1 },
+                        )
+                    }
+                    if (dnsInnerTab == 0) {
+                        DnsActivityTabContent(context = context)
+                    } else if (whitelistModeEnabled) {
+                        WhitelistTabContent(
+                            context = context,
+                            onDisableWhitelist = {
+                                policyManager.setWhitelistModeEnabled(false)
+                                onWhitelistModeChanged(false)
+                            },
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            item {
+                                MikudCard(cornerRadius = 24.dp) {
+                                    Column(
+                                        modifier = Modifier.padding(20.dp),
+                                        verticalArrangement = Arrangement.spacedBy(14.dp),
                                     ) {
-                                        MikudIconBadge(
-                                            icon = Icons.Rounded.Policy,
-                                            tint = mk.acc,
-                                            containerColor = mk.accSoft,
-                                            size = 46.dp,
-                                            cornerRadius = 16.dp,
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = stringResource(R.string.ui_dash_turn_on_whitelist_mode),
-                                                color = mk.ink,
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.Bold,
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            MikudIconBadge(
+                                                icon = Icons.Rounded.Policy,
+                                                tint = mk.acc,
+                                                containerColor = mk.accSoft,
+                                                size = 46.dp,
+                                                cornerRadius = 16.dp,
                                             )
-                                            Text(
-                                                text = stringResource(R.string.ui_dash_off_the_phone_works_in),
-                                                color = mk.muted,
-                                                fontSize = 12.sp,
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = stringResource(R.string.ui_dash_turn_on_whitelist_mode),
+                                                    color = mk.ink,
+                                                    fontSize = 16.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.ui_dash_off_the_phone_works_in),
+                                                    color = mk.muted,
+                                                    fontSize = 12.sp,
+                                                )
+                                            }
+                                            Switch(
+                                                checked = false,
+                                                colors = mikudSwitchColors(),
+                                                onCheckedChange = { enabled ->
+                                                    if (enabled) {
+                                                        policyManager.setWhitelistModeEnabled(true)
+                                                        onWhitelistModeChanged(true)
+                                                    }
+                                                },
                                             )
                                         }
-                                        Switch(
-                                            checked = false,
-                                            colors = mikudSwitchColors(),
-                                            onCheckedChange = { enabled ->
-                                                if (enabled) {
-                                                    policyManager.setWhitelistModeEnabled(true)
-                                                    onWhitelistModeChanged(true)
-                                                }
-                                            },
-                                        )
-                                    }
-                                    MikudTonalCard(cornerRadius = 16.dp) {
-                                        Text(
-                                            text = stringResource(R.string.ui_wl_enable_prompt),
-                                            color = mk.muted,
-                                            fontSize = 12.5.sp,
-                                            lineHeight = 18.sp,
-                                            modifier = Modifier.padding(14.dp),
-                                        )
+                                        MikudTonalCard(cornerRadius = 16.dp) {
+                                            Text(
+                                                text = stringResource(R.string.ui_wl_enable_prompt),
+                                                color = mk.muted,
+                                                fontSize = 12.5.sp,
+                                                lineHeight = 18.sp,
+                                                modifier = Modifier.padding(14.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -265,7 +303,10 @@ internal fun setStealthModeEnabled(context: Context, enabled: Boolean): Boolean 
 }
 
 @Composable
-fun PoliciesTabContent(context: Context) {
+fun PoliciesTabContent(
+    context: Context,
+    onOpenAppBlocks: () -> Unit = {},
+) {
     val mk = mikudColors()
     val policyManager = remember { PolicyManager(context) }
     var refreshKey by remember { mutableIntStateOf(0) }
@@ -996,11 +1037,39 @@ fun PoliciesTabContent(context: Context) {
         }
 
         if (!isFiltering) {
-            item(key = "master_profiles_card") {
-                MasterProfilesCard(
-                    policyManager = policyManager,
-                    onApplied = { refreshKey++ },
-                )
+            item(key = "app_blocks_jump_banner") {
+                MikudTonalCard(
+                    cornerRadius = 20.dp,
+                    containerColor = mk.accSoft,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.ui_pol_app_blocks_banner_title),
+                                color = mk.accText,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                            )
+                            Text(
+                                text = stringResource(R.string.ui_pol_app_blocks_banner_sub),
+                                color = mk.accText.copy(alpha = 0.85f),
+                                fontSize = 11.sp,
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = onOpenAppBlocks,
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(stringResource(R.string.ui_pol_open_app_blocks), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
 

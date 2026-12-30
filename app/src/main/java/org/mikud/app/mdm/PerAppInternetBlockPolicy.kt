@@ -25,10 +25,12 @@ object PerAppInternetBlockPolicy {
     const val PULSAR_FREE = "com.rhmsoft.pulsar"
     const val PULSAR_PRO = "com.rhmsoft.pulsar.pro"
     const val SUBWAY_SURFERS = "com.kiloo.subwaysurf"
+    const val INSHOT = "com.camerasideas.instashot"
 
     val PULSAR_PACKAGES: Set<String> = setOf(PULSAR_FREE, PULSAR_PRO)
     val SUBWAY_SURFERS_PACKAGES: Set<String> = setOf(SUBWAY_SURFERS)
-    val SUPPORTED_PACKAGES: Set<String> = PULSAR_PACKAGES + SUBWAY_SURFERS_PACKAGES
+    val INSHOT_PACKAGES: Set<String> = setOf(INSHOT)
+    val SUPPORTED_PACKAGES: Set<String> = PULSAR_PACKAGES + SUBWAY_SURFERS_PACKAGES + INSHOT_PACKAGES
 
     /**
      * Dominios usados por Pulsar Music Player (gratis y Pro):
@@ -165,6 +167,61 @@ object PerAppInternetBlockPolicy {
         "firebaselogging-pa.googleapis.com"
     )
 
+    /**
+     * Domains used by InShot (`com.camerasideas.instashot`) for offline mode:
+     * local editing/export works 100% offline. Blocks store/stickers/AI/VIP, GIFs, ads & telemetry.
+     * Intentionally omits `googleapis.com`, `gstatic.com`, `firebaseio.com`, and `fbcdn.net`.
+     */
+    val INSHOT_DOMAINS: Set<String> = setOf(
+        // Own servers, sticker/material store, AI, and VIP
+        "inshot.com",
+        "inshotapp.com",
+        "inshot.cc",
+        "inshot.net",
+        "inshotapp.net",
+        "camerasideas.com",
+        "instashot.com",
+        "instashot.cc",
+        // Online GIFs
+        "giphy.com",
+        "tenor.com",
+        "tenor.googleapis.com",
+        // Ad networks
+        "amazon-adsystem.com",
+        "applovin.com",
+        "applvn.com",
+        "chartboost.com",
+        "fyber.com",
+        "inner-active.mobi",
+        "rnmd.net",
+        "doubleclick.net",
+        "doubleclick.com",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "admob.com",
+        "2mdn.net",
+        "adservice.google.com",
+        "mobileads.google.com",
+        "inmobi.com",
+        "inmobicdn.net",
+        "inmobicdn.com",
+        "pubnative.net",
+        "verve.com",
+        "unity3d.com",
+        "unity.com",
+        "ironsrc.com",
+        "ironsrc.mobi",
+        "supersonicads.com",
+        "supersonic.com",
+        "isprog.com",
+        // Scoped telemetry only (never full googleapis.com or firebaseio.com)
+        "app-measurement.com",
+        "crashlytics.com",
+        "crashlyticsreports-pa.googleapis.com",
+        "firebase-settings.crashlytics.com",
+        "firebaselogging-pa.googleapis.com"
+    )
+
     fun isSupported(packageName: String): Boolean = packageName in SUPPORTED_PACKAGES
 
     fun filterSupported(packages: Collection<String>): Set<String> {
@@ -179,6 +236,7 @@ object PerAppInternetBlockPolicy {
     fun domainsForPackage(packageName: String): Set<String> = when (packageName) {
         in PULSAR_PACKAGES -> PULSAR_DOMAINS
         in SUBWAY_SURFERS_PACKAGES -> SUBWAY_SURFERS_DOMAINS
+        in INSHOT_PACKAGES -> INSHOT_DOMAINS
         else -> emptySet()
     }
 

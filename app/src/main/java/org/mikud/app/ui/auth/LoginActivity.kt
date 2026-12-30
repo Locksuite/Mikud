@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
@@ -439,10 +440,14 @@ fun LoginScreen(
 
                 if (!isOfflineRom && isDeviceOwner) {
                     FilledTonalButton(
-                        onClick = { showAppUpdateDialog = true },
+                        onClick = {
+                            context.startActivity(
+                                Intent(context, org.mikud.app.ui.store.MikudStoreActivity::class.java)
+                            )
+                        },
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = mk.surface,
-                            contentColor = mk.acc,
+                            containerColor = mk.accSoft,
+                            contentColor = mk.accText,
                         ),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
@@ -450,16 +455,63 @@ fun LoginScreen(
                             .height(52.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.SystemUpdate,
+                            imageVector = Icons.Rounded.ShoppingBag,
                             contentDescription = null,
                             modifier = Modifier.size(19.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.ui_login_update_apps),
+                            text = stringResource(R.string.ui_login_store_and_updates),
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { showAppUpdateDialog = true },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.store_source_play_short),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(
+                                        Intent(context, org.mikud.app.ui.verification.GoogleVerificationActivity::class.java)
+                                    )
+                                } catch (_: Exception) {}
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VerifiedUser,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.widget_verify_label),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
 

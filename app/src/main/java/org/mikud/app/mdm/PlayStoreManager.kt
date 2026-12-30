@@ -126,11 +126,12 @@ object PlayStoreManager {
     @Volatile private var globalCache: Cached? = null
     @Volatile private var extrasCache: Cached? = null
 
-    /** Catálogo global (con nivel), ya validado. */
+    /** Global catalog (with tiers), validated. Falls back to [DefaultStoreCatalog.APPS] when no local override is stored. */
     fun globalApps(context: Context): List<StoreApp> {
         val raw = prefs(context).getString(KEY_GLOBAL, null)
+        if (raw == null) return DefaultStoreCatalog.APPS
         globalCache?.let { if (it.raw == raw) return it.apps }
-        val apps = parseApps(raw, extra = false) ?: emptyList()
+        val apps = parseApps(raw, extra = false) ?: DefaultStoreCatalog.APPS
         globalCache = Cached(raw, apps)
         return apps
     }
@@ -723,6 +724,75 @@ object PlayStoreManager {
             prefs(ctx).edit().putLong(KEY_LAUNCHER_VERSION, System.currentTimeMillis()).apply()
         } catch (_: Exception) {
         }
+        try {
+            LauncherIconsManager.syncAll(ctx)
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Adds or updates a local per-device extra app in the Store catalog. */
+    fun addExtraApp(
+        context: Context,
+        packageName: String,
+        label: String,
+        access: String = PlayStoreCatalog.ACCESS_FULL
+    ): Boolean {
+        val ctx = context.applicationContext
+        val raw = PlayStoreCatalog.RawApp(
+            packageName = packageName.trim(),
+            label = label.trim().ifEmpty { null },
+            tier = null,
+            access = access,
+            status = PlayStoreCatalog.STATUS_ENABLED
+        )
+        val built = PlayStoreCatalog.build(raw, extra = true) ?: return false
+        val next = extraApps(ctx).filterNot { it.packageName == built.packageName } + built
+        return replaceExtras(ctx, serialize(next))
+    }
+
+    /** Removes a local per-device extra app (or override) from the Store catalog. */
+    fun removeExtraApp(context: Context, packageName: String): Boolean {
+        val ctx = context.applicationContext
+        val cur = extraApps(ctx)
+        val next = cur.filterNot { it.packageName == packageName }
+        if (next.size == cur.size) return false
+        return replaceExtras(ctx, serialize(next))
+    }
+
+    /** Stores a local block/enable override for a package in this device's extras. */
+    fun setAppBlockedOverride(context: Context, packageName: String, blocked: Boolean): Boolean {
+        val ctx = context.applicationContext
+        val existing = extraApps(ctx).firstOrNull { it.packageName == packageName }
+            ?: globalApps(ctx).firstOrNull { it.packageName == packageName }
+        val raw = PlayStoreCatalog.RawApp(
+            packageName = packageName.trim(),
+            label = existing?.label,
+            tier = null,
+            access = existing?.access ?: PlayStoreCatalog.ACCESS_FULL,
+            status = if (blocked) PlayStoreCatalog.STATUS_BLOCKED else PlayStoreCatalog.STATUS_ENABLED
+        )
+        val built = PlayStoreCatalog.build(raw, extra = true) ?: return false
+        val next = extraApps(ctx).filterNot { it.packageName == built.packageName } + built
+        return replaceExtras(ctx, serialize(next))
+    }
+
+    /** Clears all local catalog/extras overrides back to [DefaultStoreCatalog.APPS]. */
+    fun resetCatalogOverrides(context: Context) {
+        val ctx = context.applicationContext
+        prefs(ctx).edit().remove(KEY_GLOBAL).remove(KEY_EXTRAS).apply()
+        globalCache = null
+        extrasCache = null
+        reconcile(ctx)
+        notifyChanged(ctx)
+    }
+
+    /** Counts how many apps would be offered for the given Store mode on this device. */
+    fun countForMode(context: Context, rawMode: String?): Int {
+        val ctx = context.applicationContext
+        val m = PlayStoreCatalog.normalizeMode(rawMode)
+        if (!PlayStoreCatalog.isOpen(m)) return 0
+        val blocked = blockedChecker(ctx)
+        return PlayStoreCatalog.effective(m, globalApps(ctx), extraApps(ctx), blocked).size
     }
 
     /**

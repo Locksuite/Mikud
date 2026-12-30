@@ -8,35 +8,57 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mikud.app.mdm.EnrollmentProfiles.NetworkMode
 
-/** Definición de los perfiles 1/2 y de la gracia (datos puros, sin JSON ni Android). */
+/** Pure JVM tests for the 6 selectable profiles (plus non-selectable grace; base_minima excluded). */
 class EnrollmentProfilesTest {
 
     private val p1 get() = EnrollmentProfiles.byId(EnrollmentProfiles.PROFILE_NO_INTERNET)!!
     private val p2 get() = EnrollmentProfiles.byId(EnrollmentProfiles.PROFILE_SELECTED_APPS)!!
     private val p3 get() = EnrollmentProfiles.byId(EnrollmentProfiles.PROFILE_FILTERED_DNS)!!
+    private val pKosher get() = EnrollmentProfiles.byId(EnrollmentProfiles.PROFILE_KOSHER)!!
+    private val pWork get() = EnrollmentProfiles.byId(EnrollmentProfiles.PROFILE_WORK)!!
+    private val pLite get() = EnrollmentProfiles.byId(EnrollmentProfiles.PROFILE_LITE)!!
     private val grace get() = EnrollmentProfiles.byId(EnrollmentProfiles.PROFILE_GRACE)!!
 
     @Test
-    fun hayExactamenteTresPerfilesElegibles_yLaGraciaNoLoEs() {
+    fun haySeisPerfilesElegibles_sinBaseMinima_yLaGraciaNoLoEs() {
         assertEquals(
             listOf(
                 EnrollmentProfiles.PROFILE_NO_INTERNET,
                 EnrollmentProfiles.PROFILE_SELECTED_APPS,
-                EnrollmentProfiles.PROFILE_FILTERED_DNS
+                EnrollmentProfiles.PROFILE_FILTERED_DNS,
+                EnrollmentProfiles.PROFILE_KOSHER,
+                EnrollmentProfiles.PROFILE_WORK,
+                EnrollmentProfiles.PROFILE_LITE
             ),
             EnrollmentProfiles.SELECTABLE.map { it.id }
         )
         assertFalse(grace.selectable)
+        assertFalse(EnrollmentProfiles.isSelectable("base_minima"))
         assertEquals(EnrollmentProfiles.ALL.size, EnrollmentProfiles.ALL.map { it.id }.toSet().size)
     }
 
     @Test
-    fun perfil3_internetFiltradoPorDns_sinAgujeroNegro_yConPinInstalacion() {
+    fun perfilesDeTienda_usanDnsFilterYSuModoDeTiendaCorrespondiente() {
         assertEquals(NetworkMode.DNS_FILTER, p3.network)
-        assertTrue(p3.allowGoogleAccount)
-        assertFalse(p3.blocksInternet)
-        assertTrue(EnrollmentProfiles.installRestrictionsBlocked(p3, offlineInstallRequiresPin = true))
-        assertFalse(EnrollmentProfiles.installRestrictionsBlocked(p3, offlineInstallRequiresPin = false))
+        assertEquals(PlayStoreCatalog.MODE_CLOSED, p3.storeMode)
+
+        assertEquals(NetworkMode.DNS_FILTER, pKosher.network)
+        assertEquals(PlayStoreCatalog.MODE_KOSHER, pKosher.storeMode)
+        assertEquals(EmbeddedBrowserDetector.MODE_STANDARD, pKosher.iabMode)
+        assertTrue(pKosher.allowGoogleAccount)
+
+        assertEquals(NetworkMode.DNS_FILTER, pWork.network)
+        assertEquals(PlayStoreCatalog.MODE_WORK, pWork.storeMode)
+        assertEquals(EmbeddedBrowserDetector.MODE_STANDARD, pWork.iabMode)
+
+        assertEquals(NetworkMode.DNS_FILTER, pLite.network)
+        assertEquals(PlayStoreCatalog.MODE_LITE, pLite.storeMode)
+        assertEquals(EmbeddedBrowserDetector.MODE_STANDARD, pLite.iabMode)
+
+        for (p in listOf(p3, pKosher, pWork, pLite, grace)) {
+            assertEquals(true, p.switches["mapsBlockMedia"])
+            assertEquals(true, p.switches["chromePolicyEnabled"])
+        }
     }
 
     @Test
@@ -66,12 +88,13 @@ class EnrollmentProfilesTest {
             assertEquals("browsersSuspended en ${p.id}", true, p.switches["browsersSuspended"])
             assertEquals("iabFinderEnabled en ${p.id}", true, p.switches["iabFinderEnabled"])
             assertEquals("iabFinderSimulation en ${p.id}", false, p.switches["iabFinderSimulation"])
-            assertEquals(EmbeddedBrowserDetector.MODE_STRICT, p.iabMode)
-            // Bloquear navegación, no renderizado: el proveedor de WebView NO se suspende.
             assertEquals(false, p.switches["systemWebViewSuspended"])
-            // El corte de internet no usa el proxy global.
             assertEquals(false, p.switches["internetBlocked"])
         }
+        assertEquals(EmbeddedBrowserDetector.MODE_STRICT, p1.iabMode)
+        assertEquals(EmbeddedBrowserDetector.MODE_STRICT, p2.iabMode)
+        assertEquals(EmbeddedBrowserDetector.MODE_STRICT, p3.iabMode)
+        assertEquals(EmbeddedBrowserDetector.MODE_STRICT, grace.iabMode)
     }
 
     @Test
@@ -93,10 +116,10 @@ class EnrollmentProfilesTest {
 
     @Test
     fun instalacion_segunInterruptorDePin_yLibreEnLaGracia() {
-        assertTrue(EnrollmentProfiles.installRestrictionsBlocked(p1, offlineInstallRequiresPin = true))
-        assertFalse(EnrollmentProfiles.installRestrictionsBlocked(p1, offlineInstallRequiresPin = false))
-        assertTrue(EnrollmentProfiles.installRestrictionsBlocked(p2, offlineInstallRequiresPin = true))
-        assertFalse(EnrollmentProfiles.installRestrictionsBlocked(p2, offlineInstallRequiresPin = false))
+        for (p in EnrollmentProfiles.SELECTABLE) {
+            assertTrue(EnrollmentProfiles.installRestrictionsBlocked(p, offlineInstallRequiresPin = true))
+            assertFalse(EnrollmentProfiles.installRestrictionsBlocked(p, offlineInstallRequiresPin = false))
+        }
         assertFalse(EnrollmentProfiles.installRestrictionsBlocked(grace, offlineInstallRequiresPin = true))
         assertTrue(EnrollmentProfiles.DEFAULT_OFFLINE_INSTALL_REQUIRES_PIN)
         for (p in EnrollmentProfiles.ALL) {
@@ -105,8 +128,8 @@ class EnrollmentProfilesTest {
     }
 
     @Test
-    fun idsViejos_seMigranAlPerfil1() {
-        for (old in listOf("solo_llamadas", "kosher_estricto", "trabajo", "lite", "base_minima")) {
+    fun idsViejos_soloLlamadasYBaseMinima_migranAPerfil1() {
+        for (old in listOf("solo_llamadas", "base_minima")) {
             assertEquals(EnrollmentProfiles.PROFILE_NO_INTERNET, EnrollmentProfiles.byId(old)?.id)
         }
         assertNull(EnrollmentProfiles.byId("inexistente"))
@@ -114,11 +137,14 @@ class EnrollmentProfilesTest {
     }
 
     @Test
-    fun altaPorQr_soloAceptaIdsNuevosElegibles_yLoDemasArrancaLaGracia() {
+    fun altaPorQr_aceptaLosSeisElegibles_yRechazaBaseMinimaYGracia() {
         assertEquals(EnrollmentProfiles.PROFILE_SELECTED_APPS, EnrollmentProfiles.provisioningProfileFor("apps_con_internet"))
         assertEquals(EnrollmentProfiles.PROFILE_FILTERED_DNS, EnrollmentProfiles.provisioningProfileFor("internet_filtrado"))
         assertEquals(EnrollmentProfiles.PROFILE_NO_INTERNET, EnrollmentProfiles.provisioningProfileFor("sin_internet"))
-        assertEquals(EnrollmentProfiles.PROFILE_GRACE, EnrollmentProfiles.provisioningProfileFor("kosher_estricto"))
+        assertEquals(EnrollmentProfiles.PROFILE_KOSHER, EnrollmentProfiles.provisioningProfileFor("kosher_estricto"))
+        assertEquals(EnrollmentProfiles.PROFILE_WORK, EnrollmentProfiles.provisioningProfileFor("trabajo"))
+        assertEquals(EnrollmentProfiles.PROFILE_LITE, EnrollmentProfiles.provisioningProfileFor("lite"))
+        assertEquals(EnrollmentProfiles.PROFILE_GRACE, EnrollmentProfiles.provisioningProfileFor("base_minima"))
         assertEquals(EnrollmentProfiles.PROFILE_GRACE, EnrollmentProfiles.provisioningProfileFor(null))
         assertEquals(EnrollmentProfiles.PROFILE_GRACE, EnrollmentProfiles.provisioningProfileFor("gracia"))
     }

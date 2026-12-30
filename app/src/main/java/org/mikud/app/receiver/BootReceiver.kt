@@ -181,7 +181,9 @@ class BootReceiver : BroadcastReceiver() {
                     (prefs?.getBoolean(org.mikud.app.mdm.SpotifyMediaPolicy.KEY_ENABLED, false) ?: false) ||
                     (prefs?.getBoolean(org.mikud.app.mdm.MapsMediaPolicy.KEY_ENABLED, false) ?: false) ||
                     (prefs?.getBoolean(org.mikud.app.mdm.ShopAppsNoImagesPolicy.PREF_SHEIN, false) ?: false) ||
-                    (prefs?.getBoolean(org.mikud.app.mdm.ShopAppsNoImagesPolicy.PREF_ALIEXPRESS, false) ?: false)
+                    (prefs?.getBoolean(org.mikud.app.mdm.ShopAppsNoImagesPolicy.PREF_ALIEXPRESS, false) ?: false) ||
+                    (prefs?.getBoolean(org.mikud.app.mdm.CookidooMediaPolicy.PREF_KEY, false) ?: false) ||
+                    (prefs?.getBoolean(org.mikud.app.mdm.MyHeritageMediaPolicy.PREF_KEY, false) ?: false)
                 val hasWebViewBlocked = try {
                     org.mikud.app.mdm.WebViewBlockManager.getBlockedPackages(context).isNotEmpty()
                 } catch (e: Exception) {

@@ -715,6 +715,9 @@ class MikudVpnService : VpnService() {
     @Volatile private var cachedSurgicalPlayActive = false
     @Volatile private var cachedSheinImagesBlocked = false
     @Volatile private var cachedAliExpressImagesBlocked = false
+    @Volatile private var cachedMapsImagesBlocked = false
+    @Volatile private var cachedCookidooImagesBlocked = false
+    @Volatile private var cachedMyHeritageImagesBlocked = false
     private val validatedByNetworkHandle = java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
     private var hotPrefsListenerRegistered = false
     private val hotPrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -729,6 +732,9 @@ class MikudVpnService : VpnService() {
             key == "play_store_mode" ||
             key == org.mikud.app.mdm.ShopAppsNoImagesPolicy.PREF_SHEIN ||
             key == org.mikud.app.mdm.ShopAppsNoImagesPolicy.PREF_ALIEXPRESS ||
+            key == org.mikud.app.mdm.MapsMediaPolicy.KEY_ENABLED ||
+            key == org.mikud.app.mdm.CookidooMediaPolicy.PREF_KEY ||
+            key == org.mikud.app.mdm.MyHeritageMediaPolicy.PREF_KEY ||
             key == "mikud_suspended"
         ) {
             refreshHotPolicyCache()
@@ -760,6 +766,21 @@ class MikudVpnService : VpnService() {
             )
             cachedAliExpressImagesBlocked = org.mikud.app.mdm.ShopAppsNoImagesPolicy.isEffectivelyActive(
                 mdmPrefs.getBoolean(org.mikud.app.mdm.ShopAppsNoImagesPolicy.PREF_ALIEXPRESS, false),
+                suspended,
+                romOff
+            )
+            cachedMapsImagesBlocked = org.mikud.app.mdm.MapsMediaPolicy.isEffectivelyActive(
+                mdmPrefs.getBoolean(org.mikud.app.mdm.MapsMediaPolicy.KEY_ENABLED, false),
+                suspended,
+                romOff
+            )
+            cachedCookidooImagesBlocked = org.mikud.app.mdm.CookidooMediaPolicy.isEffectivelyActive(
+                mdmPrefs.getBoolean(org.mikud.app.mdm.CookidooMediaPolicy.PREF_KEY, false),
+                suspended,
+                romOff
+            )
+            cachedMyHeritageImagesBlocked = org.mikud.app.mdm.MyHeritageMediaPolicy.isEffectivelyActive(
+                mdmPrefs.getBoolean(org.mikud.app.mdm.MyHeritageMediaPolicy.PREF_KEY, false),
                 suspended,
                 romOff
             )
@@ -1456,6 +1477,45 @@ class MikudVpnService : VpnService() {
             return
         }
 
+        if (cachedMapsImagesBlocked &&
+            org.mikud.app.mdm.MapsMediaPolicy.isBlockedImageDomain(queriedDomain)
+        ) {
+            android.util.Log.i("MikudVPN", "BLOCKED MAPS MEDIA (DNS): $queriedDomain")
+            org.mikud.app.MikudApplication.dnsActivityBuffer.record(
+                queriedDomain,
+                logPackage,
+                org.mikud.app.dns.DnsAction.BLOCKED
+            )
+            NetworkForwarder.sendBlockedDnsResponse(packet, output)
+            return
+        }
+
+        if (cachedCookidooImagesBlocked &&
+            org.mikud.app.mdm.CookidooMediaPolicy.isBlockedMediaDomain(queriedDomain)
+        ) {
+            android.util.Log.i("MikudVPN", "BLOCKED COOKIDOO MEDIA (DNS): $queriedDomain")
+            org.mikud.app.MikudApplication.dnsActivityBuffer.record(
+                queriedDomain,
+                logPackage,
+                org.mikud.app.dns.DnsAction.BLOCKED
+            )
+            NetworkForwarder.sendBlockedDnsResponse(packet, output)
+            return
+        }
+
+        if (cachedMyHeritageImagesBlocked &&
+            org.mikud.app.mdm.MyHeritageMediaPolicy.isBlockedMediaDomain(queriedDomain)
+        ) {
+            android.util.Log.i("MikudVPN", "BLOCKED MYHERITAGE MEDIA (DNS): $queriedDomain")
+            org.mikud.app.MikudApplication.dnsActivityBuffer.record(
+                queriedDomain,
+                logPackage,
+                org.mikud.app.dns.DnsAction.BLOCKED
+            )
+            NetworkForwarder.sendBlockedDnsResponse(packet, output)
+            return
+        }
+
         // ─────────────────────────────────────────────────────────────────────
         // WHITELIST MODE. See mdm/WhitelistManager.kt.
         // ─────────────────────────────────────────────────────────────────────
@@ -1565,7 +1625,7 @@ class MikudVpnService : VpnService() {
         // resolved above.
         var otherPolicyDecided = false
 
-        if (logPackage != "desconocido") {
+        if (logPackage != "unknown") {
             if (WebViewBlockManager.isBlocked(this, logPackage)) {
                 // Once the WebView block is active for this app, it governs ALL its domains (allowed or not): it
                 // counts as its own decision even if the specific result is "allow".

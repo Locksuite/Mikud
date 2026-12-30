@@ -41,8 +41,17 @@ object EnrollmentProfiles {
     /** Perfil 2: solo las apps de la lista (Gmail, Waze y las que agregue el usuario). */
     const val PROFILE_SELECTED_APPS = "apps_con_internet"
 
-    /** Profile 3: all apps have internet through Mikud's DNS content & media filter. */
+    /** Profile 3: all apps have internet through Mikud's DNS content & media filter (Store closed). */
     const val PROFILE_FILTERED_DNS = "internet_filtrado"
+
+    /** Profile 4: filtered DNS internet + Kosher Store (Level 1). */
+    const val PROFILE_KOSHER = "kosher_estricto"
+
+    /** Profile 5: filtered DNS internet + Work Store (Levels 1–2). */
+    const val PROFILE_WORK = "trabajo"
+
+    /** Profile 6: filtered DNS internet + Lite Store (Levels 1–3). */
+    const val PROFILE_LITE = "lite"
 
     /** Período de gracia de la primera configuración. No es elegible por el usuario. */
     const val PROFILE_GRACE = "gracia"
@@ -54,14 +63,11 @@ object EnrollmentProfiles {
     val DEFAULT_INTERNET_APPS: Set<String> = linkedSetOf(PKG_GMAIL, PKG_WAZE)
 
     /**
-     * Ids de versiones anteriores (los 6 niveles viejos). Un equipo que tenga guardado
-     * uno de estos se trata como el perfil nuevo más seguro: el Perfil 1. Solo migración.
+     * Retired ids from older versions. `base_minima` (Level 3 — no content filters) is
+     * intentionally excluded and migrates safely to Profile 1 (No Internet).
      */
     private val LEGACY_IDS: Map<String, String> = mapOf(
         "solo_llamadas" to PROFILE_NO_INTERNET,
-        "kosher_estricto" to PROFILE_NO_INTERNET,
-        "trabajo" to PROFILE_NO_INTERNET,
-        "lite" to PROFILE_NO_INTERNET,
         "base_minima" to PROFILE_NO_INTERNET
     )
 
@@ -212,6 +218,12 @@ object EnrollmentProfiles {
         "googleAccountBlockStrict" to false
     )
 
+    /** Filtered DNS + Store profiles: enable upgraded Maps photo blocking and Chrome hardening. */
+    private val FILTERED_SWITCHES: Map<String, Boolean> = GRACE_SWITCHES + mapOf(
+        "mapsBlockMedia" to true,
+        "chromePolicyEnabled" to true
+    )
+
     private val NO_INTERNET = MasterProfile(
         id = PROFILE_NO_INTERNET,
         labelRes = R.string.profile_1_label,
@@ -246,9 +258,51 @@ object EnrollmentProfiles {
         summaryRes = R.string.profile_3_summary,
         warningRes = R.string.profile_3_warning,
         restrictions = ANTI_TAMPER,
-        switches = GRACE_SWITCHES,
+        switches = FILTERED_SWITCHES,
         storeMode = PlayStoreCatalog.MODE_CLOSED,
         iabMode = EmbeddedBrowserDetector.MODE_STRICT,
+        network = NetworkMode.DNS_FILTER,
+        allowGoogleAccount = true,
+        selectable = true
+    )
+
+    private val KOSHER = MasterProfile(
+        id = PROFILE_KOSHER,
+        labelRes = R.string.profile_kosher_label,
+        summaryRes = R.string.profile_kosher_summary,
+        warningRes = null,
+        restrictions = ANTI_TAMPER,
+        switches = FILTERED_SWITCHES,
+        storeMode = PlayStoreCatalog.MODE_KOSHER,
+        iabMode = EmbeddedBrowserDetector.MODE_STANDARD,
+        network = NetworkMode.DNS_FILTER,
+        allowGoogleAccount = true,
+        selectable = true
+    )
+
+    private val WORK = MasterProfile(
+        id = PROFILE_WORK,
+        labelRes = R.string.profile_work_label,
+        summaryRes = R.string.profile_work_summary,
+        warningRes = null,
+        restrictions = ANTI_TAMPER,
+        switches = FILTERED_SWITCHES,
+        storeMode = PlayStoreCatalog.MODE_WORK,
+        iabMode = EmbeddedBrowserDetector.MODE_STANDARD,
+        network = NetworkMode.DNS_FILTER,
+        allowGoogleAccount = true,
+        selectable = true
+    )
+
+    private val LITE = MasterProfile(
+        id = PROFILE_LITE,
+        labelRes = R.string.profile_lite_label,
+        summaryRes = R.string.profile_lite_summary,
+        warningRes = null,
+        restrictions = ANTI_TAMPER,
+        switches = FILTERED_SWITCHES,
+        storeMode = PlayStoreCatalog.MODE_LITE,
+        iabMode = EmbeddedBrowserDetector.MODE_STANDARD,
         network = NetworkMode.DNS_FILTER,
         allowGoogleAccount = true,
         selectable = true
@@ -260,7 +314,7 @@ object EnrollmentProfiles {
         summaryRes = R.string.profile_grace_summary,
         warningRes = null,
         restrictions = ANTI_TAMPER,
-        switches = GRACE_SWITCHES,
+        switches = FILTERED_SWITCHES,
         storeMode = PlayStoreCatalog.MODE_LITE,
         iabMode = EmbeddedBrowserDetector.MODE_STRICT,
         network = NetworkMode.OPEN,
@@ -269,7 +323,7 @@ object EnrollmentProfiles {
     )
 
     /** Todos los perfiles, en el orden en que se muestran. */
-    val ALL: List<MasterProfile> = listOf(NO_INTERNET, SELECTED_APPS, FILTERED_DNS, GRACE)
+    val ALL: List<MasterProfile> = listOf(NO_INTERNET, SELECTED_APPS, FILTERED_DNS, KOSHER, WORK, LITE, GRACE)
 
     /** Los que el usuario puede elegir (con PIN). */
     val SELECTABLE: List<MasterProfile> = ALL.filter { it.selectable }
@@ -285,7 +339,7 @@ object EnrollmentProfiles {
         return ALL.firstOrNull { it.id == canonical }
     }
 
-    fun isSelectable(id: String?): Boolean = byId(id)?.selectable == true
+    fun isSelectable(id: String?): Boolean = !id.isNullOrBlank() && SELECTABLE.any { it.id == id }
 
     /**
      * Perfil que aplica el alta por QR: el que pida el QR si es uno elegible con su id

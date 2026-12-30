@@ -226,6 +226,33 @@ fun MikudStatusPill(
 }
 
 @Composable
+fun MikudFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val mk = mikudColors()
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) mk.acc else mk.surfaceSub,
+    ) {
+        Text(
+            text = label,
+            color = if (selected) mk.onAcc else mk.ink,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+        )
+    }
+}
+
+@Composable
 fun mikudTextFieldColors(): TextFieldColors {
     val mk = mikudColors()
     return OutlinedTextFieldDefaults.colors(

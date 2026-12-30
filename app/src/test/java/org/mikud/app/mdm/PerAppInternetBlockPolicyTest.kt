@@ -9,10 +9,11 @@ import org.junit.Test
 class PerAppInternetBlockPolicyTest {
 
     @Test
-    fun soloPulsarYSubwaySurfersEstanSoportados() {
+    fun soloPulsarSubwayEInshotEstanSoportados() {
         assertTrue(PerAppInternetBlockPolicy.isSupported("com.rhmsoft.pulsar"))
         assertTrue(PerAppInternetBlockPolicy.isSupported("com.rhmsoft.pulsar.pro"))
         assertTrue(PerAppInternetBlockPolicy.isSupported("com.kiloo.subwaysurf"))
+        assertTrue(PerAppInternetBlockPolicy.isSupported("com.camerasideas.instashot"))
 
         assertFalse(PerAppInternetBlockPolicy.isSupported("com.whatsapp"))
         assertFalse(PerAppInternetBlockPolicy.isSupported("com.waze"))
@@ -20,10 +21,21 @@ class PerAppInternetBlockPolicyTest {
         assertFalse(PerAppInternetBlockPolicy.isSupported(""))
 
         assertEquals(
-            setOf("com.rhmsoft.pulsar", "com.kiloo.subwaysurf"),
+            setOf("com.rhmsoft.pulsar", "com.kiloo.subwaysurf", "com.camerasideas.instashot"),
             PerAppInternetBlockPolicy.filterSupported(
-                listOf("com.whatsapp", "com.rhmsoft.pulsar", "com.waze", "com.kiloo.subwaysurf")
+                listOf("com.whatsapp", "com.rhmsoft.pulsar", "com.waze", "com.kiloo.subwaysurf", "com.camerasideas.instashot")
             )
+        )
+        assertEquals(
+            "com.camerasideas.instashot",
+            PerAppInternetBlockPolicy.matchedPackageForDomain("api.inshot.com", setOf("com.camerasideas.instashot"))
+        )
+        assertEquals(
+            "com.camerasideas.instashot",
+            PerAppInternetBlockPolicy.matchedPackageForDomain("media.giphy.com", setOf("com.camerasideas.instashot"))
+        )
+        assertNull(
+            PerAppInternetBlockPolicy.matchedPackageForDomain("googleapis.com", setOf("com.camerasideas.instashot"))
         )
     }
 

@@ -1741,6 +1741,7 @@ class PolicyManager(private val context: Context) {
         MapsMediaPolicy.setEnabled(context, enabled)
         return try {
             WhitelistManager(context).reload()
+            org.mikud.app.service.MikudVpnService.syncHotPolicyCacheNow()
             if (enabled) org.mikud.app.receiver.BootReceiver.ensureVpnRunning(context)
             true
         } catch (e: Exception) {
@@ -1848,6 +1849,42 @@ class PolicyManager(private val context: Context) {
         if (deferIfSuspended(ShopAppsNoImagesPolicy.PREF_ALIEXPRESS, enabled)) return true
         return try {
             PrefsHelper.getMdmPrefs(context).edit().putBoolean(ShopAppsNoImagesPolicy.PREF_ALIEXPRESS, enabled).apply()
+            if (enabled) org.mikud.app.receiver.BootReceiver.ensureVpnRunning(context)
+            org.mikud.app.service.MikudVpnService.syncHotPolicyCacheNow()
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+
+    // ─────────────────────────────────────────────
+    // COOKIDOO & MYHERITAGE DNS MEDIA BLOCKING
+    // ─────────────────────────────────────────────
+
+    fun isCookidooImagesBlocked(): Boolean =
+        PrefsHelper.getMdmPrefs(context).getBoolean(CookidooMediaPolicy.PREF_KEY, CookidooMediaPolicy.DEFAULT_ENABLED)
+
+    fun setCookidooImagesBlocked(enabled: Boolean): Boolean {
+        if (deferIfSuspended(CookidooMediaPolicy.PREF_KEY, enabled)) return true
+        return try {
+            PrefsHelper.getMdmPrefs(context).edit().putBoolean(CookidooMediaPolicy.PREF_KEY, enabled).apply()
+            if (enabled) org.mikud.app.receiver.BootReceiver.ensureVpnRunning(context)
+            org.mikud.app.service.MikudVpnService.syncHotPolicyCacheNow()
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+
+    fun isMyHeritageImagesBlocked(): Boolean =
+        PrefsHelper.getMdmPrefs(context).getBoolean(MyHeritageMediaPolicy.PREF_KEY, MyHeritageMediaPolicy.DEFAULT_ENABLED)
+
+    fun setMyHeritageImagesBlocked(enabled: Boolean): Boolean {
+        if (deferIfSuspended(MyHeritageMediaPolicy.PREF_KEY, enabled)) return true
+        return try {
+            PrefsHelper.getMdmPrefs(context).edit().putBoolean(MyHeritageMediaPolicy.PREF_KEY, enabled).apply()
             if (enabled) org.mikud.app.receiver.BootReceiver.ensureVpnRunning(context)
             org.mikud.app.service.MikudVpnService.syncHotPolicyCacheNow()
             true
@@ -2560,6 +2597,8 @@ class PolicyManager(private val context: Context) {
         dataObj.put("mapsBlockMedia", isMapsBlockMediaEnabled())
         dataObj.put("sheinImagesBlocked", isSheinImagesBlocked())
         dataObj.put("aliExpressImagesBlocked", isAliExpressImagesBlocked())
+        dataObj.put("cookidooImagesBlocked", isCookidooImagesBlocked())
+        dataObj.put("myHeritageImagesBlocked", isMyHeritageImagesBlocked())
         dataObj.put("chromePolicyEnabled", isChromePolicyEnabled())
         dataObj.put("chromeWhitelistOnly", isChromeWhitelistOnlyEnabled())
         dataObj.put("blockAssistant", isBlockAssistantEnabled())
@@ -2814,6 +2853,8 @@ class PolicyManager(private val context: Context) {
             setMapsBlockMedia(dataObj.optBoolean("mapsBlockMedia", isMapsBlockMediaEnabled()))
             setSheinImagesBlocked(dataObj.optBoolean("sheinImagesBlocked", isSheinImagesBlocked()))
             setAliExpressImagesBlocked(dataObj.optBoolean("aliExpressImagesBlocked", isAliExpressImagesBlocked()))
+            setCookidooImagesBlocked(dataObj.optBoolean("cookidooImagesBlocked", isCookidooImagesBlocked()))
+            setMyHeritageImagesBlocked(dataObj.optBoolean("myHeritageImagesBlocked", isMyHeritageImagesBlocked()))
             setChromePolicyEnabled(dataObj.optBoolean("chromePolicyEnabled", isChromePolicyEnabled()))
             setChromeWhitelistOnlyEnabled(dataObj.optBoolean("chromeWhitelistOnly", isChromeWhitelistOnlyEnabled()))
             setBlockAssistant(dataObj.optBoolean("blockAssistant", isBlockAssistantEnabled()))
@@ -3782,6 +3823,9 @@ class PolicyManager(private val context: Context) {
 
         // Self-healing of essential/free apps (Files, Recorder, Google Chat, Video)
         healRestrictedEssentialApps()
+        try {
+            LauncherIconsManager.syncAll(context)
+        } catch (_: Exception) {}
         timer.mark("permissions and self-healing")
 
         val restrictions = listOf(

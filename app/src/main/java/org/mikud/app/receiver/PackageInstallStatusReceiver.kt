@@ -88,6 +88,17 @@ class PackageInstallStatusReceiver : BroadcastReceiver() {
 
 
 
+            if (!isAaStub && !isSelfUpdate) {
+                try {
+                    org.mikud.app.store.PublicStoreInstallManager.onInstallSessionResult(
+                        context = context,
+                        packageName = packageName,
+                        status = status,
+                        message = message
+                    )
+                } catch (_: Throwable) {}
+            }
+
             if (status == PackageInstaller.STATUS_SUCCESS) {
                 Log.i("PackageInstallStatus", "Install succeeded for $packageName")
                 org.mikud.app.diag.DiagLog.i(

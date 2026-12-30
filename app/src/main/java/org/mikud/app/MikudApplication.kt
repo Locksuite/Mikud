@@ -359,6 +359,9 @@ class MikudApplication : Application(), Configuration.Provider {
                 org.mikud.app.mdm.PolicyManager(this).migrateRemoveKosherLauncher()
             } catch (_: Throwable) {}
             try {
+                org.mikud.app.mdm.LauncherIconsManager.disableAllOptional(this)
+            } catch (_: Throwable) {}
+            try {
                 org.mikud.app.util.ProcessHealth.cancelAll(this)
             } catch (_: Throwable) {}
             return
@@ -368,6 +371,11 @@ class MikudApplication : Application(), Configuration.Provider {
             org.mikud.app.mdm.PolicyManager(this).migrateRemoveKosherLauncher()
         } catch (t: Throwable) {
             android.util.Log.w(TAG, "migrateRemoveKosherLauncher failed: ${t.message}")
+        }
+        try {
+            org.mikud.app.mdm.LauncherIconsManager.syncAll(this)
+        } catch (t: Throwable) {
+            android.util.Log.w(TAG, "LauncherIconsManager.syncAll failed: ${t.message}")
         }
 
         try {

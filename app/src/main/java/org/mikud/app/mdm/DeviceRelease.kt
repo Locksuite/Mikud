@@ -96,8 +96,11 @@ object DeviceRelease {
             android.util.Log.w(TAG, "clearAllRestrictions() failed: ${e.message}")
         }
 
-        // 3. Reactivar el ícono del lanzador (salir del modo oculto).
+        // 3. Reactivar el ícono del lanzador (salir del modo oculto) y apagar íconos opcionales.
         setLauncherIconVisible(appCtx)
+        try {
+            LauncherIconsManager.disableAllOptional(appCtx)
+        } catch (_: Exception) {}
 
         // 4. Barra de estado de vuelta por las dudas (clearAllRestrictions ya lo hace,
         //    pero es barato y deja el equipo usable aunque aquel paso haya fallado).

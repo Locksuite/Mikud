@@ -25,8 +25,9 @@ class AppController(private val context: Context) {
          * Si el administrador no los desbloqueó explícitamente, quedan suspendidos desde el inicio.
          */
         val DEFAULT_BLOCKED_PACKAGES = setOf(
-            "com.google.android.googlequicksearchbox", // App de Google / Asistente / Lens (Punto 1)
-            "com.google.android.apps.wallpaper"        // Selector de fondos online de Google (Punto E)
+            "com.google.android.googlequicksearchbox", // Google App / Assistant / Lens
+            "com.google.android.apps.wallpaper",       // Google online wallpaper picker
+            "com.samsung.android.themestore"           // Samsung Galaxy Themes (safe; never touch themecenter)
         )
 
         /**

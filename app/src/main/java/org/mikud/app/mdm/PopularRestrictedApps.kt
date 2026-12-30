@@ -141,7 +141,11 @@ object PopularRestrictedApps {
         "com.afmobi.boomplayer",                       // Boomplay Music
 
         // ── 7. Juegos con Publicidad / Navegación Web Abierta ──
-        "com.bitmango.go.bubblepop"                    // Bubble Pop
+        "com.bitmango.go.bubblepop",                   // Bubble Pop
+
+        // ── 8. Tiendas de Temas y Diseño con Web Abierta ──
+        "com.samsung.android.themestore",              // Samsung Galaxy Themes (never touch themecenter)
+        "com.canva.editor"                             // Canva
     )
 
     /**

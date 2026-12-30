@@ -757,7 +757,16 @@ object PlayStoreSurgicalManager {
     fun bringStoreToFront(context: Context) {
         val ctx = context.applicationContext
         try {
-            if (SessionManager.isActive()) {
+            if (org.mikud.app.ui.store.MikudStoreActivity.shouldReturnToStore()) {
+                val intent = Intent(ctx, org.mikud.app.ui.store.MikudStoreActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    )
+                }
+                ctx.startActivity(intent)
+            } else if (SessionManager.isActive()) {
                 val intent = Intent(ctx, DashboardActivity::class.java).apply {
                     addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or

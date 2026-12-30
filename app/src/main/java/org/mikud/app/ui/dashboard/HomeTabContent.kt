@@ -97,7 +97,6 @@ fun HomeTabContent(
     var showMultimediaDialog by remember { mutableStateOf(false) }
 
     val mk = mikudColors()
-    val surgicalState by PlayStoreSurgicalManager.state.collectAsState()
 
     val isDeviceOwner = remember(refreshKey) {
         try {
@@ -131,12 +130,6 @@ fun HomeTabContent(
     val deviceName = remember(refreshKey) { prefs.getString("device_name", "") ?: "" }
     val tempInstallStatus = remember(refreshKey) {
         try { TempInstallWindowManager.statusForSync(context) } catch (_: Throwable) { null }
-    }
-    val watermarkEnabled = remember(refreshKey) {
-        try { WatermarkConfig.isEnabled(context) } catch (_: Throwable) { false }
-    }
-    val watermarkStyle = remember(refreshKey) {
-        try { WatermarkConfig.getStyle(context) } catch (_: Throwable) { WatermarkConfig.Style.LABEL }
     }
 
     val vpnHealthy = tunnelHealth != MikudVpnService.HEALTH_OFF &&
@@ -210,6 +203,15 @@ fun HomeTabContent(
         appliedProfileId != null -> EnrollmentProfiles.byId(appliedProfileId)?.label
             ?: stringResource(R.string.ui_home_no_profile)
         else -> stringResource(R.string.ui_home_no_profile)
+    }
+    val storeModeNow = remember(refreshKey) {
+        try { org.mikud.app.mdm.PlayStoreManager.mode(context) } catch (_: Throwable) { org.mikud.app.mdm.PlayStoreCatalog.MODE_CLOSED }
+    }
+    val storeModeLabel = when (storeModeNow) {
+        org.mikud.app.mdm.PlayStoreCatalog.MODE_KOSHER -> stringResource(R.string.store_mode_kosher_short)
+        org.mikud.app.mdm.PlayStoreCatalog.MODE_WORK -> stringResource(R.string.store_mode_work_short)
+        org.mikud.app.mdm.PlayStoreCatalog.MODE_LITE -> stringResource(R.string.store_mode_lite_short)
+        else -> stringResource(R.string.store_mode_closed_short)
     }
 
     LazyColumn(
@@ -315,6 +317,12 @@ fun HomeTabContent(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            MikudStatusPill(
+                                text = stringResource(R.string.ui_home_store_mode_fmt, storeModeLabel),
+                                containerColor = mk.surface.copy(alpha = if (mk.isDark) 0.25f else 0.72f),
+                                contentColor = mk.heroInk,
                             )
                         }
                         Button(
@@ -541,26 +549,40 @@ fun HomeTabContent(
                 } else {
                     stringResource(R.string.ui_dash_off)
                 }
-                val playBadge = if (surgicalState.active) {
-                    stringResource(R.string.ui_dash_active)
-                } else {
-                    stringResource(R.string.ui_dash_off)
-                }
                 val wlBadge = when {
                     whitelistModeEnabled && simulatingWhitelist -> stringResource(R.string.ui_dash_pending)
                     whitelistModeEnabled -> stringResource(R.string.ui_dash_on)
                     else -> stringResource(R.string.ui_dash_off)
                 }
-                val wmBadge = if (watermarkEnabled) {
-                    when (watermarkStyle) {
-                        WatermarkConfig.Style.CIRCLE -> stringResource(R.string.ui_dash_watermark_style_circle)
-                        WatermarkConfig.Style.LABEL -> stringResource(R.string.ui_dash_watermark_style_label)
-                        WatermarkConfig.Style.LOGO -> stringResource(R.string.ui_dash_watermark_style_logo)
-                    }
-                } else {
-                    stringResource(R.string.ui_dash_off)
-                }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    QuickActionTile(
+                        title = stringResource(R.string.store_app_label),
+                        status = storeModeLabel,
+                        icon = Icons.Rounded.ShoppingBag,
+                        iconTint = Color(0xFF0284C7),
+                        highlighted = storeModeNow != org.mikud.app.mdm.PlayStoreCatalog.MODE_CLOSED,
+                        onClick = {
+                            DashboardActivity.isLaunchingInternalFlow = true
+                            context.startActivity(
+                                android.content.Intent(context, org.mikud.app.ui.store.MikudStoreActivity::class.java)
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickActionTile(
+                        title = stringResource(R.string.ui_dash_apps_sub_blocks),
+                        status = stringResource(R.string.ab_quick_status),
+                        icon = Icons.Rounded.Shield,
+                        iconTint = Color(0xFF0F766E),
+                        highlighted = false,
+                        onClick = { onNavigate(DashboardDest.APPS, 0) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -571,39 +593,16 @@ fun HomeTabContent(
                         icon = Icons.Rounded.Timer,
                         iconTint = Color(0xFFD97706),
                         highlighted = tempActive,
-                        onClick = { onNavigate(DashboardDest.APPS, null) },
+                        onClick = { onNavigate(DashboardDest.APPS, 1) },
                         modifier = Modifier.weight(1f),
                     )
-                    QuickActionTile(
-                        title = stringResource(R.string.ui_ps_title),
-                        status = playBadge,
-                        icon = Icons.Rounded.ShoppingBag,
-                        iconTint = Color(0xFF0284C7),
-                        highlighted = surgicalState.active,
-                        onClick = { onNavigate(DashboardDest.APPS, null) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
                     QuickActionTile(
                         title = stringResource(R.string.ui_dash_whitelist),
                         status = wlBadge,
                         icon = Icons.Rounded.Policy,
-                        iconTint = Color(0xFF0F766E),
+                        iconTint = Color(0xFF7C3AED),
                         highlighted = whitelistModeEnabled,
                         onClick = { onNavigate(DashboardDest.FILTERS, 2) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    QuickActionTile(
-                        title = stringResource(R.string.ui_dash_watermark_title),
-                        status = wmBadge,
-                        icon = Icons.Rounded.Badge,
-                        iconTint = Color(0xFF7C3AED),
-                        highlighted = watermarkEnabled,
-                        onClick = { onNavigate(DashboardDest.SYSTEM, null) },
                         modifier = Modifier.weight(1f),
                     )
                 }

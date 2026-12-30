@@ -22,10 +22,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -230,6 +233,7 @@ class DashboardActivity : ComponentActivity() {
 
 enum class DashboardDest(@param:StringRes val labelRes: Int, val icon: ImageVector) {
     HOME(R.string.ui_dash_tab_home, Icons.Rounded.Shield),
+    STORE(R.string.ui_dash_tab_store, Icons.Rounded.ShoppingBag),
     APPS(R.string.ui_dash_tab_apps, Icons.Rounded.GridView),
     FILTERS(R.string.ui_nav_filters, Icons.Rounded.Tune),
     SYSTEM(R.string.ui_settings_system, Icons.Rounded.Settings),
@@ -247,7 +251,8 @@ fun DashboardScreen(
     val initialWhitelistOn = remember { PolicyManager(context).isWhitelistModeEnabled() }
     var whitelistModeEnabled by remember { mutableStateOf(initialWhitelistOn) }
     var selectedDest by remember { mutableStateOf(DashboardDest.HOME) }
-    var filtersSubTab by remember { mutableIntStateOf(0) } // 0 = Policies & Profiles, 1 = DNS, 2 = Whitelist
+    var appsSubTab by remember { mutableIntStateOf(0) } // 0 = App Blocks, 1 = Installed
+    var filtersSubTab by remember { mutableIntStateOf(0) } // 0 = Profiles, 1 = Policies, 2 = DNS
 
     val dashboardScope = rememberCoroutineScope()
     var showReauthDialogForPermissions by remember { mutableStateOf(false) }
@@ -417,6 +422,21 @@ fun DashboardScreen(
                     titleContentColor = mk.ink,
                 ),
                 actions = {
+                    IconButton(
+                        onClick = { org.mikud.app.ui.theme.MikudMode.toggle(context) },
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(mk.surfaceSub),
+                    ) {
+                        Icon(
+                            imageVector = if (mk.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = stringResource(R.string.ui_toggle_theme),
+                            tint = mk.acc,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
                     val isHe = LocaleManager.isCurrentlyHebrew(context)
                     Surface(
                         onClick = {
@@ -505,17 +525,41 @@ fun DashboardScreen(
                     context = context,
                     whitelistModeEnabled = whitelistModeEnabled,
                     onNavigate = { dest, subTab ->
-                        if (subTab != null) filtersSubTab = subTab
+                        when (dest) {
+                            DashboardDest.APPS -> if (subTab != null) appsSubTab = subTab
+                            DashboardDest.FILTERS -> if (subTab != null) filtersSubTab = subTab
+                            else -> Unit
+                        }
                         selectedDest = dest
                     },
                 )
-                DashboardDest.APPS -> AppManagerTabContent(context = context)
+                DashboardDest.STORE -> StoreAdminTabContent(context = context)
+                DashboardDest.APPS -> Column(modifier = Modifier.fillMaxSize()) {
+                    org.mikud.app.ui.theme.MikudSegmentedBar(
+                        options = listOf(
+                            0 to stringResource(R.string.ui_dash_apps_sub_blocks),
+                            1 to stringResource(R.string.ui_dash_apps_sub_installed),
+                        ),
+                        selected = appsSubTab,
+                        onSelect = { appsSubTab = it },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                    if (appsSubTab == 0) {
+                        AppBlocksTabContent(context = context)
+                    } else {
+                        AppManagerTabContent(context = context)
+                    }
+                }
                 DashboardDest.FILTERS -> FiltersTabContent(
                     context = context,
                     subTab = filtersSubTab,
                     onSubTabChange = { filtersSubTab = it },
                     whitelistModeEnabled = whitelistModeEnabled,
                     onWhitelistModeChanged = { enabled -> whitelistModeEnabled = enabled },
+                    onOpenAppBlocks = {
+                        appsSubTab = 0
+                        selectedDest = DashboardDest.APPS
+                    },
                 )
                 DashboardDest.SYSTEM -> SystemTabContent(
                     context = context,

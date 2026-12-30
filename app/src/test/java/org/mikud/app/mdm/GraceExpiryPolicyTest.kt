@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Cierre de la gracia: lo elegido, o el Perfil 1 por omisión (y avisado). */
+/** Grace period closing rules: respect any of the 6 selectable profiles, fallback to Profile 1 otherwise. */
 class GraceExpiryPolicyTest {
 
     @Test
@@ -22,20 +22,23 @@ class GraceExpiryPolicyTest {
 
     @Test
     fun eleccionValida_seRespeta() {
-        val r2 = GracePeriodManager.resolveExpiryTarget(EnrollmentProfiles.PROFILE_SELECTED_APPS)
-        assertEquals(EnrollmentProfiles.PROFILE_SELECTED_APPS, r2.profileId)
-        assertFalse(r2.isFallback)
-        val r1 = GracePeriodManager.resolveExpiryTarget(EnrollmentProfiles.PROFILE_NO_INTERNET)
-        assertEquals(EnrollmentProfiles.PROFILE_NO_INTERNET, r1.profileId)
-        assertFalse(r1.isFallback)
-        val r3 = GracePeriodManager.resolveExpiryTarget(EnrollmentProfiles.PROFILE_FILTERED_DNS)
-        assertEquals(EnrollmentProfiles.PROFILE_FILTERED_DNS, r3.profileId)
-        assertFalse(r3.isFallback)
+        for (id in listOf(
+            EnrollmentProfiles.PROFILE_NO_INTERNET,
+            EnrollmentProfiles.PROFILE_SELECTED_APPS,
+            EnrollmentProfiles.PROFILE_FILTERED_DNS,
+            EnrollmentProfiles.PROFILE_KOSHER,
+            EnrollmentProfiles.PROFILE_WORK,
+            EnrollmentProfiles.PROFILE_LITE
+        )) {
+            val r = GracePeriodManager.resolveExpiryTarget(id)
+            assertEquals(id, r.profileId)
+            assertFalse(r.isFallback)
+        }
     }
 
     @Test
-    fun eleccionInvalida_gracia_idViejo_oDesconocido_caeAlPerfil1() {
-        for (bad in listOf(EnrollmentProfiles.PROFILE_GRACE, "kosher_estricto", "lite", "x", "")) {
+    fun eleccionInvalida_gracia_baseMinima_oDesconocido_caeAlPerfil1() {
+        for (bad in listOf(EnrollmentProfiles.PROFILE_GRACE, "base_minima", "solo_llamadas", "x", "")) {
             val r = GracePeriodManager.resolveExpiryTarget(bad)
             assertEquals(bad, EnrollmentProfiles.PROFILE_NO_INTERNET, r.profileId)
             assertTrue(bad, r.isFallback)
@@ -56,7 +59,8 @@ class GraceExpiryPolicyTest {
     fun graciaDePrimeraConfiguracion_cuandoArranca() {
         assertTrue(GracePeriodManager.shouldStartFirstSetupGrace(false, null, isDeviceOwner = true))
         assertTrue(GracePeriodManager.shouldStartFirstSetupGrace(false, "", isDeviceOwner = true))
-        assertTrue(GracePeriodManager.shouldStartFirstSetupGrace(false, "kosher_estricto", isDeviceOwner = true))
+        assertTrue(GracePeriodManager.shouldStartFirstSetupGrace(false, "base_minima", isDeviceOwner = true))
+        assertFalse(GracePeriodManager.shouldStartFirstSetupGrace(false, "kosher_estricto", isDeviceOwner = true))
         assertFalse(GracePeriodManager.shouldStartFirstSetupGrace(true, null, isDeviceOwner = true))
         assertFalse(GracePeriodManager.shouldStartFirstSetupGrace(false, null, isDeviceOwner = false))
         assertFalse(GracePeriodManager.shouldStartFirstSetupGrace(false, EnrollmentProfiles.PROFILE_NO_INTERNET, true))

@@ -261,14 +261,17 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
                 }
             }
 
-            EnrollmentProfiles.SELECTABLE.forEach { profile ->
+            val networkProfiles = EnrollmentProfiles.SELECTABLE.filter { it.storeMode == null || it.storeMode == org.mikud.app.mdm.PlayStoreCatalog.MODE_CLOSED }
+            val storeProfiles = EnrollmentProfiles.SELECTABLE.filter { it.storeMode != null && it.storeMode != org.mikud.app.mdm.PlayStoreCatalog.MODE_CLOSED }
+
+            val renderProfileCard: @Composable (EnrollmentProfiles.MasterProfile) -> Unit = { profile ->
                 val isApplied = !graceActive && profile.id == appliedId
                 val isTarget = graceActive && profile.id == graceTarget
                 val highlighted = isApplied || isTarget
 
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = if (highlighted) mk.accSoft else mk.surfaceSub.copy(alpha = if (mk.isDark) 0.55f else 0.55f),
+                    color = if (highlighted) mk.accSoft else mk.surfaceSub.copy(alpha = 0.55f),
                     border = if (highlighted) BorderStroke(1.5.dp, mk.acc) else null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -295,19 +298,55 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
                             )
                         }
 
-                        if (isApplied) {
-                            MikudStatusPill(
-                                text = stringResource(R.string.profiles_applied),
-                                containerColor = mk.okSoft,
-                                contentColor = mk.okText,
-                            )
-                        }
-                        if (isTarget) {
-                            MikudStatusPill(
-                                text = stringResource(R.string.profiles_chosen_for_grace),
-                                containerColor = mk.okSoft,
-                                contentColor = mk.okText,
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            when (profile.network) {
+                                EnrollmentProfiles.NetworkMode.NONE -> MikudStatusPill(
+                                    text = stringResource(R.string.profile_chip_no_net),
+                                    containerColor = mk.dangerSoft,
+                                    contentColor = mk.dangerText,
+                                )
+                                EnrollmentProfiles.NetworkMode.ALLOWLIST -> MikudStatusPill(
+                                    text = stringResource(R.string.profile_chip_allowlist),
+                                    containerColor = mk.warnSoft,
+                                    contentColor = mk.warn,
+                                )
+                                else -> MikudStatusPill(
+                                    text = stringResource(R.string.profile_chip_dns_filter),
+                                    containerColor = mk.okSoft,
+                                    contentColor = mk.okText,
+                                )
+                            }
+                            when (profile.storeMode) {
+                                org.mikud.app.mdm.PlayStoreCatalog.MODE_KOSHER -> MikudStatusPill(
+                                    text = stringResource(R.string.store_mode_kosher_short),
+                                    containerColor = mk.accSoft,
+                                    contentColor = mk.accText,
+                                )
+                                org.mikud.app.mdm.PlayStoreCatalog.MODE_WORK -> MikudStatusPill(
+                                    text = stringResource(R.string.store_mode_work_short),
+                                    containerColor = mk.accSoft,
+                                    contentColor = mk.accText,
+                                )
+                                org.mikud.app.mdm.PlayStoreCatalog.MODE_LITE -> MikudStatusPill(
+                                    text = stringResource(R.string.store_mode_lite_short),
+                                    containerColor = mk.accSoft,
+                                    contentColor = mk.accText,
+                                )
+                            }
+                            if (isApplied) {
+                                MikudStatusPill(
+                                    text = stringResource(R.string.profiles_applied),
+                                    containerColor = mk.acc,
+                                    contentColor = mk.onAcc,
+                                )
+                            }
+                            if (isTarget) {
+                                MikudStatusPill(
+                                    text = stringResource(R.string.profiles_chosen_for_grace),
+                                    containerColor = mk.okSoft,
+                                    contentColor = mk.okText,
+                                )
+                            }
                         }
 
                         Text(
@@ -372,6 +411,24 @@ fun MasterProfilesCard(policyManager: PolicyManager, onApplied: () -> Unit) {
                     }
                 }
             }
+
+            Text(
+                text = stringResource(R.string.profile_group_network_lock),
+                color = mk.muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 4.dp, start = 2.dp),
+            )
+            networkProfiles.forEach { renderProfileCard(it) }
+
+            Text(
+                text = stringResource(R.string.profile_group_store),
+                color = mk.muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 8.dp, start = 2.dp),
+            )
+            storeProfiles.forEach { renderProfileCard(it) }
 
             InternetAllowlistSection(
                 policyManager = policyManager,

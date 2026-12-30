@@ -277,15 +277,7 @@ fun AppManagerTabContent(context: Context) {
         contentPadding = PaddingValues(horizontal = margin, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 1. Offline Safe Google Play Guard
-        item(key = "play_store_guard") {
-            PlayStoreModeGroup(
-                refreshKey = cardRefreshKey,
-                onChanged = { cardRefreshKey++; refreshApps() },
-            )
-        }
-
-        // 2. Temporary Install Window
+        // 1. Temporary Install Window
         item(key = "temp_install_window") {
             TempInstallWindowCard(
                 refreshKey = cardRefreshKey,
