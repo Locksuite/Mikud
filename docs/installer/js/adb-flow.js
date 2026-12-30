@@ -2,8 +2,8 @@
   "use strict";
 
   var PKG = "org.mikud.app";
-  var APP_VERSION = "1.1.0";
-  var EXPECTED_APK_SHA256 = "75ce050bdcd0dff79cf40a13458776c6e7f5a6e0286a9c830f1afad115a52e98";
+  var APP_VERSION = "1.2.0";
+  var EXPECTED_APK_SHA256 = "e1e0234a0f4a9b96776812234d93e12fdebef501f17ea3a05d401fca86b32c05";
   var APK_FETCH_TIMEOUT_MS = 12000;
   var APK_LOCAL_PATH = "./downloads/mikud.apk";
   var APK_FALLBACK_URLS = [

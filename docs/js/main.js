@@ -9,7 +9,7 @@
     defaultUrl: "https://locksuite.github.io/Mikud/installer/downloads/mikud.apk",
     githubReleaseUrl: "https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk",
     signatureChecksum: "BM89bZZW32eeu9LaHYEwbH6CbWPiIMFIAPj1mcHys9E",
-    packageChecksum: "dc4FC9zQ3_ec9AoTRYd2xuf1puAoapyDDxr60RWlLpg"
+    packageChecksum: "4eAjSg9Km5Z3aBIjTZPhL96-9QHxfqOgXUAfyoazLAU"
   };
 
   var META = {
