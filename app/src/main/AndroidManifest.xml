@@ -287,11 +287,28 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
 
+        <!-- INITIAL PROFILE SETUP ACTIVITY (easy post-PIN profile picker) -->
+        <activity
+            android:name=".ui.auth.InitialProfileSetupActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+
         <!-- DASHBOARD ACTIVITY (own taskAffinity so disabling .LauncherAlias in stealth mode does not finish it) -->
         <activity
             android:name=".ui.dashboard.DashboardActivity"
             android:taskAffinity="org.mikud.app.dashboard"
             android:exported="false" />
+
+        <!-- PRESET PROVISIONING RECEIVER (WebADB/ADB install-with-preset; requires WRITE_SECURE_SETTINGS) -->
+        <receiver
+            android:name=".receiver.PresetProvisioningReceiver"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.mikud.app.action.APPLY_INSTALL_PRESET" />
+            </intent-filter>
+        </receiver>
 
         <!-- WATERMARK SERVICE (system-wide watermark) -->
         <service

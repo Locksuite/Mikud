@@ -1,7 +1,8 @@
 (function () {
   "use strict";
 
-  var STORAGE_KEY = "mikud-lang";
+  var LANG_KEY = "mikud-lang";
+  var THEME_KEY = "mikud-theme";
   var root = document.documentElement;
 
   var QR_CONFIG = {
@@ -9,14 +10,14 @@
     defaultUrl: "https://locksuite.github.io/Mikud/installer/downloads/mikud.apk",
     githubReleaseUrl: "https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk",
     signatureChecksum: "BM89bZZW32eeu9LaHYEwbH6CbWPiIMFIAPj1mcHys9E",
-    packageChecksum: "XDR3lezVlmN9QOuIFQSSLfNcCTdXevDDRXrvu41WBqI"
+    packageChecksum: "7zBU3Yd-gDuLjSSxFlKsMDwwPVlvzZU4eOa2kgKgNGc"
   };
 
   var META = {
     he: {
       dir: "rtl",
-      title: "מיקוד – שימוש עם כיוון | אפליקציית סינון ונעילה חינמית לאנדרואיד",
-      desc: "מיקוד: אפליקציה חינמית לסינון ונעילת טלפון אנדרואיד. עובדת בלי אינטרנט, בלי חשבון ובלי שרת.",
+      title: "מיקוד – סינון ונעילה חינמית לאנדרואיד",
+      desc: "מיקוד: אפליקציה חינמית לסינון ונעילת טלפון אנדרואיד. עובדת אופליין, בלי חשבון ובלי שרת.",
       toggle: "English",
       toggleLabel: "Switch to English",
       copy: "העתקה",
@@ -25,7 +26,7 @@
     },
     en: {
       dir: "ltr",
-      title: "Mikud – Use with direction | Free filtering and lock app for Android",
+      title: "Mikud – Free Android Filtering & Lock",
       desc: "Mikud: a free app that filters and locks an Android phone. Works offline, with no account and no server.",
       toggle: "עברית",
       toggleLabel: "החלפה לעברית",
@@ -35,24 +36,32 @@
     }
   };
 
-  function readSaved() {
-    try { return window.localStorage.getItem(STORAGE_KEY); } catch (e) { return null; }
+  function readStorage(k) {
+    try { return window.localStorage.getItem(k); } catch (e) { return null; }
   }
 
-  function save(lang) {
-    try { window.localStorage.setItem(STORAGE_KEY, lang); } catch (e) { /* storage unavailable */ }
+  function writeStorage(k, v) {
+    try { window.localStorage.setItem(k, v); } catch (e) {}
   }
 
-  function detect() {
-    var saved = readSaved();
+  function detectLang() {
+    var saved = readStorage(LANG_KEY);
     if (saved === "he" || saved === "en") return saved;
-    var nav = (navigator.languages && navigator.languages[0]) || navigator.language || "";
-    return nav.toLowerCase().indexOf("en") === 0 ? "en" : "he";
+    return "he";
   }
 
-  function apply(lang) {
-    var m = META[lang];
+  function updateThemeIcons() {
+    var dark = root.getAttribute("data-theme") === "dark";
+    var moon = document.getElementById("icon-moon");
+    var sun = document.getElementById("icon-sun");
+    if (moon) moon.classList.toggle("hidden", dark);
+    if (sun) sun.classList.toggle("hidden", !dark);
+  }
+
+  function applyLang(lang) {
+    var m = META[lang] || META.he;
     root.setAttribute("lang", lang);
+    root.setAttribute("data-lang", lang);
     root.setAttribute("dir", m.dir);
     document.title = m.title;
     var d = document.querySelector('meta[name="description"]');
@@ -67,6 +76,7 @@
     for (var i = 0; i < copies.length; i++) {
       copies[i].textContent = m.copy;
     }
+    updateThemeIcons();
   }
 
   function fallbackCopy(text) {
@@ -77,7 +87,7 @@
     ta.style.opacity = "0";
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand("copy"); } catch (e) { /* ignore */ }
+    try { document.execCommand("copy"); } catch (e) {}
     document.body.removeChild(ta);
   }
 
@@ -102,7 +112,7 @@
         b.className = "copy-btn";
         b.addEventListener("click", function () {
           var text = pre.textContent.replace(/\s+$/, "");
-          var lang = root.getAttribute("lang") === "en" ? "en" : "he";
+          var lang = root.getAttribute("data-lang") === "en" ? "en" : "he";
           var done = function () {
             b.textContent = META[lang].copied;
             setTimeout(function () { b.textContent = META[lang].copy; }, 1800);
@@ -117,6 +127,7 @@
   function buildQrPayload() {
     var urlInput = document.getElementById("qr-apk-url");
     var usePkgChk = document.getElementById("qr-use-pkg-checksum");
+    var profileSel = document.getElementById("qr-profile-select");
     var url = (urlInput && urlInput.value.trim()) ? urlInput.value.trim() : QR_CONFIG.defaultUrl;
     var payload = {
       "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": QR_CONFIG.component,
@@ -128,6 +139,11 @@
       payload["android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM"] = QR_CONFIG.signatureChecksum;
     }
     payload["android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED"] = true;
+    if (profileSel && profileSel.value) {
+      payload["android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE"] = {
+        profile: profileSel.value
+      };
+    }
     return JSON.stringify(payload, null, 2);
   }
 
@@ -136,6 +152,7 @@
     var jsonEl = document.getElementById("qr-json-code");
     var urlInput = document.getElementById("qr-apk-url");
     var usePkgChk = document.getElementById("qr-use-pkg-checksum");
+    var profileSel = document.getElementById("qr-profile-select");
     var btnPresetGh = document.getElementById("qr-preset-gh");
     var btnPresetSelf = document.getElementById("qr-preset-self");
     var btnDownloadSvg = document.getElementById("qr-download-svg");
@@ -147,10 +164,10 @@
       var compact = JSON.stringify(JSON.parse(json));
       jsonEl.textContent = json;
       try {
-        lastSvg = window.MikudQR.toSvg(compact, { size: 240, margin: 4, ariaLabel: "Mikud Provisioning QR" });
+        lastSvg = window.MikudQR.toSvg(compact, { size: 224, margin: 4, ariaLabel: "Mikud Provisioning QR" });
         container.innerHTML = lastSvg;
       } catch (e) {
-        var lang = root.getAttribute("lang") === "en" ? "en" : "he";
+        var lang = root.getAttribute("data-lang") === "en" ? "en" : "he";
         container.textContent = META[lang].qrErr;
         lastSvg = "";
       }
@@ -158,6 +175,7 @@
 
     if (urlInput) urlInput.addEventListener("input", render);
     if (usePkgChk) usePkgChk.addEventListener("change", render);
+    if (profileSel) profileSel.addEventListener("change", render);
     if (btnPresetGh) {
       btnPresetGh.addEventListener("click", function () {
         if (urlInput) { urlInput.value = QR_CONFIG.githubReleaseUrl; render(); }
@@ -190,14 +208,32 @@
 
   addCopyButtons();
   initQrGenerator();
-  apply(detect());
+  applyLang(detectLang());
 
-  var toggle = document.getElementById("lang-toggle");
-  if (toggle) {
-    toggle.addEventListener("click", function () {
-      var next = root.getAttribute("lang") === "en" ? "he" : "en";
-      save(next);
-      apply(next);
+  var langToggle = document.getElementById("lang-toggle");
+  if (langToggle) {
+    langToggle.addEventListener("click", function () {
+      var next = root.getAttribute("data-lang") === "en" ? "he" : "en";
+      writeStorage(LANG_KEY, next);
+      applyLang(next);
+    });
+  }
+
+  var themeBtn = document.getElementById("btn-theme");
+  if (themeBtn) {
+    themeBtn.addEventListener("click", function () {
+      var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      writeStorage(THEME_KEY, next);
+      updateThemeIcons();
+    });
+  }
+
+  var mobileBtn = document.getElementById("btn-mobile-menu");
+  if (mobileBtn) {
+    mobileBtn.addEventListener("click", function () {
+      var nav = document.getElementById("nav-links");
+      if (nav) nav.classList.toggle("open");
     });
   }
 })();

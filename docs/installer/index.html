@@ -1,42 +1,70 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="he" dir="rtl" data-lang="he" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>מתקין WebADB למיקוד | התקנה מדפדפן בלי שרתים</title>
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#006874">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css?v=1.4.0">
-<script src="../js/lang-early.js"></script>
+<script src="../js/theme-early.js?v=1.5.0"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../css/mikud-theme.css?v=1.5.0">
+<link rel="stylesheet" href="css/style.css?v=1.5.0">
 </head>
 <body>
 
-<header class="topbar">
-  <div class="wrap">
-    <div class="brand-group">
-      <a class="brand" href="../index.html">
-        <img src="../assets/logo-icon.svg" alt="" width="32" height="32">
+<header class="mk-header">
+  <div class="mk-container mk-nav">
+    <a class="mk-brand" href="../index.html">
+      <span class="mk-brand-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2 4 5v6c0 5.5 3.4 9.7 8 11 4.6-1.3 8-5.5 8-11V5l-8-3Z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      </span>
+      <span class="mk-brand-text">
         <span id="txt-brand">מיקוד</span>
-      </a>
-      <a class="back-link" href="../index.html" id="txt-nav-back">← חזרה לדף הראשי</a>
+        <span class="mk-brand-sub">WebADB Installer</span>
+      </span>
+    </a>
+
+    <nav class="mk-nav-links" id="nav-links" aria-label="Primary">
+      <a class="mk-nav-link" href="../index.html" id="txt-nav-back">בית</a>
+      <a class="mk-nav-link" href="../presets/" id="txt-nav-presets">סטודיו פרופילים</a>
+      <a class="mk-nav-link active" href="./" id="txt-nav-installer">מתקין WebADB</a>
+    </nav>
+
+    <div class="mk-nav-actions">
+      <button class="mk-icon-btn" id="btn-theme" type="button" aria-label="Toggle theme" title="Theme">
+        <svg id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        <svg id="icon-sun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-15.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-15.66 6.34 1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      </button>
+      <button type="button" id="lang-toggle" class="mk-lang-btn" lang="en" aria-label="Switch to English">English</button>
+      <button class="mk-icon-btn mk-mobile-toggle" id="btn-mobile-menu" type="button" aria-label="Menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
     </div>
-    <button type="button" id="lang-toggle" class="lang-toggle" lang="en" aria-label="Switch to English">English</button>
   </div>
 </header>
 
-<div class="hero">
-  <div class="wrap">
-    <h1 id="txt-hero-title">מתקין WebADB למיקוד</h1>
-    <p id="txt-hero-lead"></p>
-    <span class="pill" id="txt-privacy-pill"></span>
-    <div class="hero-apk-bar">
-      <span class="pill loading" id="apk-ready-pill"></span>
-      <a class="btn small hero-dl-btn" id="btn-download-apk" href="./downloads/mikud.apk" download="mikud.apk"></a>
+<div class="mk-container">
+  <section class="mk-hero-surface in-hero">
+    <div>
+      <h1 id="txt-hero-title">מתקין WebADB למיקוד</h1>
+      <p class="mk-hero-sub" id="txt-hero-lead"></p>
+      <div class="hero-apk-bar">
+        <span class="pill" id="txt-privacy-pill"></span>
+        <span class="pill loading" id="apk-ready-pill"></span>
+        <a class="btn small hero-dl-btn" id="btn-download-apk" href="./downloads/mikud.apk" download="mikud.apk"></a>
+      </div>
     </div>
-  </div>
+  </section>
 </div>
 
-<main class="wrap">
+<main class="mk-container in-main">
   <div id="webusb-warning" class="alert err hidden">
     <strong id="txt-webusb-title"></strong>
     <span id="txt-webusb-body"></span>
@@ -51,6 +79,49 @@
     <button type="button" class="btn small danger" id="btn-emergency-rescue"></button>
   </div>
 
+  <!-- Install Mode: Standard vs Custom Preset (.mikud) -->
+  <section class="card" id="preset-mode-card">
+    <h2 id="txt-mode-title">בחירת סוג התקנה</h2>
+    <div class="mode-grid">
+      <button type="button" class="mode-card active" id="mode-btn-standard">
+        <strong id="txt-mode-std-title">התקנה רגילה</strong>
+        <span id="txt-mode-std-desc">הטלפון ישאל איזה פרופיל להחיל מיד אחרי בחירת ה-PIN.</span>
+      </button>
+      <button type="button" class="mode-card" id="mode-btn-preset">
+        <strong id="txt-mode-preset-title">התקנה עם פריסט אישי (.mikud)</strong>
+        <span id="txt-mode-preset-desc">מחיל אוטומטית הגבלות, חנות ואפליקציות וקוד PIN מוצפן.</span>
+      </button>
+    </div>
+
+    <div class="preset-panel hidden" id="preset-panel">
+      <div id="preset-handoff-banner" class="alert ok hidden">
+        <strong id="txt-preset-handoff-title">פריסט נטען מסטודיו הפרופילים</strong>
+      </div>
+
+      <div id="preset-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Select .mikud preset file">
+        <div class="title" id="txt-preset-drop-title">גררו קובץ .mikud לכאן או לחצו לבחירה</div>
+        <div class="sub" id="txt-preset-drop-sub">נבדק ומאומת מקומית (HMAC-SHA256) בדפדפן בלבד</div>
+        <input type="file" id="preset-file-input" accept=".mikud,.json,application/json" class="hidden">
+      </div>
+
+      <div id="preset-error" class="alert err hidden"></div>
+
+      <div id="preset-summary-card" class="preset-summary hidden">
+        <div>
+          <strong id="preset-sum-name">—</strong>
+          <div class="preset-summary-meta" id="preset-sum-pills"></div>
+        </div>
+        <div class="row" style="margin-top:0;">
+          <button type="button" class="btn small" id="btn-preset-clear">הסר פריסט</button>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:0;">
+        <a class="btn small" href="../presets/" id="txt-link-build-preset">בנה פריסט חדש בסטודיו ←</a>
+      </div>
+    </div>
+  </section>
+
   <!-- Step 1: Connect Device -->
   <section class="card">
     <h2 id="txt-step1-title"></h2>
@@ -63,6 +134,17 @@
     </div>
     <div id="device-meta" class="alert ok hidden"></div>
     <div id="conn-error" class="alert err hidden"></div>
+
+    <details class="collapsible" style="margin-top:14px;">
+      <summary id="txt-usb-guide-summary">איך מפעילים ניפוי USB? (מדריך קצר)</summary>
+      <div class="collapsible-body">
+        <ul class="usb-tips">
+          <li id="txt-usb-tip-1">הגדרות ← אודות הטלפון ← לחצו 7 פעמים על «מספר Build» (או גרסת MIUI).</li>
+          <li id="txt-usb-tip-2">היכנסו ל«אפשרויות למפתחים» והפעילו «ניפוי באגים ב-USB».</li>
+          <li id="txt-usb-tip-3">חברו כבל נתונים USB ואשרו בטלפון את החלון «לאפשר ניפוי USB?».</li>
+        </ul>
+      </div>
+    </details>
   </section>
 
   <!-- Step 2: Pre-flight & OEM Guide -->
@@ -125,7 +207,7 @@
     <div id="install-status" class="alert hidden"></div>
 
     <div id="hc-section" class="hidden">
-      <h3 id="txt-hc-title" style="margin:1.1rem 0 .4rem;font-size:1.02rem;color:#fff"></h3>
+      <h3 id="txt-hc-title" style="margin:1.1rem 0 .5rem;font-size:1.02rem;color:var(--ink)"></h3>
       <div class="hc-grid" id="hc-grid"></div>
     </div>
   </section>
@@ -166,14 +248,23 @@
   </section>
 </main>
 
-<footer>
-  <div class="wrap" id="txt-footer"></div>
+<footer class="mk-footer">
+  <div class="mk-container mk-footer-inner">
+    <span id="txt-footer"></span>
+    <div class="mk-footer-links">
+      <a href="../index.html">Home</a>
+      <a href="../presets/">Preset Studio</a>
+      <a href="https://github.com/Locksuite/Mikud" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
 </footer>
 
-<script src="js/webadb.js?v=1.4.0"></script>
-<script src="js/i18n.js?v=1.4.0"></script>
-<script src="js/bypass-logic.js?v=1.4.0"></script>
-<script src="js/setup-helper-dex.js?v=1.4.0"></script>
-<script src="js/adb-flow.js?v=1.4.0"></script>
+<script src="../presets/js/mikud-catalog.js?v=1.5.0"></script>
+<script src="../presets/js/mikud-preset-codec.js?v=1.5.0"></script>
+<script src="js/webadb.js?v=1.5.0"></script>
+<script src="js/i18n.js?v=1.5.0"></script>
+<script src="js/bypass-logic.js?v=1.5.0"></script>
+<script src="js/setup-helper-dex.js?v=1.5.0"></script>
+<script src="js/adb-flow.js?v=1.5.0"></script>
 </body>
 </html>

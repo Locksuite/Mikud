@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.mikud.app.R
@@ -83,12 +84,15 @@ import org.mikud.app.mdm.WhitelistCatalogIo
 import org.mikud.app.mdm.WhitelistCatalogIo.DeviceWhitelistCatalog
 import org.mikud.app.mdm.WhitelistCatalogIo.WhitelistAppEntry
 import org.mikud.app.mdm.WhitelistManager
+import org.mikud.app.store.AppSearchMatcher
 import org.mikud.app.ui.ltr
 import org.mikud.app.ui.theme.MikudCard
 import org.mikud.app.ui.theme.MikudIconBadge
+import org.mikud.app.ui.theme.MikudResponsiveDialog
 import org.mikud.app.ui.theme.MikudSearchField
 import org.mikud.app.ui.theme.MikudStatusPill
 import org.mikud.app.ui.theme.MikudTonalCard
+import org.mikud.app.ui.theme.isCompactScreen
 import org.mikud.app.ui.theme.mikudColors
 import org.mikud.app.ui.theme.mikudSwitchColors
 import org.mikud.app.ui.theme.mikudTextFieldColors
@@ -1201,117 +1205,20 @@ private fun AppWhitelistEditorDialog(
     var pickInstalledMenu by remember { mutableStateOf(false) }
     val packageInvalidText = stringResource(R.string.ui_wl_package_invalid)
 
-    AlertDialog(
+    val compact = isCompactScreen()
+    val bodyMaxHeight = (LocalConfiguration.current.screenHeightDp * if (compact) 0.56f else 0.58f).coerceAtLeast(180f).dp
+    MikudResponsiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = mk.surface,
-        shape = RoundedCornerShape(28.dp),
         title = {
             Text(
                 if (isNew) stringResource(R.string.ui_wl_editor_new) else stringResource(R.string.ui_wl_editor_edit, initial.label),
                 color = mk.ink,
                 fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
+                fontSize = if (compact) 15.5.sp else 17.sp,
             )
         },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (isNew && installedApps.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = { pickInstalledMenu = true },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.ui_wl_pick_installed), color = mk.ink, fontSize = 12.sp)
-                    }
-                    DropdownMenu(
-                        expanded = pickInstalledMenu,
-                        onDismissRequest = { pickInstalledMenu = false },
-                        modifier = Modifier
-                            .background(mk.surface)
-                            .heightIn(max = 280.dp),
-                    ) {
-                        installedApps.take(80).forEach { ia ->
-                            DropdownMenuItem(
-                                text = { Text("${ia.label} (${ia.packageName.ltr()})", color = mk.ink, fontSize = 12.sp) },
-                                onClick = {
-                                    pickInstalledMenu = false
-                                    pkg = ia.packageName
-                                    if (label.isBlank()) label = ia.label
-                                },
-                            )
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    label = { Text(stringResource(R.string.ui_wl_name)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = mikudTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = pkg,
-                    onValueChange = { pkg = it },
-                    enabled = isNew,
-                    label = { Text(stringResource(R.string.ui_wl_package_label)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = mikudTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = enabled,
-                        onCheckedChange = { enabled = it },
-                        colors = CheckboxDefaults.colors(checkedColor = mk.acc, checkmarkColor = mk.onAcc),
-                    )
-                    Text(stringResource(R.string.ui_wl_enabled_check), color = mk.ink, fontSize = 12.sp)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = noWeb,
-                        onCheckedChange = { noWeb = it },
-                        colors = CheckboxDefaults.colors(checkedColor = mk.acc, checkmarkColor = mk.onAcc),
-                    )
-                    Text(stringResource(R.string.ui_wl_noweb_check), color = mk.ink, fontSize = 12.sp)
-                }
-                OutlinedTextField(
-                    value = allowText,
-                    onValueChange = { allowText = it },
-                    label = { Text(stringResource(R.string.ui_wl_allow_domains), color = mk.ok) },
-                    minLines = 3,
-                    maxLines = 6,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = mikudTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = blockText,
-                    onValueChange = { blockText = it },
-                    label = { Text(stringResource(R.string.ui_wl_block_domains), color = mk.danger) },
-                    minLines = 2,
-                    maxLines = 5,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = mikudTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (errorMsg.isNotEmpty()) {
-                    Text(errorMsg, color = mk.danger, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text(stringResource(R.string.ui_wl_remove_app), color = mk.danger, fontSize = 12.sp)
-                    }
-                }
-            }
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_cancel), color = mk.muted) }
         },
         confirmButton = {
             Button(
@@ -1337,10 +1244,106 @@ private fun AppWhitelistEditorDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
             ) { Text(stringResource(R.string.ui_save), fontWeight = FontWeight.Bold) }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_cancel), color = mk.muted) }
-        },
-    )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = bodyMaxHeight)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (isNew && installedApps.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = { pickInstalledMenu = true },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.ui_wl_pick_installed), color = mk.ink, fontSize = 12.sp)
+                }
+                DropdownMenu(
+                    expanded = pickInstalledMenu,
+                    onDismissRequest = { pickInstalledMenu = false },
+                    modifier = Modifier
+                        .background(mk.surface)
+                        .heightIn(max = 260.dp),
+                ) {
+                    installedApps.take(80).forEach { ia ->
+                        DropdownMenuItem(
+                            text = { Text("${ia.label} (${ia.packageName.ltr()})", color = mk.ink, fontSize = 12.sp) },
+                            onClick = {
+                                pickInstalledMenu = false
+                                pkg = ia.packageName
+                                if (label.isBlank()) label = ia.label
+                            },
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = label,
+                onValueChange = { label = it },
+                label = { Text(stringResource(R.string.ui_wl_name)) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = mikudTextFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = pkg,
+                onValueChange = { pkg = it },
+                enabled = isNew,
+                label = { Text(stringResource(R.string.ui_wl_package_label)) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = mikudTextFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = enabled,
+                    onCheckedChange = { enabled = it },
+                    colors = CheckboxDefaults.colors(checkedColor = mk.acc, checkmarkColor = mk.onAcc),
+                )
+                Text(stringResource(R.string.ui_wl_enabled_check), color = mk.ink, fontSize = 12.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = noWeb,
+                    onCheckedChange = { noWeb = it },
+                    colors = CheckboxDefaults.colors(checkedColor = mk.acc, checkmarkColor = mk.onAcc),
+                )
+                Text(stringResource(R.string.ui_wl_noweb_check), color = mk.ink, fontSize = 12.sp)
+            }
+            OutlinedTextField(
+                value = allowText,
+                onValueChange = { allowText = it },
+                label = { Text(stringResource(R.string.ui_wl_allow_domains), color = mk.ok) },
+                minLines = if (compact) 2 else 3,
+                maxLines = 6,
+                shape = RoundedCornerShape(14.dp),
+                colors = mikudTextFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = blockText,
+                onValueChange = { blockText = it },
+                label = { Text(stringResource(R.string.ui_wl_block_domains), color = mk.danger) },
+                minLines = 2,
+                maxLines = 5,
+                shape = RoundedCornerShape(14.dp),
+                colors = mikudTextFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (errorMsg.isNotEmpty()) {
+                Text(errorMsg, color = mk.danger, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (onDelete != null) {
+                TextButton(onClick = onDelete) {
+                    Text(stringResource(R.string.ui_wl_remove_app), color = mk.danger, fontSize = 12.sp)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1515,60 +1518,54 @@ private fun AuditPickAppDialog(
     val mk = mikudColors()
     var q by remember { mutableStateOf("") }
     val filtered = apps.filter {
-        q.isBlank() || it.label.contains(q, ignoreCase = true) || it.packageName.contains(q, ignoreCase = true)
+        q.isBlank() || AppSearchMatcher.matches(q, it.label, it.packageName)
     }.sortedBy { it.label.lowercase(Locale.ROOT) }
+    val compact = isCompactScreen()
+    val listMaxHeight = (LocalConfiguration.current.screenHeightDp * if (compact) 0.48f else 0.52f).coerceAtLeast(160f).dp
 
-    AlertDialog(
+    MikudResponsiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = mk.surface,
-        shape = RoundedCornerShape(28.dp),
         title = {
             Text(
                 stringResource(R.string.ui_wl_add_to_app, domain.ltr()),
                 color = mk.ink,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
+                fontSize = if (compact) 14.sp else 15.sp,
             )
         },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MikudSearchField(
-                    value = q,
-                    onValueChange = { q = it },
-                    placeholder = stringResource(R.string.ui_search_app),
-                )
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    filtered.forEach { app ->
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = mk.surfaceSub,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { onSelectApp(app) },
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(app.label, color = mk.ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                Text(app.packageName.ltr(), color = mk.muted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.ui_cancel), color = mk.muted)
             }
         },
-    )
+    ) {
+        MikudSearchField(
+            value = q,
+            onValueChange = { q = it },
+            placeholder = stringResource(R.string.ui_search_app),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = listMaxHeight)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            filtered.forEach { app ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = mk.surfaceSub,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelectApp(app) },
+                ) {
+                    Column(modifier = Modifier.padding(if (compact) 10.dp else 12.dp)) {
+                        Text(app.label, color = mk.ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(app.packageName.ltr(), color = mk.muted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+    }
 }

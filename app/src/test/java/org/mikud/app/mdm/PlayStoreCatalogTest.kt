@@ -665,4 +665,40 @@ class PlayStoreCatalogTest {
         assertEquals(listOf("com.a.hab", "com.b.ped", "com.c.blo"), pkgs(out))
         assertEquals(listOf("enabled", "request", "blocked"), out.map { it.status })
     }
+
+    @Test
+    fun argentinaCatalogApps_areCatalogOnlyAndNotInDefaultProfiles() {
+        val expected = setOf(
+            "com.beatmobile.ak",
+            "ar.vaad.catalogo.app",
+            "com.didiglobal.passenger",
+            "com.mercadopago.wallet",
+            "ar.com.bancar.uala",
+            "ar.com.personalpay",
+            "com.brubank",
+            "com.mosync.app_Banco_Galicia",
+            "ar.com.santander.rio.mbanking"
+        )
+        val arEntries = DefaultStoreCatalog.CATALOG.filter { it.category == DefaultStoreCatalog.Category.ARGENTINA }
+        assertEquals(expected, arEntries.map { it.app.packageName }.toSet())
+        for (meta in arEntries) {
+            assertEquals("Argentina app must be CATALOG_ONLY: ${meta.app.packageName}", DefaultStoreCatalog.ProfileBundle.CATALOG_ONLY, meta.bundle)
+        }
+        val presetModes = listOf(
+            MODE_KOSHER,
+            PlayStoreCatalog.MODE_KOSHER_NIVUT,
+            PlayStoreCatalog.MODE_KOSHER_MUSIC,
+            PlayStoreCatalog.MODE_KOSHER_NIVUT_MUSIC,
+            PlayStoreCatalog.MODE_COMPLETE_NO_WA,
+            PlayStoreCatalog.MODE_COMPLETE
+        )
+        for (mode in presetModes) {
+            val offered = PlayStoreCatalog.effective(mode, DefaultStoreCatalog.APPS, emptyList())
+                .map { it.packageName }
+                .toSet()
+            for (pkg in expected) {
+                assertFalse("Argentina app $pkg must not appear by default in mode $mode", pkg in offered)
+            }
+        }
+    }
 }

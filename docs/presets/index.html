@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="he" dir="rtl" data-lang="he" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mikud — Preset Studio</title>
+  <meta name="description" content="Build, customize, sign, and download custom Mikud (.mikud) profiles with Store apps, restrictions, filters, and PBKDF2-hashed admin PIN — 100% locally in your browser." />
+  <meta name="theme-color" content="#006874" />
+  <script src="../js/theme-early.js?v=1.5.0"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/mikud-theme.css?v=1.5.0" />
+  <link rel="stylesheet" href="css/presets.css?v=1.5.0" />
+</head>
+<body>
+  <header class="mk-header">
+    <div class="mk-container mk-nav">
+      <a class="mk-brand" href="../">
+        <span class="mk-brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2 4 5v6c0 5.5 3.4 9.7 8 11 4.6-1.3 8-5.5 8-11V5l-8-3Z" />
+            <path d="m9 12 2 2 4-4" />
+          </svg>
+        </span>
+        <span class="mk-brand-text">
+          <span>Mikud</span>
+          <span class="mk-brand-sub" data-i18n="brandSub">סטודיו פרופילים</span>
+        </span>
+      </a>
+
+      <nav class="mk-nav-links" id="nav-links" aria-label="Primary">
+        <a class="mk-nav-link" href="../" data-i18n="navHome">בית</a>
+        <a class="mk-nav-link active" href="./" data-i18n="navPresets">סטודיו פרופילים</a>
+        <a class="mk-nav-link" href="../installer/" data-i18n="navInstaller">מתקין WebADB</a>
+      </nav>
+
+      <div class="mk-nav-actions">
+        <button class="mk-icon-btn" id="btn-theme" type="button" aria-label="Toggle theme" title="Theme">
+          <svg id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <svg id="icon-sun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-15.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-15.66 6.34 1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        </button>
+        <button class="mk-lang-btn" id="btn-lang" type="button">EN</button>
+        <button class="mk-icon-btn mk-mobile-toggle" id="btn-mobile-menu" type="button" aria-label="Menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mk-container">
+    <section class="mk-hero-surface ps-hero">
+      <div>
+        <h1 data-i18n="heroTitle">בניית פרופיל אישי (.mikud)</h1>
+        <p class="mk-hero-sub" data-i18n="heroSub">בחרו בסיס, התאימו הגבלות ואפליקציות (כולל קטלוג ארגנטינה), הגדירו PIN מוצפן והורידו קובץ מוכן — או התקינו ישירות לטלפון.</p>
+      </div>
+      <div class="ps-hero-actions">
+        <label class="mk-btn mk-btn-outline" style="cursor:pointer;">
+          <input type="file" id="input-import-file" accept=".mikud,.json,application/json" hidden />
+          <span data-i18n="importBtn">ייבוא קובץ .mikud</span>
+        </label>
+        <button class="mk-btn mk-btn-primary" id="btn-jump-export" type="button" data-i18n="jumpPreviewBtn">תצוגה מקדימה והורדה</button>
+      </div>
+    </section>
+
+    <nav class="ps-stepper" id="ps-stepper" aria-label="Preset steps"></nav>
+
+    <div class="ps-grid">
+      <section class="mk-card ps-main-card" id="ps-step-panel" aria-live="polite"></section>
+
+      <aside class="ps-sidebar">
+        <div class="mk-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <strong style="font-size:1rem;" data-i18n="summaryTitle">סיכום חי</strong>
+            <span class="mk-pill mk-pill-ok" id="sum-valid-pill" data-i18n="summarySigned">חתום מקומית</span>
+          </div>
+          <div class="ps-summary-list" id="ps-summary-list"></div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button class="mk-btn mk-btn-primary" id="btn-side-install" type="button" data-i18n="installOnPhoneCta">התקן בטלפון (WebADB) ←</button>
+            <button class="mk-btn mk-btn-tonal" id="btn-side-download" type="button" data-i18n="downloadBtn">הורד קובץ .mikud</button>
+            <button class="mk-btn mk-btn-ghost mk-btn-sm" id="btn-reset-base" type="button" data-i18n="resetBaseBtn">איפוס לפרופיל הבסיס</button>
+          </div>
+        </div>
+
+        <div class="mk-banner mk-banner-info">
+          <span data-i18n="privacyNote">100% בדפדפן: הקובץ וה-PIN נשארים במחשב שלכם ואינם נשלחים לשום שרת.</span>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="mk-footer">
+    <div class="mk-container mk-footer-inner">
+      <span data-i18n="footerCopy">Mikud — קוד פתוח, אופליין וללא שרתים.</span>
+      <div class="mk-footer-links">
+        <a href="../" data-i18n="navHome">בית</a>
+        <a href="../installer/" data-i18n="navInstaller">מתקין WebADB</a>
+        <a href="https://github.com/Locksuite/Mikud" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="ps-toast hidden" id="ps-toast"></div>
+
+  <script src="js/mikud-catalog.js?v=1.5.0"></script>
+  <script src="js/mikud-preset-codec.js?v=1.5.0"></script>
+  <script src="js/presets-ui.js?v=1.5.0"></script>
+</body>
+</html>

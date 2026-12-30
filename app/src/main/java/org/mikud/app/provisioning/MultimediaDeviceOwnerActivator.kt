@@ -840,14 +840,8 @@ object MultimediaDeviceOwnerActivator {
         try {
             val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
             if (dpm.isDeviceOwnerApp(context.packageName)) {
-                // First setup: starts the 3-day grace period (filtered internet to install and
-                // configure). When it ends, Profile 1 or 2 is chosen.
                 val pm = PolicyManager(context)
-                pm.applyMasterProfile(
-                    profileId = EnrollmentProfiles.PROFILE_GRACE,
-                    graceDurationMs = org.mikud.app.mdm.GracePeriodManager.GRACE_DURATION_MS,
-                    incluirPostAlta = false
-                )
+                pm.ensureInitialAutoProvisioning(activateVpnBlock = true)
             }
         } catch (_: Exception) {
         }

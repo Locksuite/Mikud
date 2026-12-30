@@ -267,6 +267,12 @@ fun isCompactScreen(): Boolean {
 }
 
 @Composable
+fun isVeryCompactScreen(): Boolean {
+    val cfg = LocalConfiguration.current
+    return cfg.screenWidthDp <= 330 || cfg.screenHeightDp <= 500
+}
+
+@Composable
 fun mikudSwitchColors(): SwitchColors {
     val c = LocalMikudColors.current
     return SwitchDefaults.colors(

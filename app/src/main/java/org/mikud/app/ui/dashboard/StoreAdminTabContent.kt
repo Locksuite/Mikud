@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.mikud.app.R
@@ -89,6 +90,7 @@ import org.mikud.app.mdm.PlayStoreCatalog
 import org.mikud.app.mdm.PlayStoreManager
 import org.mikud.app.mdm.PolicyManager
 import org.mikud.app.mdm.StealthModeManager
+import org.mikud.app.store.AppSearchMatcher
 import org.mikud.app.store.LocalStoreApkRepository
 import org.mikud.app.store.PublicStoreClient
 import org.mikud.app.store.PublicStorePolicy
@@ -100,11 +102,14 @@ import org.mikud.app.ui.theme.MikudCard
 import org.mikud.app.ui.theme.MikudFilterChip
 import org.mikud.app.ui.theme.MikudHelpIconButton
 import org.mikud.app.ui.theme.MikudIconBadge
+import org.mikud.app.ui.theme.MikudResponsiveDialog
 import org.mikud.app.ui.theme.MikudSearchField
 import org.mikud.app.ui.theme.MikudSectionHeader
 import org.mikud.app.ui.theme.MikudStatusPill
 import org.mikud.app.ui.theme.MikudSwitchRow
 import org.mikud.app.ui.theme.MikudTonalCard
+import org.mikud.app.ui.theme.isCompactScreen
+import org.mikud.app.ui.theme.isVeryCompactScreen
 import org.mikud.app.ui.theme.mikudColors
 import org.mikud.app.ui.theme.mikudSwitchColors
 import org.mikud.app.ui.theme.mikudTextFieldColors
@@ -297,12 +302,16 @@ fun StoreAdminTabContent(
     }
 
     val filteredItems = remember(allCatalogItems, searchQuery, selectedCategory) {
-        val q = searchQuery.trim().lowercase(Locale.ROOT)
         allCatalogItems.filter { item ->
             val matchCat = selectedCategory == null || item.category == selectedCategory
-            val matchQ = q.isEmpty() ||
-                item.label.lowercase(Locale.ROOT).contains(q) ||
-                item.packageName.lowercase(Locale.ROOT).contains(q)
+            val meta = DefaultStoreCatalog.META_BY_PKG[item.packageName]
+            val matchQ = AppSearchMatcher.matches(
+                searchQuery,
+                item.label,
+                item.packageName,
+                meta?.summaryEn,
+                meta?.summaryHe
+            )
             matchCat && matchQ
         }
     }
@@ -636,40 +645,84 @@ fun StoreAdminTabContent(
         // Visual Store App Customizer
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val compactHeader = isCompactScreen()
                 MikudSectionHeader(
                     title = stringResource(R.string.store_customize_title),
-                    trailing = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(
-                                onClick = { showUploadApkDialog = true },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp), tint = mk.acc)
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    stringResource(R.string.store_upload_apk_btn),
-                                    color = mk.acc,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                            TextButton(
-                                onClick = { showAddDialog = true },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = mk.acc)
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    stringResource(R.string.store_admin_add_short),
-                                    color = mk.acc,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                    trailing = if (!compactHeader) {
+                        {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(
+                                    onClick = { showUploadApkDialog = true },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp), tint = mk.acc)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        stringResource(R.string.store_upload_apk_btn),
+                                        color = mk.acc,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { showAddDialog = true },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = mk.acc)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        stringResource(R.string.store_admin_add_short),
+                                        color = mk.acc,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
-                    }
+                    } else null
                 )
+                if (compactHeader) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showUploadApkDialog = true },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(15.dp), tint = mk.acc)
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                stringResource(R.string.store_upload_apk_btn),
+                                color = mk.acc,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { showAddDialog = true },
+                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                stringResource(R.string.store_admin_add_short),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
                 Text(
                     stringResource(R.string.store_customize_sub),
                     color = mk.muted,
@@ -1010,9 +1063,9 @@ private fun AddStoreAppDialog(
 ) {
     val mk = mikudColors()
     val scope = rememberCoroutineScope()
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = online search, 1 = manual pkg
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = search & add, 1 = manual pkg
 
-    // Online search state
+    // Search state
     var onlineQuery by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf(false) }
@@ -1025,289 +1078,127 @@ private fun AddStoreAppDialog(
     var label by remember { mutableStateOf("") }
     var noWeb by remember { mutableStateOf(false) }
 
-    fun runSearch() {
+    val extractedPkg = remember(onlineQuery) {
+        AppSearchMatcher.extractPackageFromInput(onlineQuery)
+    }
+
+    val catalogMatches = remember(onlineQuery) {
         val q = onlineQuery.trim()
-        if (q.length < 2 || searching) return
-        searching = true
-        searchError = false
-        searchedOnce = true
-        scope.launch {
-            val outcome = withContext(Dispatchers.IO) {
-                try {
-                    Result.success(PublicStoreClient.searchAppsByName(q, 20))
-                } catch (t: Throwable) {
-                    Result.failure(t)
-                }
-            }
-            searching = false
-            outcome.onSuccess { list ->
-                results = list
-            }.onFailure {
-                results = emptyList()
-                searchError = true
-            }
+        if (q.isEmpty()) {
+            emptyList()
+        } else {
+            DefaultStoreCatalog.CATALOG.filter { meta ->
+                AppSearchMatcher.matches(
+                    q,
+                    meta.app.label,
+                    meta.app.packageName,
+                    meta.summaryEn,
+                    meta.summaryHe,
+                    meta.category.name
+                )
+            }.take(12)
         }
     }
 
-    AlertDialog(
+    val catalogPkgSet = remember(catalogMatches) {
+        catalogMatches.map { it.app.packageName }.toSet()
+    }
+
+    suspend fun executeOnlineSearch(querySnapshot: String) {
+        val q = querySnapshot.trim()
+        if (q.length < 2) {
+            results = emptyList()
+            searching = false
+            searchError = false
+            searchedOnce = false
+            return
+        }
+        val searchTerm = AppSearchMatcher.extractPackageFromInput(q) ?: q
+        searching = true
+        searchError = false
+        searchedOnce = true
+        val outcome = withContext(Dispatchers.IO) {
+            try {
+                Result.success(PublicStoreClient.searchAppsByName(searchTerm, 20))
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
+        }
+        if (onlineQuery.trim() != q) return
+        searching = false
+        outcome.onSuccess { list ->
+            results = list
+        }.onFailure {
+            results = emptyList()
+            searchError = true
+        }
+    }
+
+    LaunchedEffect(onlineQuery, activeTab) {
+        if (activeTab != 0) return@LaunchedEffect
+        val q = onlineQuery.trim()
+        if (q.length < 3) {
+            if (q.isEmpty()) {
+                results = emptyList()
+                searchError = false
+                searchedOnce = false
+            }
+            return@LaunchedEffect
+        }
+        delay(450L)
+        executeOnlineSearch(q)
+    }
+
+    fun runSearch() {
+        val q = onlineQuery.trim()
+        if (q.length < 2) return
+        scope.launch { executeOnlineSearch(q) }
+    }
+
+    fun quickAdd(packageName: String, displayLabel: String) {
+        val access = if (noWeb) PlayStoreCatalog.ACCESS_NO_WEB else PlayStoreCatalog.ACCESS_FULL
+        val ok = PlayStoreManager.addExtraApp(context, packageName, displayLabel, access)
+        if (ok) {
+            addedPkgs = addedPkgs + packageName
+            onAdded()
+            Toast.makeText(
+                context,
+                context.getString(R.string.store_upload_added_toast, displayLabel),
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            Toast.makeText(
+                context,
+                context.getString(R.string.store_admin_invalid_pkg),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    MikudResponsiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = mk.surface,
-        shape = RoundedCornerShape(28.dp),
         title = {
             Text(
                 stringResource(R.string.store_admin_add_app),
                 color = mk.ink,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp
             )
         },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Segmented tab selector
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = mk.surfaceSub,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        val tabs = listOf(
-                            0 to stringResource(R.string.store_search_online_tab),
-                            1 to stringResource(R.string.store_manual_pkg_tab)
-                        )
-                        tabs.forEach { (idx, title) ->
-                            val selected = activeTab == idx
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (selected) mk.surface else mk.surfaceSub,
-                                shadowElevation = if (selected && !mk.isDark) 1.dp else 0.dp,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { activeTab = idx }
-                            ) {
-                                Text(
-                                    text = title,
-                                    color = if (selected) mk.accText else mk.muted,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 12.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (activeTab == 0) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = onlineQuery,
-                            onValueChange = { onlineQuery = it },
-                            placeholder = {
-                                Text(
-                                    stringResource(R.string.store_search_online_hint),
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = mikudTextFieldColors(),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { runSearch() }),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = { runSearch() },
-                            enabled = onlineQuery.trim().length >= 2 && !searching,
-                            colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
-                        ) {
-                            Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.store_search_online_btn), modifier = Modifier.size(18.dp))
-                        }
-                    }
-
-                    MikudSwitchRow(
-                        label = stringResource(R.string.store_access_noweb),
-                        isChecked = noWeb,
-                        onCheckedChange = { noWeb = it; true }
-                    )
-
-                    when {
-                        searching -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 18.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = mk.acc)
-                                Spacer(Modifier.width(10.dp))
-                                Text(stringResource(R.string.store_search_online_loading), color = mk.muted, fontSize = 13.sp)
-                            }
-                        }
-                        searchError -> {
-                            Text(
-                                text = stringResource(R.string.store_search_online_error),
-                                color = mk.danger,
-                                fontSize = 12.5.sp,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
-                        }
-                        searchedOnce && results.isEmpty() -> {
-                            Text(
-                                text = stringResource(R.string.store_search_online_empty),
-                                color = mk.muted,
-                                fontSize = 12.5.sp,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
-                        }
-                        results.isNotEmpty() -> {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 260.dp)
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                results.forEach { res ->
-                                    val alreadyAdded = res.packageName in offeredPkgs || res.packageName in addedPkgs
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = mk.surfaceSub,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            StoreAppIcon(
-                                                packageName = res.packageName,
-                                                label = res.label,
-                                                category = DefaultStoreCatalog.categoryOf(res.packageName),
-                                                isInstalled = PlayStoreManager.isInstalled(context, res.packageName),
-                                                iconUrl = res.iconUrl.ifBlank { null },
-                                                allowNetwork = true,
-                                                size = 38.dp,
-                                                cornerRadius = 11.dp
-                                            )
-                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                                Text(
-                                                    text = res.label,
-                                                    color = mk.ink,
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = res.packageName.ltr(),
-                                                    color = mk.muted,
-                                                    fontSize = 10.sp,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                if (res.versionName.isNotBlank()) {
-                                                    Text(
-                                                        text = "v${res.versionName}",
-                                                        color = mk.muted.copy(alpha = 0.8f),
-                                                        fontSize = 10.sp,
-                                                        maxLines = 1
-                                                    )
-                                                }
-                                            }
-                                            Button(
-                                                onClick = {
-                                                    val access = if (noWeb) PlayStoreCatalog.ACCESS_NO_WEB else PlayStoreCatalog.ACCESS_FULL
-                                                    val ok = PlayStoreManager.addExtraApp(context, res.packageName, res.label, access)
-                                                    if (ok) {
-                                                        addedPkgs = addedPkgs + res.packageName
-                                                        onAdded()
-                                                        Toast.makeText(
-                                                            context,
-                                                            context.getString(R.string.store_upload_added_toast, res.label),
-                                                            Toast.LENGTH_SHORT
-                                                        ).show()
-                                                    } else {
-                                                        Toast.makeText(
-                                                            context,
-                                                            context.getString(R.string.store_admin_invalid_pkg),
-                                                            Toast.LENGTH_SHORT
-                                                        ).show()
-                                                    }
-                                                },
-                                                enabled = !alreadyAdded,
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = mk.acc,
-                                                    contentColor = mk.onAcc
-                                                ),
-                                                shape = RoundedCornerShape(999.dp),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                            ) {
-                                                if (alreadyAdded) {
-                                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                } else {
-                                                    Text(stringResource(R.string.store_add_btn), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = pkg,
-                        onValueChange = { pkg = it },
-                        label = { Text(stringResource(R.string.store_admin_pkg_hint)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = mikudTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = label,
-                        onValueChange = { label = it },
-                        label = { Text(stringResource(R.string.store_admin_label_hint)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = mikudTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    MikudSwitchRow(
-                        label = stringResource(R.string.store_access_noweb),
-                        isChecked = noWeb,
-                        onCheckedChange = { noWeb = it; true }
-                    )
+        dismissButton = if (activeTab == 1) {
+            {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.ui_dash_cancel), color = mk.muted)
                 }
             }
-        },
+        } else null,
         confirmButton = {
             if (activeTab == 1) {
                 Button(
                     onClick = {
+                        val cleanPkg = AppSearchMatcher.extractPackageFromInput(pkg) ?: pkg.trim()
                         val access = if (noWeb) PlayStoreCatalog.ACCESS_NO_WEB else PlayStoreCatalog.ACCESS_FULL
-                        val ok = PlayStoreManager.addExtraApp(context, pkg, label, access)
+                        val ok = PlayStoreManager.addExtraApp(context, cleanPkg, label, access)
                         if (ok) {
                             onAdded()
                             onDismiss()
@@ -1329,15 +1220,353 @@ private fun AddStoreAppDialog(
                     Text(stringResource(R.string.ui_close), color = mk.acc, fontWeight = FontWeight.Bold)
                 }
             }
-        },
-        dismissButton = {
-            if (activeTab == 1) {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.ui_dash_cancel), color = mk.muted)
+        }
+    ) {
+        // Segmented tab selector
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = mk.surfaceSub,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val tabs = listOf(
+                    0 to stringResource(R.string.store_search_online_tab),
+                    1 to stringResource(R.string.store_manual_pkg_tab)
+                )
+                tabs.forEach { (idx, title) ->
+                    val selected = activeTab == idx
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) mk.surface else mk.surfaceSub,
+                        shadowElevation = if (selected && !mk.isDark) 1.dp else 0.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { activeTab = idx }
+                    ) {
+                        Text(
+                            text = title,
+                            color = if (selected) mk.accText else mk.muted,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                        )
+                    }
                 }
             }
         }
-    )
+
+        if (activeTab == 0) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedTextField(
+                    value = onlineQuery,
+                    onValueChange = { onlineQuery = it },
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.store_search_online_hint),
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = mikudTextFieldColors(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { runSearch() }),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = { runSearch() },
+                    enabled = onlineQuery.trim().length >= 2 && !searching,
+                    colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp)
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.store_search_online_btn), modifier = Modifier.size(18.dp))
+                }
+            }
+
+            MikudSwitchRow(
+                label = stringResource(R.string.store_access_noweb),
+                isChecked = noWeb,
+                onCheckedChange = { noWeb = it; true }
+            )
+
+            val filteredOnline = results.filter { it.packageName !in catalogPkgSet }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 290.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Play Store URL / direct package quick-add
+                if (extractedPkg != null && extractedPkg !in catalogPkgSet) {
+                    val alreadyAdded = extractedPkg in offeredPkgs || extractedPkg in addedPkgs
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = mk.accSoft,
+                        border = BorderStroke(1.dp, mk.acc.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = stringResource(R.string.store_quick_add_pkg_title),
+                                    color = mk.accText,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = extractedPkg.ltr(),
+                                    color = mk.accText.copy(alpha = 0.85f),
+                                    fontSize = 10.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(
+                                onClick = { quickAdd(extractedPkg, extractedPkg) },
+                                enabled = !alreadyAdded,
+                                colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
+                                shape = RoundedCornerShape(999.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                if (alreadyAdded) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                } else {
+                                    Text(stringResource(R.string.store_add_btn), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Instant local catalog matches (works offline, fixes Mercado Pago / Ajdut Kosher / Ualá)
+                if (catalogMatches.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.store_catalog_matches_title),
+                        color = mk.muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    catalogMatches.forEach { meta ->
+                        val p = meta.app.packageName
+                        val alreadyAdded = p in offeredPkgs || p in addedPkgs
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = mk.surfaceSub,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                StoreAppIcon(
+                                    packageName = p,
+                                    label = meta.app.label,
+                                    category = meta.category,
+                                    isInstalled = PlayStoreManager.isInstalled(context, p),
+                                    allowNetwork = false,
+                                    size = 36.dp,
+                                    cornerRadius = 10.dp
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = meta.app.label,
+                                        color = mk.ink,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = categoryLabel(meta.category),
+                                        color = mk.muted,
+                                        fontSize = 10.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Button(
+                                    onClick = { quickAdd(p, meta.app.label) },
+                                    enabled = !alreadyAdded,
+                                    colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
+                                    shape = RoundedCornerShape(999.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    if (alreadyAdded) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    } else {
+                                        Text(stringResource(R.string.store_add_btn), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Online Aptoide v7 results
+                if (searching) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = mk.acc)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.store_search_online_loading), color = mk.muted, fontSize = 12.sp)
+                    }
+                } else if (searchError && catalogMatches.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.store_search_online_error),
+                        color = mk.danger,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
+                } else if (searchedOnce && filteredOnline.isEmpty() && catalogMatches.isEmpty() && extractedPkg == null) {
+                    Text(
+                        text = stringResource(R.string.store_search_online_empty),
+                        color = mk.muted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
+                } else if (filteredOnline.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.store_online_matches_title),
+                        color = mk.muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    filteredOnline.forEach { res ->
+                        val alreadyAdded = res.packageName in offeredPkgs || res.packageName in addedPkgs
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = mk.surfaceSub,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                StoreAppIcon(
+                                    packageName = res.packageName,
+                                    label = res.label,
+                                    category = DefaultStoreCatalog.categoryOf(res.packageName),
+                                    isInstalled = PlayStoreManager.isInstalled(context, res.packageName),
+                                    iconUrl = res.iconUrl.ifBlank { null },
+                                    allowNetwork = true,
+                                    size = 36.dp,
+                                    cornerRadius = 10.dp
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = res.label,
+                                        color = mk.ink,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = res.packageName.ltr(),
+                                        color = mk.muted,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (res.versionName.isNotBlank()) {
+                                        Text(
+                                            text = "v${res.versionName}",
+                                            color = mk.muted.copy(alpha = 0.8f),
+                                            fontSize = 10.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Button(
+                                    onClick = { quickAdd(res.packageName, res.label) },
+                                    enabled = !alreadyAdded,
+                                    colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
+                                    shape = RoundedCornerShape(999.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    if (alreadyAdded) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    } else {
+                                        Text(stringResource(R.string.store_add_btn), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            OutlinedTextField(
+                value = pkg,
+                onValueChange = { pkg = it },
+                label = { Text(stringResource(R.string.store_admin_pkg_hint)) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = mikudTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            val parsedManual = AppSearchMatcher.extractPackageFromInput(pkg)
+            if (parsedManual != null && parsedManual != pkg.trim()) {
+                Text(
+                    text = "→ $parsedManual".ltr(),
+                    color = mk.accText,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            OutlinedTextField(
+                value = label,
+                onValueChange = { label = it },
+                label = { Text(stringResource(R.string.store_admin_label_hint)) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = mikudTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            MikudSwitchRow(
+                label = stringResource(R.string.store_access_noweb),
+                isChecked = noWeb,
+                onCheckedChange = { noWeb = it; true }
+            )
+        }
+    }
 }
 
 @Composable
@@ -1358,10 +1587,8 @@ private fun LocalApkUploadDialog(
     var allowLabel by remember { mutableStateOf("") }
     var savingAllow by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    MikudResponsiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = mk.surface,
-        shape = RoundedCornerShape(28.dp),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1381,14 +1608,20 @@ private fun LocalApkUploadDialog(
                 )
             }
         },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.ui_close), color = mk.acc, fontWeight = FontWeight.Bold)
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
                 // Mode selector
                 val modes = listOf(
                     Triple(
@@ -1619,14 +1852,8 @@ private fun LocalApkUploadDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.ui_close), color = mk.acc, fontWeight = FontWeight.Bold)
-            }
         }
-    )
-}
+    }
 
 @Composable
 private fun VpnAllowedAppsDialog(
@@ -1641,20 +1868,21 @@ private fun VpnAllowedAppsDialog(
     var query by remember { mutableStateOf("") }
     val allowedSet = remember(allowedApps) { allowedApps.toSet() }
     val catalogCandidates = remember(query, allowedSet) {
-        val q = query.trim().lowercase(Locale.ROOT)
         DefaultStoreCatalog.CATALOG
             .filter { policyManager.canHaveInternet(it.app.packageName) }
             .filter { meta ->
-                q.isEmpty() ||
-                    meta.app.label.lowercase(Locale.ROOT).contains(q) ||
-                    meta.app.packageName.lowercase(Locale.ROOT).contains(q)
+                AppSearchMatcher.matches(
+                    query,
+                    meta.app.label,
+                    meta.app.packageName,
+                    meta.summaryEn,
+                    meta.summaryHe
+                )
             }
     }
 
-    AlertDialog(
+    MikudResponsiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = mk.surface,
-        shape = RoundedCornerShape(28.dp),
         title = {
             Text(
                 stringResource(R.string.store_vpn_allowed_title),
@@ -1663,17 +1891,23 @@ private fun VpnAllowedAppsDialog(
                 fontSize = 17.sp
             )
         },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 400.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    stringResource(R.string.internet_list_filter_warning),
-                    color = mk.warn,
-                    fontSize = 11.5.sp,
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.ui_close), color = mk.acc, fontWeight = FontWeight.Bold)
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(max = 400.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                stringResource(R.string.internet_list_filter_warning),
+                color = mk.warn,
+                fontSize = 11.5.sp,
                     lineHeight = 15.sp
                 )
                 MikudSearchField(
@@ -1784,11 +2018,5 @@ private fun VpnAllowedAppsDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.ui_close), color = mk.acc, fontWeight = FontWeight.Bold)
-            }
         }
-    )
-}
+    }

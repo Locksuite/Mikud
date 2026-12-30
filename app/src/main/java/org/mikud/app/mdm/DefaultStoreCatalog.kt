@@ -38,7 +38,8 @@ object DefaultStoreCatalog {
         WORK,
         MEDIA,
         SHOPPING,
-        MESSAGING
+        MESSAGING,
+        ARGENTINA
     }
 
     enum class ProfileBundle(val id: String) {
@@ -140,7 +141,6 @@ object DefaultStoreCatalog {
 
         // ── CATALOG_ONLY (Clean kosher apps available manually / in Custom mode) ──
         // Transport & Navigation
-        entry("com.didiglobal.passenger", "DiDi", ProfileBundle.CATALOG_ONLY, Category.TRANSPORT, "Ride-hailing without embedded web", "הזמנת נסיעות ללא דפדפן פנימי", ACCESS_NO_WEB),
         entry("com.moblin.israeltrain", "Israel Railways", ProfileBundle.CATALOG_ONLY, Category.TRANSPORT, "Train schedules & station updates", "לוחות זמנים של רכבת ישראל"),
         entry("com.google.android.apps.maps", "Google Maps", ProfileBundle.CATALOG_ONLY, Category.TRANSPORT, "Maps & places (photos DNS-filtered)", "מפות ומסלולים (תמונות מסוננות)"),
 
@@ -209,7 +209,18 @@ object DefaultStoreCatalog {
         entry("org.thoughtcrime.securesms", "Signal", ProfileBundle.CATALOG_ONLY, Category.MESSAGING, "Private encrypted messaging", "הודעות מוצפנות ופרטיות"),
         entry("us.zoom.videomeetings", "Zoom", ProfileBundle.CATALOG_ONLY, Category.MESSAGING, "Video & audio meetings", "פגישות ושיחות עבודה"),
         entry("com.microsoft.teams", "Microsoft Teams", ProfileBundle.CATALOG_ONLY, Category.MESSAGING, "Workplace chat & meetings", "צ׳אט ופגישות ארגוניות"),
-        entry("com.Slack", "Slack", ProfileBundle.CATALOG_ONLY, Category.MESSAGING, "Team channels & direct messages", "ערוצי עבודה והודעות")
+        entry("com.Slack", "Slack", ProfileBundle.CATALOG_ONLY, Category.MESSAGING, "Team channels & direct messages", "ערוצי עבודה והודעות"),
+
+        // Argentina (catalog-only — never added to default profiles)
+        entry("com.beatmobile.ak", "Ajdut Kosher", ProfileBundle.CATALOG_ONLY, Category.ARGENTINA, "Kosher guide & product list in Argentina", "מדריך כשרות ורשימת מוצרים בארגנטינה"),
+        entry("ar.vaad.catalogo.app", "Iahadut HaTorah", ProfileBundle.CATALOG_ONLY, Category.ARGENTINA, "Kosher certification catalog & directory", "קטלוג כשרות ומוצרים יהדות התורה"),
+        entry("com.didiglobal.passenger", "DiDi", ProfileBundle.CATALOG_ONLY, Category.ARGENTINA, "Ride-hailing without embedded web", "הזמנת נסיעות ללא דפדפן פנימי", ACCESS_NO_WEB),
+        entry("com.mercadopago.wallet", "Mercado Pago", ProfileBundle.CATALOG_ONLY, Category.ARGENTINA, "Digital wallet, QR payments & transfers", "ארנק דיגיטלי, תשלומי QR והעברות"),
+        entry("ar.com.bancar.uala", "Ualá", ProfileBundle.CATALOG_ONLY, Category.ARGENTINA, "Digital account, card & payments", "חשבון דיגיטלי, כרטיס ותשלומים"),
+        entry("ar.com.personalpay", "Personal Pay", ProfileBundle.CATALOG_ONLY, Category.ARGENTINA, "Digital wallet & bill payments", "ארנק דיגיטלי ותשלום חשבונות"),
+        entry("com.brubank", "Brubank", ProfileBundle.CATALOG_ONLY, Category.ARGENTINA, "Digital bank in Argentina", "בנק דיגיטלי בארגנטינה"),
+        entry("com.mosync.app_Banco_Galicia", "Banco Galicia", ProfileBundle.CATALOG_ONLY, Category.ARGENTINA, "Banco Galicia mobile banking", "בנקאות בנייד של Banco Galicia"),
+        entry("ar.com.santander.rio.mbanking", "Santander", ProfileBundle.CATALOG_ONLY, Category.ARGENTINA, "Santander Argentina mobile banking", "בנקאות בנייד של Santander ארגנטינה")
     )
 
     val APPS: List<StoreApp> = CATALOG.map { it.app }

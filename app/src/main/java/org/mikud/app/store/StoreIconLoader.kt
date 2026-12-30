@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.Icon
@@ -230,6 +231,7 @@ private fun categoryIcon(category: Category): ImageVector = when (category) {
     Category.MEDIA -> Icons.Rounded.MusicNote
     Category.SHOPPING -> Icons.Rounded.ShoppingCart
     Category.MESSAGING -> Icons.AutoMirrored.Rounded.Chat
+    Category.ARGENTINA -> Icons.Rounded.Public
 }
 
 @Composable

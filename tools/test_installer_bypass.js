@@ -283,7 +283,7 @@ function main() {
     assert.strictEqual(p.restoredOk, true);
   });
 
-  test("setup-compat.json, index.html ?v=1.4.0 tags, and SetupHelper DEX integrity", () => {
+  test("setup-compat.json, index.html ?v=1.5.0 tags, and SetupHelper DEX integrity", () => {
     const compat = JSON.parse(fs.readFileSync(compatPath, "utf8"));
     assert.strictEqual(compat.setupStateEnabled, true);
     assert.strictEqual(Number.isInteger(compat.minSdk) && compat.minSdk >= 31, true);
@@ -291,12 +291,15 @@ function main() {
 
     const html = fs.readFileSync(indexPath, "utf8");
     for (const ref of [
-      "css/style.css?v=1.4.0",
-      "js/webadb.js?v=1.4.0",
-      "js/i18n.js?v=1.4.0",
-      "js/bypass-logic.js?v=1.4.0",
-      "js/setup-helper-dex.js?v=1.4.0",
-      "js/adb-flow.js?v=1.4.0"
+      "../css/mikud-theme.css?v=1.5.0",
+      "../presets/js/mikud-catalog.js?v=1.5.0",
+      "../presets/js/mikud-preset-codec.js?v=1.5.0",
+      "css/style.css?v=1.5.0",
+      "js/webadb.js?v=1.5.0",
+      "js/i18n.js?v=1.5.0",
+      "js/bypass-logic.js?v=1.5.0",
+      "js/setup-helper-dex.js?v=1.5.0",
+      "js/adb-flow.js?v=1.5.0"
     ]) {
       assert.ok(html.includes(ref), "index.html missing " + ref);
     }
@@ -311,14 +314,18 @@ function main() {
     assert.ok(diskBytes.equals(jsBytes));
   });
 
-  test("brand hygiene: zero foreign brand strings in SetupHelper and bypass modules", () => {
+  test("brand hygiene: zero foreign brand strings in SetupHelper, bypass modules, Preset Studio JS, and theme CSS", () => {
     const forbidden = String.fromCharCode(108, 111, 99, 107, 115, 117, 105, 116, 101);
     const files = [
       path.resolve(__dirname, "../tools/setup-helper/src/org/mikud/SetupHelper.java"),
       dexFilePath,
       path.resolve(__dirname, "../docs/installer/js/bypass-logic.js"),
       path.resolve(__dirname, "../docs/installer/js/setup-helper-dex.js"),
-      path.resolve(__dirname, "../docs/installer/js/i18n.js")
+      path.resolve(__dirname, "../docs/installer/js/i18n.js"),
+      path.resolve(__dirname, "../docs/css/mikud-theme.css"),
+      path.resolve(__dirname, "../docs/presets/js/mikud-catalog.js"),
+      path.resolve(__dirname, "../docs/presets/js/mikud-preset-codec.js"),
+      path.resolve(__dirname, "../docs/presets/js/presets-ui.js")
     ];
     for (const f of files) {
       const content = fs.readFileSync(f).toString("latin1").toLowerCase();

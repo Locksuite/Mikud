@@ -226,7 +226,6 @@ class PublicStorePolicyTest {
             "com.duolingo",
             "life.channel.accurate.local.weather.forecast",
             "com.tfs.app",
-            "com.mercadopago.wallet",
             "com.mercadolibre",
             "com.santander.app",
             "com.zonaprop.app"

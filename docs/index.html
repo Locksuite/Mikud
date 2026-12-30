@@ -1,359 +1,439 @@
-<!DOCTYPE html>
-<html lang="he" dir="rtl">
+<!doctype html>
+<html lang="he" dir="rtl" data-lang="he" data-theme="light">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>מיקוד – שימוש עם כיוון | אפליקציית סינון ונעילה חינמית לאנדרואיד</title>
-<meta name="description" content="מיקוד: אפליקציה חינמית לסינון ונעילת טלפון אנדרואיד. עובדת בלי אינטרנט, בלי חשבון ובלי שרת.">
-<meta name="theme-color" content="#0F2A47">
-<meta name="referrer" content="no-referrer">
-<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css">
-<script src="js/lang-early.js"></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>מיקוד – סינון ונעילה חינמית לאנדרואיד</title>
+  <meta name="description" content="מיקוד: אפליקציה חינמית וקוד פתוח לסינון ונעילת מכשיר אנדרואיד. עובדת אופליין, ללא חשבון וללא שרתים." />
+  <meta name="theme-color" content="#006874" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <script src="js/theme-early.js?v=1.5.0"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/mikud-theme.css?v=1.5.0" />
+  <link rel="stylesheet" href="css/style.css?v=1.5.0" />
 </head>
 <body>
-<a class="skip-link" href="#main"><span data-l="he">דילוג לתוכן</span><span data-l="en">Skip to content</span></a>
-
-<header class="topbar">
-  <div class="wrap">
-    <a class="brand" href="#top">
-      <img src="assets/logo-icon.svg" alt="" width="34" height="34">
-      <span data-l="he">מיקוד</span><span data-l="en">Mikud</span>
-    </a>
-    <button type="button" id="lang-toggle" class="lang-toggle" lang="en" aria-label="Switch to English">English</button>
-  </div>
-</header>
-
-<nav class="toc" aria-label="Sections">
-  <div class="wrap">
-    <ul>
-      <li><a href="#features"><span data-l="he">מה היא עושה</span><span data-l="en">What it does</span></a></li>
-      <li><a href="#privacy"><span data-l="he">פרטיות</span><span data-l="en">Privacy</span></a></li>
-      <li><a href="#requirements"><span data-l="he">דרישות</span><span data-l="en">Requirements</span></a></li>
-      <li><a href="#install"><span data-l="he">התקנה</span><span data-l="en">Install</span></a></li>
-      <li><a href="#usage"><span data-l="he">שימוש</span><span data-l="en">How to use</span></a></li>
-      <li><a href="#verify"><span data-l="he">אימות ההורדה</span><span data-l="en">Verify</span></a></li>
-      <li><a href="#faq"><span data-l="he">שאלות נפוצות</span><span data-l="en">FAQ</span></a></li>
-    </ul>
-  </div>
-</nav>
-
-<div class="hero" id="top">
-  <div class="wrap">
-    <img class="hero-logo" src="assets/logo-icon.svg" width="156" height="156" alt="הלוגו של מיקוד: מצפן תכלת על רקע כחול כהה" data-l="he">
-    <img class="hero-logo" src="assets/logo-icon.svg" width="156" height="156" alt="Mikud logo: a sky-blue compass on a dark navy background" data-l="en">
-    <h1><span data-l="he">מיקוד</span><span data-l="en">Mikud</span></h1>
-    <p class="tagline"><span data-l="he">שימוש עם כיוון</span><span data-l="en">Use with direction</span></p>
-    <p class="value">
-      <span data-l="he">אפליקציה חינמית שהופכת טלפון אנדרואיד רגיל לטלפון מסונן ונעול – הכול בתוך המכשיר, בלי אינטרנט חיצוני, בלי חשבון ובלי מנוי.</span>
-      <span data-l="en">A free app that turns a regular Android phone into a filtered, locked phone – all on the device, with no external server, no account and no subscription.</span>
-    </p>
-    <div class="hero-actions">
-      <a class="btn-download" href="./installer/downloads/mikud.apk" download="mikud.apk">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11 3h2v9.6l3.3-3.3 1.4 1.4L12 16.4 6.3 10.7l1.4-1.4L11 12.6V3zM5 18h14v2H5z"/></svg>
-        <span data-l="he">הורדת מיקוד (APK)</span><span data-l="en">Download Mikud (APK)</span>
+  <header class="mk-header">
+    <div class="mk-container mk-nav">
+      <a class="mk-brand" href="./">
+        <span class="mk-brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2 4 5v6c0 5.5 3.4 9.7 8 11 4.6-1.3 8-5.5 8-11V5l-8-3Z" />
+            <path d="m9 12 2 2 4-4" />
+          </svg>
+        </span>
+        <span class="mk-brand-text">
+          <span>Mikud</span>
+          <span class="mk-brand-sub" data-lang-only="he">סינון ונעילה חופשית</span>
+          <span class="mk-brand-sub" data-lang-only="en">Free Android Filtering</span>
+        </span>
       </a>
-      <a class="btn-secondary" href="./installer/">
-        <span data-l="he">חיבור ב-USB והתקנה ישירה (WebADB)</span><span data-l="en">Connect USB &amp; Install Directly (WebADB)</span>
-      </a>
+
+      <nav class="mk-nav-links" id="nav-links" aria-label="Primary">
+        <a class="mk-nav-link active" href="./">
+          <span data-lang-only="he">בית</span><span data-lang-only="en">Home</span>
+        </a>
+        <a class="mk-nav-link" href="presets/">
+          <span data-lang-only="he">סטודיו פרופילים</span><span data-lang-only="en">Preset Studio</span>
+        </a>
+        <a class="mk-nav-link" href="installer/">
+          <span data-lang-only="he">מתקין WebADB</span><span data-lang-only="en">WebADB Installer</span>
+        </a>
+      </nav>
+
+      <div class="mk-nav-actions">
+        <button class="mk-icon-btn" id="btn-theme" type="button" aria-label="Toggle theme" title="Theme">
+          <svg id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <svg id="icon-sun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-15.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-15.66 6.34 1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        </button>
+        <button class="mk-lang-btn" id="lang-toggle" type="button" lang="en">English</button>
+        <button class="mk-icon-btn mk-mobile-toggle" id="btn-mobile-menu" type="button" aria-label="Menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
     </div>
-    <p class="small">
-      <span data-l="he">חינם לגמרי · גרסה v1.4.0 · אנדרואיד 7.0 ומעלה · לפני ההתקנה כדאי לקרוא את <a href="#install">הוראות ההתקנה</a></span>
-      <span data-l="en">Completely free · v1.4.0 · Android 7.0 and up · Please read the <a href="#install">install guide</a> first</span>
-    </p>
-  </div>
-</div>
+  </header>
 
-<main id="main">
+  <main class="mk-container">
+    <!-- Hero -->
+    <section class="mk-hero-surface lp-hero">
+      <div>
+        <div class="lp-eyebrow">
+          <span>●</span>
+          <span data-lang-only="he">גרסה v1.3.0 · חינם לגמרי · ללא שרתים</span>
+          <span data-lang-only="en">v1.3.0 · Completely Free · Zero Servers</span>
+        </div>
+        <h1>
+          <span data-lang-only="he">סינון ונעילה חכמה לאנדרואיד — בשליטה מלאה שלכם</span>
+          <span data-lang-only="en">Clean, reliable Android filtering — fully in your control</span>
+        </h1>
+        <p class="mk-hero-sub lp-hero-lead">
+          <span data-lang-only="he">מיקוד מגנה על הטלפון עם Device Owner אמיתי, חנות אפליקציות כשרה מהמאגר הציבורי וסינון DNS מקומי. בלי מנויים, בלי חשבון ובלי שרת חיצוני.</span>
+          <span data-lang-only="en">Mikud protects Android devices with true Device Owner locks, a curated Store powered by public mirrors, and on-device DNS filtering. No accounts, no subscriptions, no servers.</span>
+        </p>
+        <div class="lp-cta-row">
+          <a class="mk-btn mk-btn-primary mk-btn-lg" href="installer/">
+            <span data-lang-only="he">התקנה מהדפדפן (WebADB)</span>
+            <span data-lang-only="en">WebADB Installer (Recommended)</span>
+          </a>
+          <a class="mk-btn mk-btn-tonal mk-btn-lg" href="presets/">
+            <span data-lang-only="he">בניית פרופיל מותאם</span>
+            <span data-lang-only="en">Preset Studio</span>
+          </a>
+          <a class="mk-btn mk-btn-outline mk-btn-lg" href="installer/downloads/mikud.apk" download="mikud.apk">
+            <span data-lang-only="he">הורדת APK</span>
+            <span data-lang-only="en">Download APK</span>
+          </a>
+        </div>
+        <div class="lp-hero-meta">
+          <span data-lang-only="he">אנדרואיד 7.0 עד 17 · עברית ואנגלית · מתאים גם למסכים קטנים (כמו Qin F21)</span>
+          <span data-lang-only="en">Android 7.0–17 · Hebrew &amp; English · Optimized for small phones too (e.g. Qin F21)</span>
+        </div>
+      </div>
 
-<!-- WHAT IT DOES -->
-<section id="features" aria-labelledby="h-features">
-  <div class="wrap">
-    <h2 id="h-features"><span data-l="he">מה מיקוד עושה</span><span data-l="en">What Mikud does</span></h2>
-    <p class="lead">
-      <span data-l="he">מיקוד מותקנת כ"מנהלת המכשיר" (Device Owner) – ההרשאה החזקה ביותר שאנדרואיד נותן לאפליקציה. כך היא מגינה על הטלפון בשלוש שכבות שעובדות במקביל: הגדרות המערכת, סינון הרשת (DNS מקומי), ומה שמוצג על המסך.</span>
-      <span data-l="en">Mikud is installed as the phone's "Device Owner" – the strongest permission Android gives an app. This lets it protect the phone in three layers side by side: system settings, local DNS network filtering, and on-screen protection.</span>
-    </p>
-    <ul class="cards">
-      <li class="card">
-        <h3><span data-l="he">שלושה פרופילים מלאים</span><span data-l="en">Three complete profiles</span></h3>
-        <p><span data-l="he">בלי אינטרנט בכלל, אינטרנט רק לאפליקציות נבחרות, או אינטרנט מסונן מלא דרך מסנן DNS מקומי – הכול עם תקופת חסד של 3 ימים להתקנה ראשונית.</span><span data-l="en">No internet at all, internet for selected apps only, or full filtered internet through the local DNS filter – plus a 3-day grace period for initial setup.</span></p>
-      </li>
-      <li class="card">
-        <h3><span data-l="he">משמר בטוח ל-Google Play</span><span data-l="en">Safe Play Store Guard</span></h3>
-        <p><span data-l="he">התקנה ועדכון של אפליקציות מאושרות בלבד מתוך Google Play – ללא תמונות, ללא סרטונים וללא מסכי חסימה שמפריעים לשימוש, ועם יציאה מיידית בניסיון לעזוב את דף האפליקציה.</span><span data-l="en">Install and update approved apps from Google Play only – with no images, no videos and no obstructive overlays, plus immediate exit if you navigate away from the app listing.</span></p>
-      </li>
-      <li class="card">
-        <h3><span data-l="he">Chrome מנוהל וחסימת עוזר/Gemini</span><span data-l="en">Managed Chrome & Assistant guard</span></h3>
-        <p><span data-l="he">מדיניות מובנית ל-Chrome (חיפוש בטוח, חסימת גלישה בסתר, ביטול DoH ורשימת דומיינים) וחסימת שכבה 3 לעוזר של Google, Gemini, Circle to Search, Lens ו-Bixby.</span><span data-l="en">Built-in Chrome enterprise policies (SafeSearch, no incognito, DoH off, allow/block lists) and Layer-3 blocking for Google Assistant, Gemini, Circle to Search, Lens and Bixby.</span></p>
-      </li>
-      <li class="card">
-        <h3><span data-l="he">סינון מדיה ב-WhatsApp, Spotify, Maps וקניות</span><span data-l="en">Media filters: WhatsApp, Spotify, Maps & Shopping</span></h3>
-        <p><span data-l="he">מתגים נפרדים לחסימת קישורי קבוצות ומדיה/וידאו/GIF ב-WhatsApp (כולל ניקוי תיקיות אוטומטי), תמונות/Canvas ב-Spotify, תמונות ו-Street View ב-Maps, ומדיה ב-SHEIN וב-AliExpress.</span><span data-l="en">Separate toggles for WhatsApp group links and media/video/GIF (including automatic folder cleanup), Spotify cover/Canvas art, Maps photos and Street View, plus SHEIN and AliExpress media.</span></p>
-      </li>
-      <li class="card">
-        <h3><span data-l="he">רשימות HaGeZi וסימן מים מותאם</span><span data-l="en">HaGeZi blocklists & custom watermark</span></h3>
-        <p><span data-l="he">סינון מקומי מבוסס רשימות HaGeZi לפי קטגוריות (עקיפת DoH/VPN, תוכן לא הולם, הימורים/הונאות, פרסומות) וסימן מים על המסך ב-3 סגנונות, 4 פינות ושקיפות לבחירה.</span><span data-l="en">Local DNS filtering with HaGeZi category lists (DoH/VPN bypass, NSFW, gambling/scams, ads) and an on-screen watermark with 3 styles, 4 corners and adjustable opacity.</span></p>
-      </li>
-      <li class="card">
-        <h3><span data-l="he">הגנת PIN ושחרור SOS חתום אופליין</span><span data-l="en">PIN protection & offline signed SOS</span></h3>
-        <p><span data-l="he">קוד PIN מוגן ב-PBKDF2 (120,000 חזרות) ונעילה חסינת שינוי שעה/אתחול. בחירום ניתן לשחרר דרך אתגר-תגובה חתום Ed25519 (<code>MSOS1C:</code> / <code>MSOS1R:</code>) – ללא שרת וללא סיסמת מאסטר משותפת.</span><span data-l="en">PBKDF2-protected PIN (120,000 iterations) with clock- and reboot-resistant lockout. In emergencies, release via offline Ed25519 challenge-response (<code>MSOS1C:</code> / <code>MSOS1R:</code>) with zero shared master passwords.</span></p>
-      </li>
-    </ul>
-  </div>
-</section>
+      <div class="lp-hero-visual" aria-hidden="true">
+        <div class="lp-phone-frame">
+          <div class="lp-phone-header">
+            <strong>Mikud</strong>
+            <span class="mk-pill mk-pill-ok">Active</span>
+          </div>
+          <div class="lp-phone-body">
+            <div class="lp-phone-stat">
+              <span data-lang-only="he">פרופיל פעיל</span><span data-lang-only="en">Active profile</span>
+              <strong data-lang-only="he">כשר מהדרין</strong><strong data-lang-only="en">Kosher Strict</strong>
+            </div>
+            <div class="lp-phone-stat">
+              <span data-lang-only="he">דפדפנים ו-Play</span><span data-lang-only="en">Browsers &amp; Play</span>
+              <span class="mk-pill mk-pill-ok" data-lang-only="he">חסומים</span><span class="mk-pill mk-pill-ok" data-lang-only="en">Blocked</span>
+            </div>
+            <div class="lp-phone-stat">
+              <span data-lang-only="he">חנות Mikud</span><span data-lang-only="en">Mikud Store</span>
+              <strong class="ltr">Public Mirrors</strong>
+            </div>
+            <div class="lp-phone-stat">
+              <span data-lang-only="he">שרת חיצוני</span><span data-lang-only="en">Cloud server</span>
+              <strong data-lang-only="he">ללא (100% מקומי)</strong><strong data-lang-only="en">None (100% local)</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
-<!-- PRIVACY -->
-<section id="privacy" aria-labelledby="h-privacy">
-  <div class="wrap">
-    <h2 id="h-privacy"><span data-l="he">פרטיות</span><span data-l="en">Privacy</span></h2>
-    <ul class="checks">
-      <li><span data-l="he"><strong>הכול נשאר בטלפון.</strong> ההגדרות, הרשימות וקוד ה-PIN שמורים מוצפנים רק במכשיר.</span><span data-l="en"><strong>Everything stays on the phone.</strong> Settings, lists and the PIN are stored encrypted only on the device.</span></li>
-      <li><span data-l="he"><strong>בלי חשבון ובלי הרשמה.</strong> לא צריך אימייל, מספר טלפון או סיסמה.</span><span data-l="en"><strong>No account, no sign-up.</strong> No email, phone number or password needed.</span></li>
-      <li><span data-l="he"><strong>בלי שרת.</strong> אין למיקוד שרת משלה, ואין שליטה מרחוק.</span><span data-l="en"><strong>No server.</strong> Mikud has no server of its own and no remote control.</span></li>
-      <li><span data-l="he"><strong>בלי איסוף מידע.</strong> אין פרסומות, אין סטטיסטיקות ואין מעקב.</span><span data-l="en"><strong>No data collection.</strong> No ads, no analytics, no tracking.</span></li>
-    </ul>
-    <div class="note">
-      <span data-l="he"><strong>הפנייה היחידה לרשת</strong>רק אם תפעילו במפורש את בדיקת העדכונים או עדכון רשימות HaGeZi, מיקוד תוריד רשימה/גרסה ציבורית ללא שליחת שום פרט מזהה עליכם. אפשר לכבות הכול בהגדרות.</span>
-      <span data-l="en"><strong>Optional network calls only</strong>Only if you explicitly enable update checks or HaGeZi list updates will Mikud fetch public lists or release metadata, sending zero identifying information. Everything can be turned off in settings.</span>
-    </div>
-  </div>
-</section>
+    <!-- 3-Step Quick-Start -->
+    <section class="lp-section">
+      <div class="lp-section-head">
+        <h2>
+          <span data-lang-only="he">התקנה ב-3 צעדים פשוטים</span>
+          <span data-lang-only="en">Install in 3 simple steps</span>
+        </h2>
+        <p>
+          <span data-lang-only="he">אין צורך בידע טכני או ב-ADB במחשב — הכול עובד ישר מתוך Chrome או Edge.</span>
+          <span data-lang-only="en">No command line or technical setup required — everything runs right inside Chrome or Edge.</span>
+        </p>
+      </div>
+      <div class="lp-steps">
+        <div class="mk-card lp-step-card">
+          <span class="lp-step-num">1</span>
+          <h3>
+            <span data-lang-only="he">בחרו: רגיל או פריסט אישי</span>
+            <span data-lang-only="en">Optional: Build a preset</span>
+          </h3>
+          <p>
+            <span data-lang-only="he">אפשר להתקין רגיל (והטלפון ישאל איזה פרופיל לבחור) או לבנות מראש קובץ .mikud כולל אפליקציות וקוד PIN.</span>
+            <span data-lang-only="en">Install standard (phone asks which profile to apply after PIN) or customize a .mikud file in Preset Studio.</span>
+          </p>
+        </div>
+        <div class="mk-card lp-step-card">
+          <span class="lp-step-num">2</span>
+          <h3>
+            <span data-lang-only="he">הפעילו ניפוי USB וחברו כבל</span>
+            <span data-lang-only="en">Enable USB Debugging &amp; plug in</span>
+          </h3>
+          <p>
+            <span data-lang-only="he">המתקין כולל הוראות ברורות ל-Samsung, Xiaomi, Pixel ו-Qin F21 ומאתר לבד את מצב המכשיר.</span>
+            <span data-lang-only="en">Our installer guides you for Samsung, Xiaomi, Pixel &amp; Qin F21 and checks accounts/owner state automatically.</span>
+          </p>
+        </div>
+        <div class="mk-card lp-step-card">
+          <span class="lp-step-num">3</span>
+          <h3>
+            <span data-lang-only="he">לחצו «התקן» והמתינו ~30 שניות</span>
+            <span data-lang-only="en">Click Install &amp; wait ~30 s</span>
+          </h3>
+          <p>
+            <span data-lang-only="he">המתקין מתקין את Mikud, מפעיל Device Owner, מעניק הרשאות, ומחיל אוטומטית את הפריסט אם נבחר.</span>
+            <span data-lang-only="en">WebADB installs Mikud, activates Device Owner, grants permissions, and applies your .mikud preset &amp; PIN if selected.</span>
+          </p>
+        </div>
+      </div>
+    </section>
 
-<!-- REQUIREMENTS -->
-<section id="requirements" aria-labelledby="h-req">
-  <div class="wrap">
-    <h2 id="h-req"><span data-l="he">מה צריך</span><span data-l="en">Requirements</span></h2>
-    <ul class="checks">
-      <li><span data-l="he">טלפון אנדרואיד בגרסה <strong>7.0 ומעלה</strong>.</span><span data-l="en">An Android phone running <strong>Android 7.0 or newer</strong>.</span></li>
-      <li><span data-l="he">אחת מהאפשרויות: טלפון <strong>אחרי איפוס להגדרות יצרן</strong> (קוד QR), <strong>או</strong> דפדפן Chrome/Edge עם כבל USB (WebADB), <strong>או</strong> קובץ <code>Mikud-Installer.cmd</code> ב-Windows, <strong>או</strong> ניפוי באגים אלחוטי באנדרואיד 11+.</span><span data-l="en">One of these: a <strong>factory-reset phone</strong> (QR code), <strong>or</strong> desktop Chrome/Edge with a USB cable (WebADB), <strong>or</strong> Windows <code>Mikud-Installer.cmd</code>, <strong>or</strong> Wireless debugging on Android 11+.</span></li>
-      <li><span data-l="he">כרבע שעה פנויה, וסוללה טעונה לפחות למחצה.</span><span data-l="en">About 15 minutes, and a battery that's at least half charged.</span></li>
-    </ul>
-    <div class="note warn">
-      <span data-l="he"><strong>חשוב לדעת מראש</strong>איפוס להגדרות יצרן מוחק את כל מה שיש בטלפון. גבו תמונות, אנשי קשר וקבצים לפני שמתחילים.</span>
-      <span data-l="en"><strong>Good to know first</strong>A factory reset erases everything on the phone. Back up photos, contacts and files before you start.</span>
-    </div>
-  </div>
-</section>
-
-<!-- INSTALL -->
-<section id="install" aria-labelledby="h-install">
-  <div class="wrap">
-    <h2 id="h-install"><span data-l="he">התקנה צעד אחר צעד</span><span data-l="en">Step-by-step install</span></h2>
-    <p class="lead">
-      <span data-l="he">יש ארבע דרכים להתקין, וכולן מגיעות לאותה תוצאה: מיקוד מותקנת כמנהלת המכשיר. בחרו את הדרך הנוחה לכם.</span>
-      <span data-l="en">There are four ways to install, and they all end the same way: Mikud set up as the Device Owner. Pick whichever is easiest for you.</span>
-    </p>
-
-    <details class="method" open>
-      <summary>
-        <span data-l="he">דרך 1: קוד QR בהפעלה הראשונה (מחולל אופליין)</span><span data-l="en">Method 1: QR code at first start (offline generator)</span>
-        <span class="badge"><span data-l="he">מומלץ</span><span data-l="en">Recommended</span></span>
-      </summary>
-      <div class="method-body">
-        <p><span data-l="he">הדרך הפשוטה ביותר, בלי מחשב. מתאימה לטלפון חדש או לטלפון שאופס להגדרות יצרן.</span><span data-l="en">The simplest way, no computer needed. For a new phone or one that has been factory reset.</span></p>
-        <ol class="steps">
-          <li><span data-l="he">אפסו את הטלפון להגדרות יצרן (או הוציאו טלפון חדש מהקופסה) והדליקו אותו.</span><span data-l="en">Factory reset the phone (or take a new one out of the box) and turn it on.</span></li>
-          <li><span data-l="he">במסך הפתיחה הראשון ("ברוכים הבאים" / "Welcome") <strong>הקישו 6 פעמים ברצף</strong> על אותו מקום ריק במסך.</span><span data-l="en">On the very first screen ("Welcome"), <strong>tap 6 times in a row</strong> on the same empty spot.</span></li>
-          <li><span data-l="he">ייפתח סורק QR. אם תתבקשו להתחבר ל-Wi-Fi – התחברו.</span><span data-l="en">A QR scanner opens. If you're asked to connect to Wi-Fi, go ahead.</span></li>
-          <li><span data-l="he">סרקו את הקוד שמופיע כאן למטה. הטלפון יוריד את מיקוד ויתקין אותה לבד.</span><span data-l="en">Scan the code below. The phone downloads Mikud and installs it by itself.</span></li>
-          <li><span data-l="he">המשיכו בהגדרת הטלפון כרגיל. בסוף מיקוד תיפתח ותבקש מכם לבחור קוד PIN.</span><span data-l="en">Continue setting up the phone as usual. At the end Mikud opens and asks you to choose a PIN.</span></li>
-        </ol>
-
-        <figure class="qr-figure">
-          <div id="qr-live" class="qr-live"><img src="assets/provisioning-qr.svg" width="240" height="240" alt="Mikud QR"></div>
-          <figcaption><span data-l="he">סורקים מהטלפון שמתקינים בו את מיקוד</span><span data-l="en">Scan it from the phone you are setting up</span></figcaption>
-        </figure>
-
-        <div class="qr-gen">
-          <label for="qr-apk-url">
-            <span data-l="he">כתובת הורדת <code>mikud.apk</code> בתוך ה-QR (מתעדכן בזמן אמת אופליין):</span>
-            <span data-l="en"><code>mikud.apk</code> download URL inside the QR (updates live offline):</span>
-          </label>
-          <input id="qr-apk-url" class="qr-url-input" type="url" value="https://locksuite.github.io/Mikud/installer/downloads/mikud.apk">
-          <div class="qr-controls">
-            <button type="button" class="btn-chip" id="qr-preset-gh"><span data-l="he">GitHub Release</span><span data-l="en">GitHub Release</span></button>
-            <button type="button" class="btn-chip" id="qr-preset-self"><span data-l="he">כתובת עצמית (דף זה)</span><span data-l="en">Self-hosted (this page)</span></button>
-            <button type="button" class="btn-chip" id="qr-download-svg"><span data-l="he">הורדת SVG</span><span data-l="en">Download SVG</span></button>
-            <label class="qr-check">
-              <input type="checkbox" id="qr-use-pkg-checksum">
-              <span data-l="he">השתמש ב-<code>PACKAGE_CHECKSUM</code></span>
-              <span data-l="en">Use <code>PACKAGE_CHECKSUM</code></span>
-            </label>
+    <!-- 2 Tracks / 6 Selectable Profiles -->
+    <section class="lp-section" id="profiles">
+      <div class="lp-section-head">
+        <h2>
+          <span data-lang-only="he">2 מסלולים · 6 פרופילים ברורים</span>
+          <span data-lang-only="en">2 tracks · 6 clear profiles</span>
+        </h2>
+        <p>
+          <span data-lang-only="he">בחרו בדיוק את רמת הפתיחות שמתאימה לכם. אפשר להחליף פרופיל בכל עת מתוך הפאנל.</span>
+          <span data-lang-only="en">Choose the exact balance of protection and access you need. Switch profiles anytime inside the dashboard.</span>
+        </p>
+      </div>
+      <div class="lp-track-grid">
+        <div class="mk-card">
+          <div class="lp-track-head">
+            <h3><span data-lang-only="he">מסלול 1: התקנה פתוחה (APK)</span><span data-lang-only="en">Track 1: Open Installs (APK)</span></h3>
+            <span class="mk-pill mk-pill-warn" data-lang-only="he">גמיש</span>
+            <span class="mk-pill mk-pill-warn" data-lang-only="en">Flexible</span>
+          </div>
+          <div class="lp-profile-list">
+            <div class="lp-profile-item">
+              <div class="lp-profile-item-top">
+                <strong><span data-lang-only="he">ללא אינטרנט</span><span data-lang-only="en">No Internet</span></strong>
+                <span class="mk-pill mk-pill-danger" data-lang-only="he">אופליין</span><span class="mk-pill mk-pill-danger" data-lang-only="en">Offline</span>
+              </div>
+              <p><span data-lang-only="he">שיחות, SMS ואפליקציות מקומיות בלבד.</span><span data-lang-only="en">Calls, SMS and offline apps only.</span></p>
+            </div>
+            <div class="lp-profile-item">
+              <div class="lp-profile-item-top">
+                <strong><span data-lang-only="he">אפליקציות נבחרות</span><span data-lang-only="en">Selected Apps Only</span></strong>
+                <span class="mk-pill mk-pill-warn" data-lang-only="he">רשימה לבנה</span><span class="mk-pill mk-pill-warn" data-lang-only="en">Allowlist</span>
+              </div>
+              <p><span data-lang-only="he">רק האפליקציות שאתם מאשרים מקבלות אינטרנט.</span><span data-lang-only="en">Only apps you explicitly pick get internet access.</span></p>
+            </div>
           </div>
         </div>
 
-        <details style="margin-top:.85rem">
-          <summary><span data-l="he">למתקדמים: תוכן ה-JSON שבתוך קוד ה-QR</span><span data-l="en">Advanced: JSON payload inside the QR code</span></summary>
-          <div class="codebox"><pre><code id="qr-json-code">{
-  "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": "org.mikud.app/.receiver.MikudAdminReceiver",
-  "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": "https://locksuite.github.io/Mikud/installer/downloads/mikud.apk",
-  "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": "BM89bZZW32eeu9LaHYEwbH6CbWPiIMFIAPj1mcHys9E",
-  "android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED": true
-}</code></pre></div>
+        <div class="mk-card">
+          <div class="lp-track-head">
+            <h3><span data-lang-only="he">מסלול 2: חנות Mikud נעולה</span><span data-lang-only="en">Track 2: Locked Mikud Store</span></h3>
+            <span class="mk-pill mk-pill-ok" data-lang-only="he">מומלץ</span>
+            <span class="mk-pill mk-pill-ok" data-lang-only="en">Recommended</span>
+          </div>
+          <div class="lp-profile-list">
+            <div class="lp-profile-item">
+              <div class="lp-profile-item-top">
+                <strong><span data-lang-only="he">כשר (מהדרין)</span><span data-lang-only="en">Kosher</span></strong>
+                <span class="mk-pill mk-pill-acc" data-lang-only="he">מומלץ · 10</span><span class="mk-pill mk-pill-acc" data-lang-only="en">Popular · 10</span>
+              </div>
+              <p><span data-lang-only="he">סידור, לוח עברי, זמנים, מזג אוויר, PDF, מקלדת, Musicolet, תהילים, קבצים ותרגום.</span><span data-lang-only="en">10 essential kosher apps (Siddur, HebDate, Zmanim, Weather, PDF, Gboard, Musicolet, Tehillim, ZArchiver &amp; Translate).</span></p>
+            </div>
+            <div class="lp-profile-item">
+              <div class="lp-profile-item-top">
+                <strong><span data-lang-only="he">כשר + ניווט / מוזיקה</span><span data-lang-only="en">Kosher + Nav / Music</span></strong>
+                <span class="mk-pill mk-pill-ok" data-lang-only="he">מודולרי</span><span class="mk-pill mk-pill-ok" data-lang-only="en">Modular</span>
+              </div>
+              <p><span data-lang-only="he">הוסיפו ניווט (9 אפליקציות: Waze, Moovit, Uber ועוד) ו/או מוזיקה יהודית (Zing, Jusic, 24Six).</span><span data-lang-only="en">Add Navigation (+9 apps: Waze, Moovit, Uber, etc.) and/or Jewish Music (+3: Zing, Jusic, 24Six).</span></p>
+            </div>
+            <div class="lp-profile-item">
+              <div class="lp-profile-item-top">
+                <strong><span data-lang-only="he">מלא (עם או בלי וואטסאפ)</span><span data-lang-only="en">Complete (± WhatsApp)</span></strong>
+                <span class="mk-pill mk-pill-ok" data-lang-only="he">28–29</span><span class="mk-pill mk-pill-ok" data-lang-only="en">28–29</span>
+              </div>
+              <p><span data-lang-only="he">כשר + ניווט + מוזיקה + Gmail, Chat, Drive, Keep, Meet, Find Hub + בחירה ל-WhatsApp (סטטוס וערוצים חסומים).</span><span data-lang-only="en">Adds Gmail, Chat, Drive, Keep, Meet &amp; Find Hub — plus optional WhatsApp with Status &amp; Channels blocked.</span></p>
+            </div>
+            <div class="lp-profile-item">
+              <div class="lp-profile-item-top">
+                <strong><span data-lang-only="he">חנות בהתאמה אישית</span><span data-lang-only="en">Custom Store</span></strong>
+                <span class="mk-pill mk-pill-muted" data-lang-only="he">בחירה ידנית</span><span class="mk-pill mk-pill-muted" data-lang-only="en">Hand-picked</span>
+              </div>
+              <p><span data-lang-only="he">אתם בוחרים בדיוק אילו אפליקציות יופיעו בחנות — כולל קטלוג ארגנטינה.</span><span data-lang-only="en">Hand-pick the exact apps offered inside Mikud Store — including the Argentina catalog.</span></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Preset Studio CTA -->
+    <section class="lp-section">
+      <div class="mk-hero-surface lp-studio-banner">
+        <div>
+          <h2>
+            <span data-lang-only="he">רוצים להכין מראש מכשיר מוכן לגמרי?</span>
+            <span data-lang-only="en">Want to pre-configure a phone before plugging it in?</span>
+          </h2>
+          <p class="mk-hero-sub">
+            <span data-lang-only="he">פתחו את סטודיו הפרופילים, בחרו אפליקציות (כולל קטלוג ארגנטינה: Ajdut Kosher, Iahadut HaTorah, Mercado Pago, Ualá ועוד), הגדירו PIN מוצפן והתקינו הכול בלחיצה אחת.</span>
+            <span data-lang-only="en">Open Preset Studio to customize restrictions, Store apps (incl. Argentina: Ajdut Kosher, Iahadut HaTorah, Mercado Pago, Ualá &amp; more), and embed a PBKDF2-hashed admin PIN in one signed .mikud file.</span>
+          </p>
+        </div>
+        <a class="mk-btn mk-btn-primary mk-btn-lg" href="presets/">
+          <span data-lang-only="he">פתח סטודיו פרופילים</span>
+          <span data-lang-only="en">Open Preset Studio</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="lp-section">
+      <div class="lp-section-head">
+        <h2><span data-lang-only="he">מה כלול ב-Mikud</span><span data-lang-only="en">What’s inside Mikud</span></h2>
+      </div>
+      <div class="lp-features">
+        <div class="mk-card lp-feature">
+          <span class="lp-feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg></span>
+          <h3><span data-lang-only="he">חנות Mikud עצמאית</span><span data-lang-only="en">Standalone Mikud Store</span></h3>
+          <p><span data-lang-only="he">הורדות ועדכונים ממאגרים ציבוריים (APKPure, F-Droid, IzzyOnDroid, Aptoide) — ללא Google Play.</span><span data-lang-only="en">Downloads &amp; updates from public mirrors (APKPure, F-Droid, IzzyOnDroid, Aptoide) — no Google Play.</span></p>
+        </div>
+        <div class="mk-card lp-feature">
+          <span class="lp-feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 5v6c0 5.5 3.4 9.7 8 11 4.6-1.3 8-5.5 8-11V5l-8-3Z"/></svg></span>
+          <h3><span data-lang-only="he">חסימת דפדפנים ו-WebView</span><span data-lang-only="en">Browser &amp; WebView Lock</span></h3>
+          <p><span data-lang-only="he">משבית דפדפנים מלאים ומזהה אוטומטית דפדפנים פנימיים בתוך אפליקציות.</span><span data-lang-only="en">Suspends browsers and detects embedded in-app webviews automatically.</span></p>
+        </div>
+        <div class="mk-card lp-feature">
+          <span class="lp-feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 12h6M12 9v6"/></svg></span>
+          <h3><span data-lang-only="he">קטלוג ארגנטינה וישראל</span><span data-lang-only="en">Israel &amp; Argentina Catalog</span></h3>
+          <p><span data-lang-only="he">בנקים, תחבורה, בריאות ויהדות מישראל + קטלוג אופציונלי מלא לארגנטינה (Ajdut Kosher, Mercado Pago ועוד).</span><span data-lang-only="en">Israeli essentials plus an opt-in Argentina category (Ajdut Kosher, Mercado Pago, Ualá, DiDi &amp; more).</span></p>
+        </div>
+        <div class="mk-card lp-feature">
+          <span class="lp-feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg></span>
+          <h3><span data-lang-only="he">פרטיות מלאה · ללא שרת</span><span data-lang-only="en">Zero Server Privacy</span></h3>
+          <p><span data-lang-only="he">אין טלמטריה, אין חשבון ואין שרת של מפתחים. הכול פועל ישירות על הטלפון.</span><span data-lang-only="en">No telemetry, no accounts, no remote backend. Everything runs locally on your device.</span></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Install Methods + QR Generator -->
+    <section class="lp-section" id="install">
+      <div class="lp-section-head">
+        <h2><span data-lang-only="he">4 דרכים להתקנה</span><span data-lang-only="en">4 ways to install</span></h2>
+      </div>
+      <div class="lp-methods">
+        <div class="mk-card lp-method-card">
+          <span class="mk-pill mk-pill-ok" style="align-self:flex-start;" data-lang-only="he">מומלץ</span>
+          <span class="mk-pill mk-pill-ok" style="align-self:flex-start;" data-lang-only="en">Recommended</span>
+          <h3>WebADB</h3>
+          <p><span data-lang-only="he">הדרך הקלה ביותר — ישירות מהדפדפן, כולל תמיכה בפריסט .mikud ו-PIN.</span><span data-lang-only="en">Easiest way — right from Chrome/Edge, supports custom .mikud presets &amp; PIN.</span></p>
+          <a class="mk-btn mk-btn-primary mk-btn-sm" href="installer/" style="margin-top:auto;">
+            <span data-lang-only="he">פתח מתקין</span><span data-lang-only="en">Open Installer</span>
+          </a>
+        </div>
+        <div class="mk-card lp-method-card">
+          <h3><span data-lang-only="he">סקריפט Windows</span><span data-lang-only="en">Windows Script</span></h3>
+          <p><span data-lang-only="he">למחשבי Windows עם הורדה אוטומטית של platform-tools.</span><span data-lang-only="en">One-file CMD helper that handles ADB automatically on Windows.</span></p>
+          <a class="mk-btn mk-btn-outline mk-btn-sm" href="https://raw.githubusercontent.com/Locksuite/Mikud/main/installer/Mikud-Installer.cmd" target="_blank" rel="noopener" style="margin-top:auto;">Mikud-Installer.cmd</a>
+        </div>
+        <div class="mk-card lp-method-card">
+          <h3><span data-lang-only="he">סריקת QR (מכשיר נקי)</span><span data-lang-only="en">QR Provisioning</span></h3>
+          <p><span data-lang-only="he">למכשיר לאחר איפוס יצרן — 6 הקשות במסך הפתיחה.</span><span data-lang-only="en">After factory reset, tap the welcome screen 6 times and scan below.</span></p>
+          <a class="mk-btn mk-btn-tonal mk-btn-sm" href="#qr-section" style="margin-top:auto;">
+            <span data-lang-only="he">יצירת QR</span><span data-lang-only="en">Open QR Tool</span>
+          </a>
+        </div>
+        <div class="mk-card lp-method-card">
+          <h3><span data-lang-only="he">ADB ידני</span><span data-lang-only="en">Manual ADB</span></h3>
+          <div class="codebox" style="margin-top:auto;"><pre><code>adb install -r -g mikud.apk
+adb shell dpm set-device-owner org.mikud.app/.receiver.MikudAdminReceiver</code></pre></div>
+        </div>
+      </div>
+
+      <!-- QR Generator (IDs preserved) -->
+      <div class="mk-card lp-qr-card" id="qr-section">
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <h3 style="margin:0;font-size:1.15rem;">
+            <span data-lang-only="he">מחולל QR לאתחול ראשוני</span>
+            <span data-lang-only="en">QR Provisioning Generator</span>
+          </h3>
+          <div>
+            <label for="qr-apk-url" style="display:block;font-size:0.84rem;font-weight:700;margin-bottom:5px;">
+              <span data-lang-only="he">כתובת ה-APK</span><span data-lang-only="en">APK Download URL</span>
+            </label>
+            <input class="mk-input ltr" id="qr-apk-url" type="url" value="https://locksuite.github.io/Mikud/installer/downloads/mikud.apk" />
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">
+              <button class="mk-btn mk-btn-outline mk-btn-sm" id="qr-preset-self" type="button">Pages URL</button>
+              <button class="mk-btn mk-btn-outline mk-btn-sm" id="qr-preset-gh" type="button">GitHub Release</button>
+            </div>
+          </div>
+          <div>
+            <label for="qr-profile-select" style="display:block;font-size:0.84rem;font-weight:700;margin-bottom:5px;">
+              <span data-lang-only="he">פרופיל התחלתי (אופציונלי)</span><span data-lang-only="en">Initial profile (optional)</span>
+            </label>
+            <select class="mk-select" id="qr-profile-select">
+              <option value="">— Ask on phone after PIN —</option>
+              <option value="kosher_estricto">Kosher (kosher_estricto · 10 apps)</option>
+              <option value="kosher_nivut">Kosher + Navigation (kosher_nivut · 19 apps)</option>
+              <option value="kosher_musica">Kosher + Music (kosher_musica · 13 apps)</option>
+              <option value="kosher_nivut_musica">Kosher + Nav + Music (kosher_nivut_musica · 22 apps)</option>
+              <option value="completo_sin_wa">Complete no WA (completo_sin_wa · 28 apps)</option>
+              <option value="completo">Complete with WA (completo · 29 apps)</option>
+              <option value="tienda_personalizada">Custom Store (tienda_personalizada)</option>
+              <option value="sin_internet">No Internet (sin_internet)</option>
+              <option value="apps_con_internet">Selected Apps Only (apps_con_internet)</option>
+            </select>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;cursor:pointer;">
+            <input type="checkbox" id="qr-use-pkg-checksum" />
+            <span data-lang-only="he">השתמש ב-packageChecksum במקום signatureChecksum</span>
+            <span data-lang-only="en">Use packageChecksum instead of signatureChecksum</span>
+          </label>
+          <div class="codebox"><pre id="qr-json-code"></pre></div>
+        </div>
+        <div class="lp-qr-preview">
+          <div id="qr-live"></div>
+          <button class="mk-btn mk-btn-tonal mk-btn-sm" id="qr-download-svg" type="button">
+            <span data-lang-only="he">הורד SVG</span><span data-lang-only="en">Download SVG</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Verify SHA-256 -->
+    <section class="lp-section" id="verify">
+      <div class="mk-card">
+        <h2 style="margin:0 0 12px;font-size:1.3rem;">
+          <span data-lang-only="he">אימות חתימה ו-SHA-256</span>
+          <span data-lang-only="en">Verify APK integrity &amp; signature</span>
+        </h2>
+        <div class="lp-hash-row">
+          <strong>APK SHA-256</strong>
+          <code id="sha256">ef3054dd877e803b8b8d24b11652ac303c303d596fcd953878e6b69202a03467</code>
+        </div>
+        <div class="lp-hash-row">
+          <strong data-lang-only="he">טביעת אצבע תעודת חתימה (קבועה)</strong>
+          <strong data-lang-only="en">Signing Certificate SHA-256 (fixed)</strong>
+          <code id="cert-sha256">04cf3d6d9656df679ebbd2da1d81306c7e826d63e220c14800f8f599c1f2b3d1</code>
+        </div>
+        <div class="codebox"><pre><code>sha256sum mikud.apk</code></pre></div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="lp-section" id="faq">
+      <div class="lp-section-head">
+        <h2><span data-lang-only="he">שאלות נפוצות</span><span data-lang-only="en">FAQ</span></h2>
+      </div>
+      <div class="lp-faq">
+        <details>
+          <summary><span data-lang-only="he">האם צריך לאפס את המכשיר?</span><span data-lang-only="en">Do I need to factory reset my phone?</span></summary>
+          <p><span data-lang-only="he">ברוב המקרים לא — מתקין WebADB מפעיל Device Owner בלי למחוק קבצים או אפליקציות. אם המכשיר חסום מסיבת אבטחת יצרן, נסו להסיר זמנית חשבונות Google או להשתמש ב-QR.</span><span data-lang-only="en">Usually no — WebADB can activate Device Owner without wiping your data. On patched firmwares where the OS blocks it, temporarily removing accounts or using QR provisioning works reliably.</span></p>
+        </details>
+        <details>
+          <summary><span data-lang-only="he">האם המידע או ה-PIN נשלחים לשרת כלשהו?</span><span data-lang-only="en">Is my preset or PIN ever uploaded?</span></summary>
+          <p><span data-lang-only="he">לא. סטודיו הפרופילים ומתקין WebADB רצים 100% מקומית בדפדפן. ה-PIN מוצפן עם PBKDF2-HMAC-SHA256 (120,000 סיבובים) ואינו נשמר כטקסט גלוי.</span><span data-lang-only="en">Never. Both Preset Studio and WebADB Installer run 100% locally in your browser. Any admin PIN is PBKDF2-HMAC-SHA256 hashed (120,000 rounds) and never stored in plain text.</span></p>
+        </details>
+        <details>
+          <summary><span data-lang-only="he">האם זה עובד על מסכים קטנים כמו Qin F21?</span><span data-lang-only="en">Does it work well on small phones like Qin F21?</span></summary>
+          <p><span data-lang-only="he">כן! ב-Mikud יש התאמת ממשק אוטומטית למסכים קטנים (דיאלוגים גלילים, שורות קומפקטיות וכפתורים ברורים) בלי לשנות את העיצוב בטלפונים רגילים.</span><span data-lang-only="en">Yes! Mikud includes responsive compact layouts (scrollable dialogs, tight spacing, clean controls) specifically tuned for 320×426 dp screens without altering regular phones.</span></p>
         </details>
       </div>
-    </details>
+    </section>
+  </main>
 
-    <details class="method">
-      <summary>
-        <span data-l="he">דרך 2: מתקין דפדפן WebADB (ללא התקנת תוכנות)</span><span data-l="en">Method 2: WebADB Browser Installer (no software install)</span>
-        <span class="badge"><span data-l="he">קל</span><span data-l="en">Easy</span></span>
-      </summary>
-      <div class="method-body">
-        <p><span data-l="he">קובץ <code>mikud.apk</code> כבר מוכן בתוך הדף: פשוט מחברים את הטלפון ב-USB ולוחצים התקנה (אין צורך להעלות קובץ ידנית). עובד ב-Chrome או Edge במחשב (Windows / Mac / Linux), כולל בדיקה חיה של חשבונות ופרופילים נוספים, הנחיות Xiaomi/Samsung, פתיחת הגדרות חשבונות בלחיצה ובדיקה אוטומטית כל 3 שניות.</span><span data-l="en"><code>mikud.apk</code> is already ready inside the page: just connect the phone via USB and click Install (no manual APK upload required). Works in desktop Chrome or Edge (Windows / Mac / Linux), with live account/user detection, Xiaomi/Samsung tips, 1-click Account Settings button and 3-second auto-polling.</span></p>
-        <p><a class="btn-download" href="./installer/" style="font-size:1.02rem;padding:.7rem 1.35rem;min-height:46px"><span data-l="he">פתיחת מתקין WebADB →</span><span data-l="en">Open WebADB Installer →</span></a></p>
+  <footer class="mk-footer">
+    <div class="mk-container mk-footer-inner">
+      <span><span data-lang-only="he">Mikud — חינם, קוד פתוח וללא שרתים.</span><span data-lang-only="en">Mikud — free, open-source, zero servers.</span></span>
+      <div class="mk-footer-links">
+        <a href="presets/"><span data-lang-only="he">סטודיו פרופילים</span><span data-lang-only="en">Preset Studio</span></a>
+        <a href="installer/"><span data-lang-only="he">מתקין WebADB</span><span data-lang-only="en">WebADB Installer</span></a>
+        <a href="https://github.com/Locksuite/Mikud" target="_blank" rel="noopener">GitHub</a>
       </div>
-    </details>
-
-    <details class="method">
-      <summary><span data-l="he">דרך 3: מחשב עם ADB או מתקין Windows (.cmd)</span><span data-l="en">Method 3: Computer with ADB or Windows installer (.cmd)</span></summary>
-      <div class="method-body">
-        <p><span data-l="he">ב-Windows ניתן להריץ ישירות את <code>installer/Mikud-Installer.cmd</code> עם ממשק גרפי בעברית/אנגלית, או להשתמש בפקודות ה-ADB הרשמיות בכל מערכת הפעלה:</span><span data-l="en">On Windows you can run <code>installer/Mikud-Installer.cmd</code> (bilingual HE/EN GUI), or run the official ADB commands on any OS:</span></p>
-        <div class="note warn">
-          <span data-l="he"><strong>לפני הכול: מסירים את כל החשבונות</strong>בהגדרות ← חשבונות, הסירו כל חשבון (Google, Samsung, Xiaomi וכו'). אחרי ההתקנה אפשר להוסיף אותם בחזרה.</span>
-          <span data-l="en"><strong>First of all: remove every account</strong>In Settings → Accounts, remove every account (Google, Samsung, Xiaomi, etc.). You can add them back after installing.</span>
-        </div>
-        <ol class="steps">
-          <li><span data-l="he">הפעילו "אפשרויות למפתחים" (7 הקשות על "מספר Build") והפעילו "ניפוי באגים ב-USB".</span><span data-l="en">Enable "Developer options" (tap "Build number" 7 times) and turn on "USB debugging".</span></li>
-          <li><span data-l="he">התקינו את האפליקציה:</span><span data-l="en">Install the APK:</span>
-            <div class="codebox"><pre><code>adb install -r -g mikud.apk</code></pre></div>
-          </li>
-          <li><span data-l="he">הפכו את מיקוד למנהלת המכשיר:</span><span data-l="en">Make Mikud the Device Owner:</span>
-            <div class="codebox"><pre><code>adb shell dpm set-device-owner org.mikud.app/.receiver.MikudAdminReceiver</code></pre></div>
-          </li>
-          <li><span data-l="he">העניקו הרשאות והוסיפו את שירות הנגישות (או השתמשו במתקין WebADB שעושה זאת אוטומטית).</span><span data-l="en">Grant permissions and append the accessibility service (or use the WebADB installer to do this automatically).</span></li>
-        </ol>
-      </div>
-    </details>
-
-    <details class="method">
-      <summary><span data-l="he">דרך 4: ניפוי באגים אלחוטי, בלי מחשב (אנדרואיד 11+)</span><span data-l="en">Method 4: Wireless debugging, no computer (Android 11+)</span></summary>
-      <div class="method-body">
-        <p><span data-l="he">מיקוד יודעת להפעיל את עצמה כמנהלת המכשיר דרך "ניפוי באגים אלחוטי" של אנדרואיד, ישירות מהטלפון על רשת Wi-Fi.</span><span data-l="en">Mikud can make itself Device Owner using Android's built-in "Wireless debugging", directly on the phone over Wi-Fi.</span></p>
-        <ol class="steps">
-          <li><span data-l="he">התחילו מטלפון בלי חשבונות מחובר ל-Wi-Fi, התקינו את <code>mikud.apk</code> והפעילו "אפשרויות למפתחים".</span><span data-l="en">Start on a phone without accounts connected to Wi-Fi, install <code>mikud.apk</code> and enable "Developer options".</span></li>
-          <li><span data-l="he">פתחו את מיקוד ובחרו בהפעלה דרך <strong>ניפוי באגים אלחוטי</strong>. אשרו הצגת התראות.</span><span data-l="en">Open Mikud and choose setup via <strong>Wireless debugging</strong>. Allow notifications.</span></li>
-          <li><span data-l="he">באפשרויות למפתחים הפעילו "ניפוי באגים אלחוטי" ← "התאמת מכשיר באמצעות קוד התאמה".</span><span data-l="en">In Developer options, turn on "Wireless debugging" → "Pair device with pairing code".</span></li>
-          <li><span data-l="he">הקלידו את הקוד בן 6 הספרות בהתראה של מיקוד <strong>בלי לצאת מהמסך</strong>. בסיום בחרו קוד PIN.</span><span data-l="en">Enter the 6-digit code in Mikud's notification <strong>without leaving the screen</strong>. Then choose your PIN.</span></li>
-        </ol>
-      </div>
-    </details>
-
-    <div class="note">
-      <span data-l="he"><strong>אחרי ההתקנה: 3 ימי חסד</strong>מיד אחרי ההתקנה מתחילה תקופת חסד של 3 ימים. בזמן הזה מתקינים ומגדירים את האפליקציות שתצטרכו (דפדפנים חסומים גם בתקופה הזו). כשהיא מסתיימת, בוחרים איזה פרופיל יפעל בטלפון.</span>
-      <span data-l="en"><strong>After installing: a 3-day grace period</strong>Right after installing, a 3-day grace period begins. Use it to install and set up the apps you need (browsers stay blocked during this time too). When it ends, you choose which profile applies to the phone.</span>
     </div>
-  </div>
-</section>
+  </footer>
 
-<!-- HOW TO USE -->
-<section id="usage" aria-labelledby="h-usage">
-  <div class="wrap">
-    <h2 id="h-usage"><span data-l="he">איך משתמשים</span><span data-l="en">How to use</span></h2>
-    <ol class="steps">
-      <li><span data-l="he"><strong>בוחרים קוד PIN.</strong> בפתיחה הראשונה מיקוד מבקשת קוד. רשמו אותו במקום בטוח – אין דרך לשחזר אותו דרך האינטרנט.</span><span data-l="en"><strong>Choose a PIN.</strong> First launch asks for a PIN. Write it down safely – there is no online reset.</span></li>
-      <li><span data-l="he"><strong>מנצלים את 3 ימי החסד.</strong> מתקינים ומגדירים את האפליקציות שצריך: WhatsApp, Waze, אפליקציית הבנק וכל מה שחשוב לכם.</span><span data-l="en"><strong>Use the 3-day grace period.</strong> Install and set up WhatsApp, Waze, banking and whatever else you need.</span></li>
-      <li><span data-l="he"><strong>בוחרים פרופיל.</strong> מתוך שלושת הפרופילים הזמינים (למטה).</span><span data-l="en"><strong>Choose a profile.</strong> Pick from the three available profiles below.</span></li>
-      <li><span data-l="he"><strong>קיצורי חייגן מובנים.</strong> חייגו <code>*#*#64583#*#*</code> לפתיחת מיקוד (גם במצב מוסתר) או <code>*#*#76700#*#*</code> למסך שחרור חירום (SOS).</span><span data-l="en"><strong>Built-in dialer codes.</strong> Dial <code>*#*#64583#*#*</code> to open Mikud (even if hidden) or <code>*#*#76700#*#*</code> for emergency SOS release.</span></li>
-      <li><span data-l="he"><strong>מפעילים את הסינון.</strong> אשרו את חיבור ה-VPN המקומי של אנדרואיד – שום תעבורה לא יוצאת לשרת חיצוני.</span><span data-l="en"><strong>Enable filtering.</strong> Approve Android's local VPN prompt – zero traffic leaves to any external filtering server.</span></li>
-    </ol>
-
-    <h3><span data-l="he">שלושת הפרופילים</span><span data-l="en">The three profiles</span></h3>
-    <ul class="cards profiles-grid">
-      <li class="card">
-        <h3><span data-l="he">פרופיל 1: ללא אינטרנט</span><span data-l="en">Profile 1: No internet</span></h3>
-        <p><span data-l="he">לאף אפליקציה אין אינטרנט – לא ב-Wi-Fi ולא בסלולר. שיחות ו-SMS עובדים כרגיל, והתקנת APK אופליין אפשרית לפי הגדרה.</span><span data-l="en">No app has internet – neither Wi-Fi nor mobile data. Calls and SMS work normally, and offline APK installs follow your PIN toggle.</span></p>
-      </li>
-      <li class="card">
-        <h3><span data-l="he">פרופיל 2: אינטרנט לאפליקציות נבחרות</span><span data-l="en">Profile 2: Selected apps online</span></h3>
-        <p><span data-l="he">חוסם את כל המכשיר ומאפשר חיבור רק לרשימת האפליקציות שתאשרו במפורש (דפדפנים ו-Play Store לעולם לא נכללים בה, ועדכון Play עובר דרך סשן זמני ומפוקח).</span><span data-l="en">Blocks the whole device and allows only apps you explicitly pick (browsers and Play Store are never allowed here; Play updates run inside a temporary guarded session).</span></p>
-      </li>
-      <li class="card">
-        <h3><span data-l="he">פרופיל 3: אינטרנט מסונן (DNS)</span><span data-l="en">Profile 3: Filtered internet (DNS)</span></h3>
-        <p><span data-l="he">אינטרנט פתוח לכל האפליקציות שאושרו תחת סינון DNS מקומי מלא: HaGeZi, WhatsApp/Spotify/Maps/SHEIN/AliExpress, דפדפנים מובנים חסומים ו-Chrome מנוהל.</span><span data-l="en">Connectivity for approved apps under full local DNS filtering: HaGeZi lists, WhatsApp/Spotify/Maps/SHEIN/AliExpress media guards, embedded browser blocking and managed Chrome.</span></p>
-      </li>
-    </ul>
-  </div>
-</section>
-
-<!-- VERIFY -->
-<section id="verify" aria-labelledby="h-verify">
-  <div class="wrap">
-    <h2 id="h-verify"><span data-l="he">אימות ההורדה</span><span data-l="en">Verify the download</span></h2>
-    <p><span data-l="he">כדי לוודא שהקובץ שהורדתם הוא בדיוק הקובץ הרשמי ושלא שונה בדרך, השוו את "טביעת האצבע" שלו (SHA-256) לערך הזה:</span><span data-l="en">To make sure the file you downloaded is exactly the official one and wasn't modified, compare its SHA-256 fingerprint with this value:</span></p>
-    <div class="hash-box">
-      <span class="label">mikud.apk · SHA-256</span>
-      <code id="sha256">5c347795ecd596637d40eb881504922df35c0937577af0c3457aefbb8d5606a2</code>
-    </div>
-    <div class="hash-box" style="margin-top:.65rem">
-      <span class="label">Signing certificate · SHA-256</span>
-      <code id="cert-sha256">04cf3d6d9656df679ebbd2da1d81306c7e826d63e220c14800f8f599c1f2b3d1</code>
-    </div>
-    <h3>Windows</h3>
-    <div class="codebox"><pre><code>certutil -hashfile mikud.apk SHA256</code></pre></div>
-    <h3>Linux / Mac</h3>
-    <div class="codebox"><pre><code>sha256sum mikud.apk
-shasum -a 256 mikud.apk</code></pre></div>
-    <h3><span data-l="he">אנדרואיד</span><span data-l="en">Android</span></h3>
-    <div class="codebox"><pre><code>adb shell sha256sum /sdcard/Download/mikud.apk</code></pre></div>
-    <div class="note warn">
-      <span data-l="he"><strong>אם הערכים לא זהים</strong>אל תתקינו את הקובץ. מחקו אותו והורידו שוב רק מהמקור הרשמי.</span>
-      <span data-l="en"><strong>If the values don't match</strong>Do not install the file. Delete it and download again from the official release.</span>
-    </div>
-  </div>
-</section>
-
-<!-- FAQ -->
-<section id="faq" aria-labelledby="h-faq">
-  <div class="wrap faq">
-    <h2 id="h-faq"><span data-l="he">שאלות נפוצות</span><span data-l="en">FAQ</span></h2>
-
-    <details>
-      <summary><span data-l="he">שכחתי את קוד ה-PIN. מה עושים?</span><span data-l="en">I forgot the PIN. What now?</span></summary>
-      <div>
-        <span data-l="he">למיקוד אין שרת ואין איפוס סיסמה מקוון. אם הגדרתם מפתח Ed25519 ציבורי ב-build, חייגו <code>*#*#76700#*#*</code> לפתיחת מסך SOS, שלחו לתומך את אתגר <code>MSOS1C:</code> והזינו/סרקו את התשובה החתומה <code>MSOS1R:</code> (חד-פעמית וקשורה למכשיר הזה).</span>
-        <span data-l="en">Mikud has no server or online password reset. If you built with an Ed25519 SOS public key, dial <code>*#*#76700#*#*</code> to open the SOS screen, send the <code>MSOS1C:</code> challenge to your operator, and scan or paste the signed <code>MSOS1R:</code> response (single-use and device-bound).</span>
-      </div>
-    </details>
-
-    <details>
-      <summary><span data-l="he">אפשר לאשר דפדפן?</span><span data-l="en">Can I allow a browser?</span></summary>
-      <div>
-        <span data-l="he">לא, וזה בכוונה. דפדפנים ודפדפנים מוטמעים חסומים בכל פרופיל, כולל בימי החסד. עבור אימותי חשבון Google בלבד קיים חלון סגור ומוקשח.</span>
-        <span data-l="en">No, by design. Browsers and embedded WebViews are blocked in every profile, including during the grace period. Only Google account verification uses a tightly confined built-in view.</span>
-      </div>
-    </details>
-
-    <details>
-      <summary><span data-l="he">איך מסירים את מיקוד כמו שצריך?</span><span data-l="en">How do I uninstall Mikud properly?</span></summary>
-      <div>
-        <span data-l="he">פותחים את מיקוד, מקלידים PIN, ובהגדרות בוחרים לשחרר את המכשיר. לאחר השחרור אפשר להסיר את האפליקציה כרגיל.</span>
-        <span data-l="en">Open Mikud, enter your PIN, and choose Release Device in settings. Once released, it can be uninstalled like any normal app.</span>
-      </div>
-    </details>
-
-    <details>
-      <summary><span data-l="he">זה עובד בסמסונג ובשיאומי?</span><span data-l="en">Does it work on Samsung and Xiaomi?</span></summary>
-      <div>
-        <span data-l="he">כן, באנדרואיד 7.0 ומעלה. בשיאומי הפעילו גם "ניפוי באגים ב-USB (הגדרות אבטחה)" ו"התקנה דרך USB". בסמסונג כבו זמנית "חוסם אוטומטי" והסירו חשבון Samsung ו-Secure Folder.</span>
-        <span data-l="en">Yes, on Android 7.0+. On Xiaomi enable "USB debugging (Security settings)" and "Install via USB". On Samsung temporarily disable Auto Blocker and remove Samsung Account and Secure Folder.</span>
-      </div>
-    </details>
-  </div>
-</section>
-
-</main>
-
-<footer>
-  <div class="wrap">
-    <img src="assets/logo-icon.svg" alt="" width="40" height="40">
-    <p>© The Mikud Authors. All rights reserved.</p>
-    <p><a href="./installer/"><span data-l="he">מתקין WebADB</span><span data-l="en">WebADB Installer</span></a> · <a href="https://github.com/Locksuite/Mikud"><span data-l="he">קוד מקור וגרסאות ב-GitHub</span><span data-l="en">Source code &amp; releases on GitHub</span></a></p>
-  </div>
-</footer>
-
-<script src="js/qr.js"></script>
-<script src="js/main.js"></script>
+  <script src="js/qr.js?v=1.5.0"></script>
+  <script src="js/main.js?v=1.5.0"></script>
 </body>
 </html>

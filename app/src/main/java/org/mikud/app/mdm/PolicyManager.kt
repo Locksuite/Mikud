@@ -2696,7 +2696,8 @@ class PolicyManager(private val context: Context) {
     @JvmOverloads
     fun importPolicyPresetJson(
         jsonString: String,
-        applyDefaultWebViewBlocks: Boolean = true
+        applyDefaultWebViewBlocks: Boolean = true,
+        deferDebuggingRestriction: Boolean = false
     ): Boolean {
         try {
             val rootObj = org.json.JSONObject(jsonString)
@@ -2756,6 +2757,11 @@ class PolicyManager(private val context: Context) {
                     setVpnConfigBlocked(enabled)
                 } else if (restriccion == UserManager.DISALLOW_USER_SWITCH) {
                     setUserSwitchBlocked(enabled)
+                } else if (deferDebuggingRestriction && restriccion == UserManager.DISALLOW_DEBUGGING_FEATURES && enabled) {
+                    // Save intent immediately; PresetProvisioningReceiver enforces it after WebADB finishes health checks.
+                    PrefsHelper.getMdmPrefs(context).edit()
+                        .putBoolean(UserManager.DISALLOW_DEBUGGING_FEATURES, true)
+                        .apply()
                 } else {
                     setRestriction(restriccion, enabled)
                 }

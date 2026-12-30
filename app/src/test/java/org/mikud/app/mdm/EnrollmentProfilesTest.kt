@@ -36,8 +36,7 @@ class EnrollmentProfilesTest {
                 EnrollmentProfiles.PROFILE_KOSHER_NIVUT_MUSIC,
                 EnrollmentProfiles.PROFILE_COMPLETE_NO_WA,
                 EnrollmentProfiles.PROFILE_COMPLETE,
-                EnrollmentProfiles.PROFILE_CUSTOM_STORE,
-                EnrollmentProfiles.PROFILE_FILTERED_DNS
+                EnrollmentProfiles.PROFILE_CUSTOM_STORE
             ),
             EnrollmentProfiles.SELECTABLE.map { it.id }
         )
@@ -53,11 +52,12 @@ class EnrollmentProfilesTest {
                 EnrollmentProfiles.PROFILE_KOSHER_NIVUT_MUSIC,
                 EnrollmentProfiles.PROFILE_COMPLETE_NO_WA,
                 EnrollmentProfiles.PROFILE_COMPLETE,
-                EnrollmentProfiles.PROFILE_CUSTOM_STORE,
-                EnrollmentProfiles.PROFILE_FILTERED_DNS
+                EnrollmentProfiles.PROFILE_CUSTOM_STORE
             ),
             EnrollmentProfiles.LOCKED_STORE_PROFILES.map { it.id }
         )
+        assertFalse(p3.selectable)
+        assertFalse(EnrollmentProfiles.isSelectable(EnrollmentProfiles.PROFILE_FILTERED_DNS))
         assertFalse(grace.selectable)
         assertFalse(EnrollmentProfiles.isSelectable("base_minima"))
         assertEquals(EnrollmentProfiles.ALL.size, EnrollmentProfiles.ALL.map { it.id }.toSet().size)
@@ -211,8 +211,8 @@ class EnrollmentProfilesTest {
     @Test
     fun altaPorQr_aceptaLosElegiblesYLeyendaVieja_yRechazaBaseMinimaYGracia() {
         assertEquals(EnrollmentProfiles.PROFILE_SELECTED_APPS, EnrollmentProfiles.provisioningProfileFor("apps_con_internet"))
-        assertEquals(EnrollmentProfiles.PROFILE_FILTERED_DNS, EnrollmentProfiles.provisioningProfileFor("internet_filtrado"))
-        assertEquals(EnrollmentProfiles.PROFILE_FILTERED_DNS, EnrollmentProfiles.provisioningProfileFor("dns_filtrado"))
+        assertEquals(EnrollmentProfiles.PROFILE_GRACE, EnrollmentProfiles.provisioningProfileFor("internet_filtrado"))
+        assertEquals(EnrollmentProfiles.PROFILE_GRACE, EnrollmentProfiles.provisioningProfileFor("dns_filtrado"))
         assertEquals(EnrollmentProfiles.PROFILE_NO_INTERNET, EnrollmentProfiles.provisioningProfileFor("sin_internet"))
         assertEquals(EnrollmentProfiles.PROFILE_KOSHER, EnrollmentProfiles.provisioningProfileFor("kosher_estricto"))
         assertEquals(EnrollmentProfiles.PROFILE_KOSHER_NIVUT, EnrollmentProfiles.provisioningProfileFor("kosher_nivut"))

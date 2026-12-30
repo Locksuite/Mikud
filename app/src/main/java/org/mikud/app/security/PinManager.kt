@@ -95,23 +95,46 @@ object PinManager {
     }
 
     /**
-     * Pre-siembra un PIN administrativo ya hasheado (desde `/system/etc/mikud/rom_pin_seed`)
-     * únicamente si todavía no existe ningún PIN guardado en `/data`. Si el administrador luego
-     * cambia el PIN desde el Dashboard, ese cambio se respeta hasta un Factory Reset.
+     * Validates a pre-hashed admin PIN seed:
+     *  - Modern PBKDF2: `hashValue = "pbkdf2:sha256:<iterations>:<32-byte-b64>"` with `iterations in 100_000..500_000`
+     *    and `saltB64` decoding to >= 16 bytes.
+     *  - Legacy SHA-256 (ROM builds): 32-byte Base64 hash with >= 8-byte Base64 salt.
+     */
+    internal fun isValidPrehashedPin(hashValue: String, saltB64: String): Boolean {
+        val salt = try {
+            java.util.Base64.getDecoder().decode(saltB64)
+        } catch (_: Exception) {
+            return false
+        }
+        if (hashValue.startsWith(PBKDF2_PREFIX)) {
+            if (salt.size < 16) return false
+            val parts = hashValue.removePrefix(PBKDF2_PREFIX).split(":")
+            if (parts.size != 3) return false
+            if (parts[0] != "sha256") return false
+            val iterations = parts[1].toIntOrNull() ?: return false
+            if (iterations !in 100_000..500_000) return false
+            val keyBytes = try {
+                java.util.Base64.getDecoder().decode(parts[2])
+            } catch (_: Exception) {
+                return false
+            }
+            return keyBytes.size == 32
+        }
+        val hash = try {
+            java.util.Base64.getDecoder().decode(hashValue)
+        } catch (_: Exception) {
+            return false
+        }
+        return salt.size >= 8 && hash.size == 32
+    }
+
+    /**
+     * Pre-seeds a pre-hashed admin PIN (from `/system/etc/mikud/rom_pin_seed` or a WebADB install
+     * `.mikud` preset) ONLY if no PIN is configured yet in `/data`. Never overwrites an existing PIN.
      */
     fun seedPrehashedAdminPinIfAbsent(context: Context, hashB64: String, saltB64: String): Boolean {
         if (isPinConfigured(context)) return false
-        val salt = try {
-            Base64.decode(saltB64, Base64.NO_WRAP)
-        } catch (_: Exception) {
-            return false
-        }
-        val hash = try {
-            Base64.decode(hashB64, Base64.NO_WRAP)
-        } catch (_: Exception) {
-            return false
-        }
-        if (salt.size < 8 || hash.size != 32) return false
+        if (!isValidPrehashedPin(hashB64, saltB64)) return false
 
         val prefs = PrefsHelper.getEncryptedPrefs(context)
         prefs.edit()

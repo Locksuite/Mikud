@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -55,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -65,6 +70,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import org.mikud.app.R
 
 @Composable
@@ -545,14 +552,15 @@ fun <T> MikudSegmentedBar(
     modifier: Modifier = Modifier,
 ) {
     val mk = mikudColors()
+    val compact = isCompactScreen()
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = mk.surfaceSub,
     ) {
         Row(
-            modifier = Modifier.padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(if (compact) 3.dp else 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp),
         ) {
             options.forEach { (key, label) ->
                 val isSelected = key == selected
@@ -565,19 +573,96 @@ fun <T> MikudSegmentedBar(
                     color = if (isSelected) mk.acc else Color.Transparent,
                 ) {
                     Box(
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                        modifier = Modifier.padding(
+                            vertical = if (compact) 8.dp else 10.dp,
+                            horizontal = if (compact) 4.dp else 6.dp
+                        ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = label,
                             color = if (isSelected) mk.onAcc else mk.muted,
-                            fontSize = 12.sp,
+                            fontSize = if (compact) 11.sp else 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Responsive dialog tuned for BOTH standard phones and very compact screens (e.g. Qin F21 320x426 dp).
+ * Uses a sticky header, flexible/scrollable middle area, and sticky footer with `imePadding()` so
+ * the on-screen keyboard never hides action buttons.
+ */
+@Composable
+fun MikudResponsiveDialog(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    confirmButton: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val mk = mikudColors()
+    val cfg = LocalConfiguration.current
+    val compact = isCompactScreen()
+    val maxWidthDp = if (compact) (cfg.screenWidthDp - 16).coerceAtLeast(240).dp else 440.dp
+    val maxHeightDp = (cfg.screenHeightDp * if (compact) 0.90f else 0.85f).coerceAtLeast(240f).dp
+    val hPad = if (compact) 14.dp else 20.dp
+    val vPad = if (compact) 12.dp else 18.dp
+
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = modifier
+                .imePadding()
+                .widthIn(min = 240.dp, max = maxWidthDp)
+                .fillMaxWidth(if (compact) 0.96f else 0.92f)
+                .heightIn(max = maxHeightDp),
+            shape = RoundedCornerShape(if (compact) 22.dp else 28.dp),
+            color = mk.surface,
+            shadowElevation = if (mk.isDark) 0.dp else 6.dp,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = hPad, end = hPad, top = vPad, bottom = 10.dp)
+                ) {
+                    title()
+                }
+                HorizontalDivider(color = mk.line, thickness = 0.7.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .padding(horizontal = hPad, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = content,
+                )
+                if (dismissButton != null || confirmButton != null) {
+                    HorizontalDivider(color = mk.line, thickness = 0.7.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = hPad, vertical = if (compact) 8.dp else 10.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        dismissButton?.invoke()
+                        if (dismissButton != null && confirmButton != null) {
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        confirmButton?.invoke()
                     }
                 }
             }

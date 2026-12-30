@@ -801,4 +801,17 @@
     <string name="adb_device_admin_unsupported">This device does not support enabling Device Owner through this method.</string>
     <string name="adb_xiaomi_security_hint">On Xiaomi/MIUI/HyperOS devices, also enable "USB debugging (Security settings)" in Developer options.</string>
     <string name="adb_cve_patched_note">This Android version or security patch blocks this activation method. Use computer ADB or QR provisioning instead.</string>
+
+    <!-- v1.5.0: Argentina catalog, initial profile setup & improved search -->
+    <string name="store_cat_argentina">Argentina</string>
+    <string name="store_tier_catalog_only">Catalog</string>
+    <string name="init_setup_title">Choose Initial Profile</string>
+    <string name="init_setup_subtitle">Pick the filtering and access level for this device. You can change it anytime from the dashboard.</string>
+    <string name="init_setup_apply_btn">Apply Profile &amp; Continue</string>
+    <string name="init_setup_recommended">Recommended</string>
+    <string name="init_setup_grace_opt_in">Enable 3-day grace period instead</string>
+    <string name="init_setup_skip">Skip for now and open dashboard</string>
+    <string name="store_quick_add_pkg_title">Quick add by package / link</string>
+    <string name="store_catalog_matches_title">From built-in catalog</string>
+    <string name="store_online_matches_title">Results from public mirror</string>
 </resources>

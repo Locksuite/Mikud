@@ -2,8 +2,8 @@
   "use strict";
 
   var PKG = "org.mikud.app";
-  var APP_VERSION = "1.4.0";
-  var EXPECTED_APK_SHA256 = "5c347795ecd596637d40eb881504922df35c0937577af0c3457aefbb8d5606a2";
+  var APP_VERSION = "1.3.0";
+  var EXPECTED_APK_SHA256 = "ef3054dd877e803b8b8d24b11652ac303c303d596fcd953878e6b69202a03467";
   var APK_FETCH_TIMEOUT_MS = 12000;
   var APK_LOCAL_PATH = "./downloads/mikud.apk";
   var APK_FALLBACK_URLS = [
@@ -13,6 +13,10 @@
     "https://raw.githubusercontent.com/Locksuite/Mikud/main/docs/installer/downloads/mikud.apk"
   ];
   var ADMIN_COMPONENT = "org.mikud.app/.receiver.MikudAdminReceiver";
+  var PRESET_RECEIVER = "org.mikud.app/.receiver.PresetProvisioningReceiver";
+  var PRESET_ACTION = "org.mikud.app.action.APPLY_INSTALL_PRESET";
+  var PRESET_REMOTE_DIR = "/storage/emulated/0/Android/data/org.mikud.app/files";
+  var PRESET_REMOTE_PATH = PRESET_REMOTE_DIR + "/mikud_install_preset.json";
   var A11Y_FULL = "org.mikud.app/org.mikud.app.service.MikudAccessibilityService";
   var LOGIN_ACTIVITY = "org.mikud.app/.ui.auth.LoginActivity";
   var REMOTE_TMP_APK = "/data/local/tmp/mikud.apk";
@@ -25,6 +29,7 @@
   var POLL_INTERVAL_MS = 3000;
   var BypassLogic = window.MikudBypassLogic;
   var SetupHelperDex = window.MikudSetupHelperDex;
+  var PresetCodec = window.MikudPresetCodec || null;
 
   var state = {
     lang: window.MikudI18n.detectLang(),
@@ -55,6 +60,10 @@
     pollEnabled: true,
     wasWaitingForAccounts: false,
     autoAdvancing: false,
+    installMode: "standard", // "standard" | "preset"
+    loadedPreset: null, // { json, obj, summary }
+    presetFromHandoff: false,
+    lastPresetResult: null, // { ok, presetName, pinStatus, error }
     logEntries: [],
     adbQueue: Promise.resolve()
   };
@@ -142,9 +151,30 @@
       "btn-log-rescue": "btnLogRescue",
       "btn-copy-log": "btnCopyLog",
       "btn-clear-log": "btnClearLog",
+      "txt-nav-presets": "navPresets",
+      "txt-nav-installer": "navInstaller",
+      "txt-mode-title": "modeTitle",
+      "txt-mode-std-title": "modeStdTitle",
+      "txt-mode-std-desc": "modeStdDesc",
+      "txt-mode-preset-title": "modePresetTitle",
+      "txt-mode-preset-desc": "modePresetDesc",
+      "txt-preset-handoff-title": "presetHandoffTitle",
+      "txt-preset-drop-title": "presetDropTitle",
+      "txt-preset-drop-sub": "presetDropSub",
+      "btn-preset-clear": "presetClear",
+      "txt-link-build-preset": "linkBuildPreset",
+      "txt-usb-guide-summary": "usbGuideSummary",
+      "txt-usb-tip-1": "usbTip1",
+      "txt-usb-tip-2": "usbTip2",
+      "txt-usb-tip-3": "usbTip3",
       "txt-footer": "footer"
     };
+    root.setAttribute("data-lang", state.lang);
     Object.keys(map).forEach(function (id) { setText(id, map[id]); });
+
+    var dark = root.getAttribute("data-theme") === "dark";
+    if ($("icon-moon")) $("icon-moon").classList.toggle("hidden", dark);
+    if ($("icon-sun")) $("icon-sun").classList.toggle("hidden", !dark);
 
     var toggle = $("lang-toggle");
     if (toggle) {
@@ -153,6 +183,7 @@
     }
 
     renderApkInfo();
+    renderPresetPanel();
     renderConnectionState();
     renderRescueBanner();
     renderPreflight();
@@ -913,6 +944,125 @@
     }
   }
 
+  function renderPresetPanel() {
+    var btnStd = $("mode-btn-standard");
+    var btnPre = $("mode-btn-preset");
+    var panel = $("preset-panel");
+    var handoffBanner = $("preset-handoff-banner");
+    var sumCard = $("preset-summary-card");
+    var sumName = $("preset-sum-name");
+    var sumPills = $("preset-sum-pills");
+    var dropzone = $("preset-dropzone");
+    if (!btnStd || !btnPre || !panel) return;
+
+    var isPreset = state.installMode === "preset";
+    btnStd.classList.toggle("active", !isPreset);
+    btnPre.classList.toggle("active", isPreset);
+    panel.classList.toggle("hidden", !isPreset);
+
+    if (handoffBanner) {
+      handoffBanner.classList.toggle("hidden", !(isPreset && state.loadedPreset && state.presetFromHandoff));
+    }
+    if (state.loadedPreset && state.loadedPreset.summary) {
+      var s = state.loadedPreset.summary;
+      if (sumCard) sumCard.classList.remove("hidden");
+      if (dropzone) dropzone.classList.add("hidden");
+      if (sumName) sumName.textContent = s.presetName;
+      if (sumPills) {
+        sumPills.innerHTML = "";
+        var badges = [
+          "HMAC ✓",
+          s.masterProfileId || s.networkMode,
+          s.storeMode + " (" + s.storeCount + ")",
+          s.activeRestrictions + " locks",
+          s.hasAdminPin ? "PIN: PBKDF2" : "PIN: ask on phone"
+        ];
+        badges.forEach(function (label) {
+          var sp = document.createElement("span");
+          sp.className = "mk-pill mk-pill-acc";
+          sp.textContent = label;
+          sumPills.appendChild(sp);
+        });
+      }
+    } else {
+      if (sumCard) sumCard.classList.add("hidden");
+      if (dropzone) dropzone.classList.remove("hidden");
+    }
+  }
+
+  function loadPresetFromText(jsonText, fromHandoff) {
+    var errEl = $("preset-error");
+    if (errEl) { errEl.classList.add("hidden"); errEl.textContent = ""; }
+    if (!PresetCodec) {
+      if (errEl) { errEl.textContent = t("presetInvalid", { reason: "codec_missing" }); errEl.classList.remove("hidden"); }
+      return false;
+    }
+    try {
+      var obj = JSON.parse(String(jsonText));
+      var check = PresetCodec.verifyPresetObject(obj);
+      if (!check.valid) {
+        state.loadedPreset = null;
+        if (errEl) { errEl.textContent = t("presetInvalid", { reason: check.reason }); errEl.classList.remove("hidden"); }
+        renderPresetPanel();
+        updateInstallButton();
+        return false;
+      }
+      state.loadedPreset = { json: JSON.stringify(obj), obj: obj, summary: check.summary };
+      state.presetFromHandoff = Boolean(fromHandoff);
+      state.installMode = "preset";
+      renderPresetPanel();
+      updateInstallButton();
+      log("Loaded verified preset: " + check.summary.presetName + " (PIN=" + (check.summary.hasAdminPin ? "PBKDF2" : "none") + ")", "ok");
+      return true;
+    } catch (e) {
+      state.loadedPreset = null;
+      if (errEl) { errEl.textContent = t("presetInvalid", { reason: "bad_json" }); errEl.classList.remove("hidden"); }
+      renderPresetPanel();
+      updateInstallButton();
+      return false;
+    }
+  }
+
+  async function applyLoadedPresetOnDevice(preset) {
+    if (!preset || !preset.json || !PresetCodec) return null;
+    setInstallStatus(t("applyingPreset"), "");
+    log("Applying custom preset via PresetProvisioningReceiver...");
+    var b64 = PresetCodec.utf8ToBase64(preset.json);
+    var out = "";
+    if (b64.length <= 58000) {
+      var cmd = "am broadcast -n " + PRESET_RECEIVER + " -a " + PRESET_ACTION +
+        " -f 32 --es preset_b64 '" + b64 + "'";
+      out = await shell(cmd, 45000);
+    } else {
+      var utf8Bytes = PresetCodec.utf8ToBytes(preset.json);
+      var shaHex = PresetCodec.sha256Hex(utf8Bytes);
+      await shell("mkdir -p '" + PRESET_REMOTE_DIR + "'", 10000);
+      await pushBytes(utf8Bytes, PRESET_REMOTE_PATH, 0o100644);
+      var fileCmd = "am broadcast -n " + PRESET_RECEIVER + " -a " + PRESET_ACTION +
+        " -f 32 --es preset_path '" + PRESET_REMOTE_PATH + "' --es preset_sha256 '" + shaHex + "'";
+      out = await shell(fileCmd, 45000);
+    }
+    var mRes = String(out || "").match(/result=(-?\d+)/);
+    var mData = String(out || "").match(/data="([^"]*)"/);
+    var resCode = mRes ? Number(mRes[1]) : 0;
+    var resData = mData ? mData[1] : "";
+    if (resCode === 1 && resData.indexOf("OK:") === 0) {
+      var nameMatch = resData.match(/preset=([^|]+)/);
+      var pinMatch = resData.match(/pin=([^|\s]+)/);
+      var parsed = {
+        ok: true,
+        presetName: nameMatch ? nameMatch[1] : (preset.summary ? preset.summary.presetName : "Custom"),
+        pinStatus: pinMatch ? pinMatch[1] : "NONE",
+        error: ""
+      };
+      log("Preset applied on device: " + resData, "ok");
+      return parsed;
+    }
+    var errMsg = resData || String(out || "").trim().slice(0, 140) || "no_response";
+    log("Preset apply failed: " + errMsg, "warn");
+    return { ok: false, presetName: "", pinStatus: "NONE", error: errMsg };
+  }
+
   function updateInstallButton() {
     var btn = $("btn-install");
     var logRescueBtn = $("btn-log-rescue");
@@ -931,7 +1081,8 @@
     } else {
       btn.textContent = t("btnInstall");
     }
-    var blocked = !state.adb || state.busy || state.ownerState === "other" ||
+    var missingPreset = state.installMode === "preset" && !state.loadedPreset;
+    var blocked = !state.adb || state.busy || missingPreset || state.ownerState === "other" ||
       (state.ownerState === "none" && state.extraUsers.length > 0) ||
       (state.ownerState === "none" && state.accounts.length > 0 && !cap.canFastBypass);
     btn.disabled = blocked;
@@ -1389,6 +1540,22 @@
       { label: t("hcOverlay"), ok: hasOverlay, state: hasOverlay ? "ok" : "warn" },
       { label: t("hcA11y"), ok: hasA11yBound, state: hasA11yBound ? "ok" : "warn" }
     ];
+    if (state.lastPresetResult) {
+      var pr = state.lastPresetResult;
+      items.push({
+        label: t("hcPreset") + (pr.presetName ? " (" + pr.presetName + ")" : ""),
+        ok: Boolean(pr.ok),
+        state: pr.ok ? "ok" : "warn"
+      });
+      if (state.loadedPreset && state.loadedPreset.summary && state.loadedPreset.summary.hasAdminPin) {
+        var pinOk = pr.pinStatus === "SEEDED" || pr.pinStatus === "ALREADY_SET";
+        items.push({
+          label: t("hcPin") + " (" + pr.pinStatus + ")",
+          ok: pinOk,
+          state: pinOk ? "ok" : "warn"
+        });
+      }
+    }
 
     var grid = $("hc-grid");
     grid.innerHTML = "";
@@ -1410,6 +1577,10 @@
 
   async function runInstallFlow() {
     if (!state.adb || state.busy) return;
+    if (state.installMode === "preset" && !state.loadedPreset) {
+      setInstallStatus(t("presetNeedFile"), "warn");
+      return;
+    }
     if (state.ownerState === "other") {
       setInstallStatus(t("installBlockedOther"), "err");
       return;
@@ -1580,7 +1751,9 @@
         await restoreDisabledPackages(false);
       }
 
+      state.lastPresetResult = null;
       var permsDone = false;
+      var presetDone = false;
       var appLaunched = false;
       var attempt = 0;
       while (attempt < 2) {
@@ -1589,6 +1762,14 @@
             setInstallStatus(t("grantingPerms"), "");
             await grantPermissionsAndA11y();
             permsDone = true;
+          }
+          if (!presetDone && state.installMode === "preset" && state.loadedPreset) {
+            state.lastPresetResult = await applyLoadedPresetOnDevice(state.loadedPreset);
+            presetDone = true;
+            if (state.lastPresetResult && state.lastPresetResult.ok && PresetCodec) {
+              PresetCodec.clearHandoffPreset();
+              state.presetFromHandoff = false;
+            }
           }
           if (!appLaunched) {
             setInstallStatus(t("launchingApp"), "");
@@ -1627,7 +1808,16 @@
       }
 
       setProgress(null);
-      setInstallStatus(isUpdate ? t("updateDone") : t("installDone"), "ok");
+      if (state.lastPresetResult) {
+        if (state.lastPresetResult.ok) {
+          setInstallStatus(t("presetAppliedOk", { name: state.lastPresetResult.presetName, pin: state.lastPresetResult.pinStatus }), "ok");
+        } else {
+          setInstallStatus(t("presetApplyFail", { msg: state.lastPresetResult.error }), "warn");
+        }
+      } else {
+        setInstallStatus(isUpdate ? t("updateDone") : t("installDone"), "ok");
+      }
+      renderPresetPanel();
       renderPreflight();
     } catch (e) {
       setProgress(null);
@@ -1702,6 +1892,83 @@
       window.MikudI18n.saveLang(state.lang);
       applyLang();
     });
+
+    var themeBtn = $("btn-theme");
+    if (themeBtn) {
+      themeBtn.addEventListener("click", function () {
+        var html = document.documentElement;
+        var next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        html.setAttribute("data-theme", next);
+        try { localStorage.setItem("mikud-theme", next); } catch (e) {}
+        if ($("icon-moon")) $("icon-moon").classList.toggle("hidden", next === "dark");
+        if ($("icon-sun")) $("icon-sun").classList.toggle("hidden", next !== "dark");
+      });
+    }
+
+    var mobileBtn = $("btn-mobile-menu");
+    if (mobileBtn) {
+      mobileBtn.addEventListener("click", function () {
+        var nav = $("nav-links");
+        if (nav) nav.classList.toggle("open");
+      });
+    }
+
+    var modeStd = $("mode-btn-standard");
+    var modePre = $("mode-btn-preset");
+    if (modeStd) {
+      modeStd.addEventListener("click", function () {
+        state.installMode = "standard";
+        renderPresetPanel();
+        updateInstallButton();
+      });
+    }
+    if (modePre) {
+      modePre.addEventListener("click", function () {
+        state.installMode = "preset";
+        renderPresetPanel();
+        updateInstallButton();
+      });
+    }
+
+    var pDrop = $("preset-dropzone");
+    var pInput = $("preset-file-input");
+    function readPresetFile(file) {
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () { loadPresetFromText(String(reader.result), false); };
+      reader.readAsText(file);
+    }
+    if (pDrop && pInput) {
+      pDrop.addEventListener("click", function () { pInput.click(); });
+      pDrop.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pInput.click(); }
+      });
+      pInput.addEventListener("change", function () {
+        if (pInput.files && pInput.files[0]) readPresetFile(pInput.files[0]);
+        pInput.value = "";
+      });
+      pDrop.addEventListener("dragover", function (e) { e.preventDefault(); pDrop.classList.add("dragover"); });
+      pDrop.addEventListener("dragleave", function () { pDrop.classList.remove("dragover"); });
+      pDrop.addEventListener("drop", function (e) {
+        e.preventDefault();
+        pDrop.classList.remove("dragover");
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          readPresetFile(e.dataTransfer.files[0]);
+        }
+      });
+    }
+    var pClear = $("btn-preset-clear");
+    if (pClear) {
+      pClear.addEventListener("click", function () {
+        state.loadedPreset = null;
+        state.presetFromHandoff = false;
+        if (PresetCodec) PresetCodec.clearHandoffPreset();
+        var errEl = $("preset-error");
+        if (errEl) { errEl.classList.add("hidden"); errEl.textContent = ""; }
+        renderPresetPanel();
+        updateInstallButton();
+      });
+    }
 
     var drop = $("apk-dropzone");
     var fileInput = $("apk-file-input");
@@ -1795,6 +2062,12 @@
     restoreLocalRecoveryState();
     applyLang();
     wireEvents();
+    if (PresetCodec && typeof PresetCodec.loadHandoffPreset === "function") {
+      var handoff = PresetCodec.loadHandoffPreset();
+      if (handoff && handoff.json) {
+        loadPresetFromText(handoff.json, true);
+      }
+    }
     if (!("usb" in navigator)) {
       $("webusb-warning").classList.remove("hidden");
       $("btn-connect").disabled = true;

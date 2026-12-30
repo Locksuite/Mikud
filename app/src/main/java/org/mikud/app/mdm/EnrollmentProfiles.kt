@@ -431,7 +431,7 @@ object EnrollmentProfiles {
         iabMode = EmbeddedBrowserDetector.MODE_STRICT,
         network = NetworkMode.DNS_FILTER,
         allowGoogleAccount = true,
-        selectable = true,
+        selectable = false,
         track = Track.LOCKED_STORE
     )
 

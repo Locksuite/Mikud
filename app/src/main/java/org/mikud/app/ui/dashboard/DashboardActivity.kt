@@ -80,6 +80,7 @@ import org.mikud.app.ui.theme.MikudCard
 import org.mikud.app.ui.theme.MikudM3Theme
 import org.mikud.app.ui.theme.MikudSwitchRow
 import org.mikud.app.ui.theme.MikudTonalCard
+import org.mikud.app.ui.theme.isCompactScreen
 import org.mikud.app.ui.theme.mikudColors
 import org.mikud.app.ui.theme.mikudTextFieldColors
 import org.mikud.app.util.LocaleManager
@@ -87,6 +88,7 @@ import org.mikud.app.util.LocaleManager
 class DashboardActivity : ComponentActivity() {
 
     companion object {
+        const val EXTRA_INITIAL_DEST = "initial_dest"
         private const val INTERNAL_FLOW_TTL_MS = 60_000L
 
         @Volatile
@@ -142,9 +144,14 @@ class DashboardActivity : ComponentActivity() {
             return
         }
 
+        val initialDest = intent?.getStringExtra(EXTRA_INITIAL_DEST)
+            ?.let { raw -> DashboardDest.entries.firstOrNull { it.name == raw } }
+            ?: DashboardDest.HOME
+
         setContent {
             MikudM3Theme {
                 DashboardScreen(
+                    initialDest = initialDest,
                     vpnRefreshTick = vpnUiRefreshTick.intValue,
                     onBumpVpnRefresh = { bumpVpnUiRefresh() },
                     onLogout = {
@@ -267,15 +274,17 @@ enum class DashboardDest(@param:StringRes val labelRes: Int, val icon: ImageVect
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
+    initialDest: DashboardDest = DashboardDest.HOME,
     vpnRefreshTick: Int = 0,
     onBumpVpnRefresh: () -> Unit = {},
     onLogout: () -> Unit,
 ) {
     val context = LocalContext.current
     val mk = mikudColors()
+    val compact = isCompactScreen()
     val initialWhitelistOn = remember { PolicyManager(context).isWhitelistModeEnabled() }
     var whitelistModeEnabled by remember { mutableStateOf(initialWhitelistOn) }
-    var selectedDest by remember { mutableStateOf(DashboardDest.HOME) }
+    var selectedDest by remember { mutableStateOf(initialDest) }
     var appsSubTab by remember { mutableIntStateOf(0) } // 0 = App Blocks, 1 = Installed
     var filtersSubTab by remember { mutableIntStateOf(0) } // 0 = Profiles, 1 = Policies
     var autoOpenVpnAppsTick by remember { mutableIntStateOf(0) }
@@ -537,7 +546,7 @@ fun DashboardScreen(
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
-                                fontSize = 11.sp,
+                                fontSize = if (compact) 9.5.sp else 11.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             )
                         },

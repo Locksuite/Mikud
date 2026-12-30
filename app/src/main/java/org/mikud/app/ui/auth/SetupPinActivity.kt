@@ -114,7 +114,16 @@ class SetupPinActivity : ComponentActivity() {
                         PinManager.saveAdminPin(this, pin)
                         Toast.makeText(this, getString(R.string.ui_setup_pin_set), Toast.LENGTH_SHORT).show()
                         SessionManager.openSession()
-                        startActivity(Intent(this, DashboardActivity::class.java))
+                        val pm = org.mikud.app.mdm.PolicyManager(this)
+                        val needsProfileSetup = pm.getAppliedMasterProfileId().isBlank() &&
+                            !org.mikud.app.mdm.GracePeriodManager.isActive(this) &&
+                            !RomAutoEnroll.isOfflineRomMode()
+                        val next = if (needsProfileSetup) {
+                            Intent(this, InitialProfileSetupActivity::class.java)
+                        } else {
+                            Intent(this, DashboardActivity::class.java)
+                        }
+                        startActivity(next)
                         finish()
                     }
                 )

@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -95,6 +96,7 @@ import org.mikud.app.mdm.PlayStoreCatalog
 import org.mikud.app.mdm.PlayStoreManager
 import org.mikud.app.mdm.PolicyManager
 import org.mikud.app.mdm.WhitelistManager
+import org.mikud.app.store.AppSearchMatcher
 import org.mikud.app.store.LocalStoreApkRepository
 import org.mikud.app.store.PublicStoreClient
 import org.mikud.app.store.PublicStoreInstallManager
@@ -109,6 +111,7 @@ import org.mikud.app.ui.theme.MikudCard
 import org.mikud.app.ui.theme.MikudFilterChip
 import org.mikud.app.ui.theme.MikudM3Theme
 import org.mikud.app.ui.theme.MikudMode
+import org.mikud.app.ui.theme.MikudResponsiveDialog
 import org.mikud.app.ui.theme.MikudStatusPill
 import org.mikud.app.ui.theme.MikudTonalCard
 import org.mikud.app.ui.theme.mikudColors
@@ -157,6 +160,7 @@ internal fun categoryLabel(cat: Category): String = when (cat) {
     Category.MEDIA -> stringResource(R.string.store_cat_media)
     Category.SHOPPING -> stringResource(R.string.store_cat_shopping)
     Category.MESSAGING -> stringResource(R.string.store_cat_messaging)
+    Category.ARGENTINA -> stringResource(R.string.store_cat_argentina)
 }
 
 @Composable
@@ -387,7 +391,6 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
     }
 
     val filteredRows = remember(rows, query, filter, selectedCategory) {
-        val q = query.trim().lowercase(Locale.ROOT)
         rows.filter { row ->
             val matchesFilter = when (filter) {
                 StoreFilter.ALL -> true
@@ -395,10 +398,13 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                 StoreFilter.INSTALLED -> row.isInstalled
             }
             val matchesCat = selectedCategory == null || row.category == selectedCategory
-            val matchesQuery = q.isEmpty() ||
-                row.label.lowercase(Locale.ROOT).contains(q) ||
-                row.developer.lowercase(Locale.ROOT).contains(q) ||
-                row.packageName.lowercase(Locale.ROOT).contains(q)
+            val matchesQuery = AppSearchMatcher.matches(
+                query,
+                row.label,
+                row.developer,
+                row.packageName,
+                row.description
+            )
             matchesFilter && matchesCat && matchesQuery
         }
     }
@@ -416,103 +422,98 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
 
     if (showIconsDialog) {
         val pinSupported = remember { LauncherIconsManager.isRequestPinShortcutSupported(context) }
-        AlertDialog(
+        MikudResponsiveDialog(
             onDismissRequest = { showIconsDialog = false },
-            containerColor = mk.surface,
-            shape = RoundedCornerShape(28.dp),
             title = {
-                Text(stringResource(R.string.home_icons_title), color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(stringResource(R.string.store_shortcut_pin_store), color = mk.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text(stringResource(R.string.store_shortcut_pin_store_sub), color = mk.muted, fontSize = 11.5.sp, lineHeight = 15.sp)
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                if (!LauncherIconsManager.isRequestPinShortcutSupported(context)) {
-                                    Toast.makeText(context, context.getString(R.string.store_shortcut_unsupported), Toast.LENGTH_SHORT).show()
-                                } else {
-                                    val ok = LauncherIconsManager.requestPinStoreShortcut(context)
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(if (ok) R.string.store_shortcut_pinned_toast else R.string.store_shortcut_unsupported),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                            enabled = pinSupported && LauncherIconsManager.canPinStoreShortcut(context),
-                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                    HorizontalDivider(color = mk.line, thickness = 0.8.dp)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(stringResource(R.string.store_shortcut_pin_verify), color = mk.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text(stringResource(R.string.store_shortcut_pin_verify_sub), color = mk.muted, fontSize = 11.5.sp, lineHeight = 15.sp)
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                if (!LauncherIconsManager.isRequestPinShortcutSupported(context)) {
-                                    Toast.makeText(context, context.getString(R.string.store_shortcut_unsupported), Toast.LENGTH_SHORT).show()
-                                } else {
-                                    val ok = LauncherIconsManager.requestPinGoogleVerifyShortcut(context)
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(if (ok) R.string.store_shortcut_pinned_toast else R.string.store_shortcut_unsupported),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                            enabled = pinSupported && LauncherIconsManager.canPinGoogleVerifyShortcut(context),
-                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                    if (!pinSupported) {
-                        Text(
-                            text = stringResource(R.string.store_shortcut_unsupported),
-                            color = mk.muted,
-                            fontSize = 11.5.sp
-                        )
-                    }
-                }
+                Text(stringResource(R.string.home_icons_title), color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             },
             confirmButton = {
                 TextButton(onClick = { showIconsDialog = false }) {
                     Text(stringResource(R.string.ui_close), color = mk.acc, fontWeight = FontWeight.Bold)
                 }
             }
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.store_shortcut_pin_store), color = mk.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.store_shortcut_pin_store_sub), color = mk.muted, fontSize = 11.5.sp, lineHeight = 15.sp)
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            if (!LauncherIconsManager.isRequestPinShortcutSupported(context)) {
+                                Toast.makeText(context, context.getString(R.string.store_shortcut_unsupported), Toast.LENGTH_SHORT).show()
+                            } else {
+                                val ok = LauncherIconsManager.requestPinStoreShortcut(context)
+                                Toast.makeText(
+                                    context,
+                                    context.getString(if (ok) R.string.store_shortcut_pinned_toast else R.string.store_shortcut_unsupported),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        enabled = pinSupported && LauncherIconsManager.canPinStoreShortcut(context),
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                }
+                HorizontalDivider(color = mk.line, thickness = 0.8.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.store_shortcut_pin_verify), color = mk.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.store_shortcut_pin_verify_sub), color = mk.muted, fontSize = 11.5.sp, lineHeight = 15.sp)
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            if (!LauncherIconsManager.isRequestPinShortcutSupported(context)) {
+                                Toast.makeText(context, context.getString(R.string.store_shortcut_unsupported), Toast.LENGTH_SHORT).show()
+                            } else {
+                                val ok = LauncherIconsManager.requestPinGoogleVerifyShortcut(context)
+                                Toast.makeText(
+                                    context,
+                                    context.getString(if (ok) R.string.store_shortcut_pinned_toast else R.string.store_shortcut_unsupported),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        enabled = pinSupported && LauncherIconsManager.canPinGoogleVerifyShortcut(context),
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                }
+                if (!pinSupported) {
+                    Text(
+                        text = stringResource(R.string.store_shortcut_unsupported),
+                        color = mk.muted,
+                        fontSize = 11.5.sp
+                    )
+                }
+            }
+        }
     }
 
     detailRow?.let { row ->
         val localEntry = localEntriesByPkg[row.packageName]
-        AlertDialog(
+        MikudResponsiveDialog(
             onDismissRequest = { detailRow = null },
-            containerColor = mk.surface,
-            shape = RoundedCornerShape(28.dp),
             title = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     StoreAppIcon(
                         packageName = row.packageName,
@@ -533,12 +534,55 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                     }
                 }
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+            dismissButton = {
+                TextButton(onClick = { detailRow = null }) {
+                    Text(stringResource(R.string.ui_close), color = mk.muted)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        detailRow = null
+                        if (row.status == StoreRowStatus.INSTALLED) {
+                            try {
+                                val intent = context.packageManager.getLaunchIntentForPackage(row.packageName)
+                                if (intent != null) context.startActivity(intent)
+                            } catch (_: Throwable) {}
+                        } else if (localEntry != null) {
+                            handleLocalInstallAction(localEntry)
+                        } else if (!isNoInternet) {
+                            PublicStoreInstallManager.enqueue(context, row.packageName, row.label, row.remote)
+                        }
+                    },
+                    enabled = row.status == StoreRowStatus.INSTALLED || localEntry != null || !isNoInternet,
+                    colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(
+                        text = when {
+                            row.status == StoreRowStatus.INSTALLED -> stringResource(R.string.store_open_app)
+                            localEntry?.mode == LocalStoreApkRepository.Mode.HOSTED_FILE -> stringResource(R.string.store_upload_install_now)
+                            localEntry?.mode == LocalStoreApkRepository.Mode.ALLOW_ONLY -> stringResource(R.string.store_upload_verify_pick)
+                            row.status == StoreRowStatus.UPDATE_AVAILABLE -> stringResource(R.string.store_btn_update)
+                            row.status == StoreRowStatus.FAILED -> stringResource(R.string.store_btn_retry)
+                            else -> stringResource(R.string.store_btn_install)
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                         if (row.reviewStars > 0.0) {
                             MikudStatusPill(
                                 text = String.format(Locale.US, "★ %.1f", row.reviewStars),
@@ -637,46 +681,8 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        detailRow = null
-                        if (row.status == StoreRowStatus.INSTALLED) {
-                            try {
-                                val intent = context.packageManager.getLaunchIntentForPackage(row.packageName)
-                                if (intent != null) context.startActivity(intent)
-                            } catch (_: Throwable) {}
-                        } else if (localEntry != null) {
-                            handleLocalInstallAction(localEntry)
-                        } else if (!isNoInternet) {
-                            PublicStoreInstallManager.enqueue(context, row.packageName, row.label, row.remote)
-                        }
-                    },
-                    enabled = row.status == StoreRowStatus.INSTALLED || localEntry != null || !isNoInternet,
-                    colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(
-                        text = when {
-                            row.status == StoreRowStatus.INSTALLED -> stringResource(R.string.store_open_app)
-                            localEntry?.mode == LocalStoreApkRepository.Mode.HOSTED_FILE -> stringResource(R.string.store_upload_install_now)
-                            localEntry?.mode == LocalStoreApkRepository.Mode.ALLOW_ONLY -> stringResource(R.string.store_upload_verify_pick)
-                            row.status == StoreRowStatus.UPDATE_AVAILABLE -> stringResource(R.string.store_btn_update)
-                            row.status == StoreRowStatus.FAILED -> stringResource(R.string.store_btn_retry)
-                            else -> stringResource(R.string.store_btn_install)
-                        },
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { detailRow = null }) {
-                    Text(stringResource(R.string.ui_close), color = mk.muted)
-                }
             }
-        )
-    }
+        }
 
     Scaffold(
         containerColor = mk.bg,

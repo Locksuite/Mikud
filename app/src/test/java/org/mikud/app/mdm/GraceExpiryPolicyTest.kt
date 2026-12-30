@@ -25,7 +25,6 @@ class GraceExpiryPolicyTest {
         for (id in listOf(
             EnrollmentProfiles.PROFILE_NO_INTERNET,
             EnrollmentProfiles.PROFILE_SELECTED_APPS,
-            EnrollmentProfiles.PROFILE_FILTERED_DNS,
             EnrollmentProfiles.PROFILE_KOSHER,
             EnrollmentProfiles.PROFILE_WORK,
             EnrollmentProfiles.PROFILE_LITE,
@@ -38,8 +37,8 @@ class GraceExpiryPolicyTest {
     }
 
     @Test
-    fun eleccionInvalida_gracia_baseMinima_oDesconocido_caeAlPerfil1() {
-        for (bad in listOf(EnrollmentProfiles.PROFILE_GRACE, "base_minima", "solo_llamadas", "x", "")) {
+    fun eleccionInvalida_gracia_internetFiltrado_baseMinima_oDesconocido_caeAlPerfil1() {
+        for (bad in listOf(EnrollmentProfiles.PROFILE_GRACE, EnrollmentProfiles.PROFILE_FILTERED_DNS, "base_minima", "solo_llamadas", "x", "")) {
             val r = GracePeriodManager.resolveExpiryTarget(bad)
             assertEquals(bad, EnrollmentProfiles.PROFILE_NO_INTERNET, r.profileId)
             assertTrue(bad, r.isFallback)

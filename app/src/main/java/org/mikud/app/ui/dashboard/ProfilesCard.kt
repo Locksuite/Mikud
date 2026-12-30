@@ -88,16 +88,20 @@ import org.mikud.app.security.LockoutStatus
 import org.mikud.app.security.PinGatePolicy
 import org.mikud.app.security.PinManager
 import org.mikud.app.security.SessionManager
+import org.mikud.app.store.AppSearchMatcher
 import org.mikud.app.store.StoreAppIcon
 import org.mikud.app.ui.ltr
 import org.mikud.app.ui.store.categoryLabel
 import org.mikud.app.ui.theme.MikudCard
 import org.mikud.app.ui.theme.MikudFilterChip
 import org.mikud.app.ui.theme.MikudIconBadge
+import org.mikud.app.ui.theme.MikudResponsiveDialog
 import org.mikud.app.ui.theme.MikudSearchField
 import org.mikud.app.ui.theme.MikudSegmentedBar
 import org.mikud.app.ui.theme.MikudStatusPill
 import org.mikud.app.ui.theme.MikudTonalCard
+import org.mikud.app.ui.theme.isCompactScreen
+import org.mikud.app.ui.theme.isVeryCompactScreen
 import org.mikud.app.ui.theme.mikudColors
 import org.mikud.app.ui.theme.mikudSwitchColors
 import org.mikud.app.ui.theme.mikudTextFieldColors
@@ -190,28 +194,17 @@ internal fun SaveFullPresetDialog(
     val mk = mikudColors()
     val scope = rememberCoroutineScope()
     var presetName by remember { mutableStateOf("") }
-    AlertDialog(
+    MikudResponsiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = mk.surface,
-        shape = RoundedCornerShape(28.dp),
-        icon = {
-            MikudIconBadge(icon = Icons.Rounded.Save, tint = mk.acc, containerColor = mk.accSoft, size = 44.dp, cornerRadius = 16.dp)
-        },
         title = {
-            Text(stringResource(R.string.store_save_preset_title), color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MikudIconBadge(icon = Icons.Rounded.Save, tint = mk.acc, containerColor = mk.accSoft, size = 38.dp, cornerRadius = 14.dp)
+                Text(stringResource(R.string.store_save_preset_title), color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            }
         },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.ui_dash_saves_all_active_policies_and), color = mk.muted, fontSize = 12.sp, lineHeight = 17.sp)
-                OutlinedTextField(
-                    value = presetName,
-                    onValueChange = { presetName = it },
-                    label = { Text(stringResource(R.string.ui_dash_e_g_strong_block_a)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = mikudTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.ui_dash_cancel), color = mk.muted)
             }
         },
         confirmButton = {
@@ -237,13 +230,19 @@ internal fun SaveFullPresetDialog(
             ) {
                 Text(stringResource(R.string.store_admin_save), fontWeight = FontWeight.Bold)
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.ui_dash_cancel), color = mk.muted)
-            }
         }
-    )
+    ) {
+        Text(stringResource(R.string.ui_dash_saves_all_active_policies_and), color = mk.muted, fontSize = 12.sp, lineHeight = 17.sp)
+        OutlinedTextField(
+            value = presetName,
+            onValueChange = { presetName = it },
+            label = { Text(stringResource(R.string.ui_dash_e_g_strong_block_a)) },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            colors = mikudTextFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 private fun profileLabelRes(id: String): Int = when (id) {
@@ -669,10 +668,9 @@ fun MasterProfilesCard(
                     )
                 }
 
-                // 4. Custom Store & 5. Filtered DNS
+                // 4. Custom Store
                 listOf(
                     EnrollmentProfiles.PROFILE_CUSTOM_STORE,
-                    EnrollmentProfiles.PROFILE_FILTERED_DNS,
                 ).forEach { id ->
                     EnrollmentProfiles.byId(id)?.let { profile ->
                         val isApplied = !graceActive && appliedId == profile.id
@@ -735,43 +733,40 @@ fun MasterProfilesCard(
     }
 
     if (showEndGraceChooser) {
-        AlertDialog(
+        MikudResponsiveDialog(
             onDismissRequest = { showEndGraceChooser = false },
-            containerColor = mk.surface,
-            shape = RoundedCornerShape(28.dp),
             title = {
-                Text(stringResource(R.string.grace_end_now_dialog_title), color = mk.ink, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.grace_end_now_dialog_title), color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(stringResource(R.string.grace_end_now_dialog_text), color = mk.muted, fontSize = 13.sp)
-                    EnrollmentProfiles.SELECTABLE.forEach { profile ->
-                        Button(
-                            onClick = {
-                                showEndGraceChooser = false
-                                applyProfile(profile.id)
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(profileLabelRes(profile.id)), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { showEndGraceChooser = false }) {
                     Text(stringResource(R.string.pin_dialog_cancel), color = mk.muted)
                 }
             },
-        )
+        ) {
+            Text(stringResource(R.string.grace_end_now_dialog_text), color = mk.muted, fontSize = 13.sp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                EnrollmentProfiles.SELECTABLE.forEach { profile ->
+                    Button(
+                        onClick = {
+                            showEndGraceChooser = false
+                            applyProfile(profile.id)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(profileLabelRes(profile.id)), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1084,27 +1079,54 @@ private fun InternetAllowlistSection(
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
-                    onClick = { showCatalogPicker = true },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                ) {
-                    Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(stringResource(R.string.internet_list_pick_catalog), fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val veryCompact = isVeryCompactScreen()
+            if (veryCompact) {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = { showCatalogPicker = true },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp)
+                    ) {
+                        Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(stringResource(R.string.internet_list_pick_catalog), fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = { showInstalledPicker = true },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = mk.acc)
+                        Spacer(Modifier.width(5.dp))
+                        Text(stringResource(R.string.internet_list_pick_installed), color = mk.acc, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                OutlinedButton(
-                    onClick = { showInstalledPicker = true },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = mk.acc)
-                    Spacer(Modifier.width(5.dp))
-                    Text(stringResource(R.string.internet_list_pick_installed), color = mk.acc, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = { showCatalogPicker = true },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                    ) {
+                        Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(stringResource(R.string.internet_list_pick_catalog), fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = { showInstalledPicker = true },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = mk.acc)
+                        Spacer(Modifier.width(5.dp))
+                        Text(stringResource(R.string.internet_list_pick_installed), color = mk.acc, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
@@ -1116,140 +1138,138 @@ private fun InternetAllowlistSection(
         val catalogItems = remember {
             DefaultStoreCatalog.CATALOG.filter { policyManager.canHaveInternet(it.app.packageName) }
         }
-        AlertDialog(
+        MikudResponsiveDialog(
             onDismissRequest = { showCatalogPicker = false },
-            containerColor = mk.surface,
-            shape = RoundedCornerShape(28.dp),
-            title = { Text(stringResource(R.string.internet_list_pick_catalog), color = mk.ink, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MikudSearchField(value = query, onValueChange = { query = it }, placeholder = stringResource(R.string.internet_list_search))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        MikudFilterChip(
-                            label = stringResource(R.string.store_cat_all),
-                            selected = catFilter == null,
-                            onClick = { catFilter = null }
-                        )
-                        catalogItems.map { it.category }.distinct().forEach { cat ->
-                            MikudFilterChip(
-                                label = categoryLabel(cat),
-                                selected = catFilter == cat,
-                                onClick = { catFilter = if (catFilter == cat) null else cat }
-                            )
-                        }
-                    }
-                    val q = query.trim().lowercase()
-                    val filtered = catalogItems.filter {
-                        it.app.packageName !in list &&
-                            (catFilter == null || it.category == catFilter) &&
-                            (q.isEmpty() || it.app.label.lowercase().contains(q) || it.app.packageName.contains(q))
-                    }
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(filtered, key = { it.app.packageName }) { meta ->
-                            val inst = remember(meta.app.packageName) { isInstalled(context, meta.app.packageName) }
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = mk.surfaceSub,
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
-                                    showCatalogPicker = false
-                                    add(meta.app.packageName)
-                                }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.padding(10.dp)
-                                ) {
-                                    StoreAppIcon(
-                                        packageName = meta.app.packageName,
-                                        label = meta.app.label,
-                                        category = meta.category,
-                                        isInstalled = inst,
-                                        allowNetwork = false,
-                                        size = 36.dp,
-                                        cornerRadius = 11.dp
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(meta.app.label, color = mk.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(categoryLabel(meta.category), color = mk.muted, fontSize = 10.5.sp)
-                                    }
-                                    if (!inst) {
-                                        Text(stringResource(R.string.internet_list_not_installed), color = mk.muted, fontSize = 10.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
+            title = { Text(stringResource(R.string.internet_list_pick_catalog), color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp) },
             dismissButton = {
                 TextButton(onClick = { showCatalogPicker = false }) {
                     Text(stringResource(R.string.pin_dialog_cancel), color = mk.muted)
                 }
             }
-        )
+        ) {
+            MikudSearchField(value = query, onValueChange = { query = it }, placeholder = stringResource(R.string.internet_list_search))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MikudFilterChip(
+                    label = stringResource(R.string.store_cat_all),
+                    selected = catFilter == null,
+                    onClick = { catFilter = null }
+                )
+                catalogItems.map { it.category }.distinct().forEach { cat ->
+                    MikudFilterChip(
+                        label = categoryLabel(cat),
+                        selected = catFilter == cat,
+                        onClick = { catFilter = if (catFilter == cat) null else cat }
+                    )
+                }
+            }
+            val filtered = catalogItems.filter {
+                it.app.packageName !in list &&
+                    (catFilter == null || it.category == catFilter) &&
+                    AppSearchMatcher.matches(query, it.app.label, it.app.packageName, it.summaryEn, it.summaryHe)
+            }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 320.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(filtered, key = { it.app.packageName }) { meta ->
+                    val inst = remember(meta.app.packageName) { isInstalled(context, meta.app.packageName) }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = mk.surfaceSub,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                            showCatalogPicker = false
+                            add(meta.app.packageName)
+                        }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(10.dp)
+                        ) {
+                            StoreAppIcon(
+                                packageName = meta.app.packageName,
+                                label = meta.app.label,
+                                category = meta.category,
+                                isInstalled = inst,
+                                allowNetwork = false,
+                                size = 36.dp,
+                                cornerRadius = 11.dp
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(meta.app.label, color = mk.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(categoryLabel(meta.category), color = mk.muted, fontSize = 10.5.sp)
+                            }
+                            if (!inst) {
+                                Text(stringResource(R.string.internet_list_not_installed), color = mk.muted, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (showInstalledPicker) {
         var query by remember { mutableStateOf("") }
         val apps = remember { launchableApps(context).filter { policyManager.canHaveInternet(it.packageName) } }
-        AlertDialog(
+        MikudResponsiveDialog(
             onDismissRequest = { showInstalledPicker = false },
-            containerColor = mk.surface,
-            shape = RoundedCornerShape(28.dp),
-            title = { Text(stringResource(R.string.internet_list_pick_title), color = mk.ink, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MikudSearchField(value = query, onValueChange = { query = it }, placeholder = stringResource(R.string.internet_list_search))
-                    val q = query.trim().lowercase()
-                    val filtered = apps.filter {
-                        it.packageName !in list &&
-                            (q.isEmpty() || it.label.lowercase().contains(q) || it.packageName.contains(q))
-                    }
-                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(filtered, key = { it.packageName }) { app ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = mk.surfaceSub,
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
-                                    showInstalledPicker = false
-                                    add(app.packageName)
-                                },
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.padding(10.dp)
-                                ) {
-                                    StoreAppIcon(
-                                        packageName = app.packageName,
-                                        label = app.label,
-                                        category = DefaultStoreCatalog.categoryOf(app.packageName),
-                                        isInstalled = true,
-                                        allowNetwork = false,
-                                        size = 36.dp,
-                                        cornerRadius = 11.dp
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(app.label, color = mk.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(app.packageName.ltr(), color = mk.muted, fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
+            title = { Text(stringResource(R.string.internet_list_pick_title), color = mk.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp) },
             dismissButton = {
                 TextButton(onClick = { showInstalledPicker = false }) {
                     Text(stringResource(R.string.pin_dialog_cancel), color = mk.muted)
                 }
             },
-        )
+        ) {
+            MikudSearchField(value = query, onValueChange = { query = it }, placeholder = stringResource(R.string.internet_list_search))
+            val filtered = apps.filter {
+                it.packageName !in list &&
+                    AppSearchMatcher.matches(query, it.label, it.packageName)
+            }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(filtered, key = { it.packageName }) { app ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = mk.surfaceSub,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                            showInstalledPicker = false
+                            add(app.packageName)
+                        },
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(10.dp)
+                        ) {
+                            StoreAppIcon(
+                                packageName = app.packageName,
+                                label = app.label,
+                                category = DefaultStoreCatalog.categoryOf(app.packageName),
+                                isInstalled = true,
+                                allowNetwork = false,
+                                size = 36.dp,
+                                cornerRadius = 11.dp
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(app.label, color = mk.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(app.packageName.ltr(), color = mk.muted, fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

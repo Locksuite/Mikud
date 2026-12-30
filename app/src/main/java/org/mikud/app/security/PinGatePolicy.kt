@@ -35,7 +35,7 @@ object PinGatePolicy {
             Action.REMOVE_INTERNET_APP,
             Action.CHOOSE_PROFILE,
             Action.END_GRACE_NOW,
-            Action.TOGGLE_INSTALL_PIN_SWITCH -> true
+            Action.TOGGLE_INSTALL_PIN_SWITCH -> false
             Action.INSTALL_OFFLINE_APK -> !inGrace && offlineInstallRequiresPin
         }
 }

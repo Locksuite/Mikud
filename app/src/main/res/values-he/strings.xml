@@ -802,4 +802,17 @@
     <string name="adb_device_admin_unsupported">מכשיר זה אינו תומך בהפעלת מנהל מכשיר (Device Owner) דרך פקודה זו.</string>
     <string name="adb_xiaomi_security_hint">במכשירי Xiaomi/MIUI/HyperOS הפעילו גם «ניפוי באגים ב-USB (הגדרות אבטחה)» באפשרויות מפתחים.</string>
     <string name="adb_cve_patched_note">גרסת האנדרואיד/עדכון האבטחה במכשיר זה חוסמת שיטת הפעלה זו. השתמשו בהפעלה דרך מחשב (ADB) או QR.</string>
+
+    <!-- v1.5.0: Argentina catalog, initial profile setup & improved search -->
+    <string name="store_cat_argentina">ארגנטינה</string>
+    <string name="store_tier_catalog_only">קטלוג</string>
+    <string name="init_setup_title">בחירת פרופיל ראשוני</string>
+    <string name="init_setup_subtitle">בחרו את רמת הסינון והגישה למכשיר. אפשר לשנות בכל עת מתוך הפאנל.</string>
+    <string name="init_setup_apply_btn">החל פרופיל והמשך</string>
+    <string name="init_setup_recommended">מומלץ</string>
+    <string name="init_setup_grace_opt_in">הפעל תקופת הסתגלות (3 ימים)</string>
+    <string name="init_setup_skip">דלג בינתיים והיכנס לפאנל</string>
+    <string name="store_quick_add_pkg_title">הוספה ישירה לפי חבילה / קישור</string>
+    <string name="store_catalog_matches_title">מהקטלוג המובנה</string>
+    <string name="store_online_matches_title">תוצאות מהמאגר הציבורי</string>
 </resources>

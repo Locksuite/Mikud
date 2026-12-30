@@ -189,10 +189,12 @@ fun AppManagerTabContent(context: Context) {
     }
 
     val filteredApps = remember(appsList, searchQuery, selectedFilter) {
-        val q = searchQuery.lowercase()
         appsList.filter { app ->
-            val matchesSearch = app.label.lowercase().contains(q) ||
-                app.packageName.lowercase().contains(q)
+            val matchesSearch = org.mikud.app.store.AppSearchMatcher.matches(
+                searchQuery,
+                app.label,
+                app.packageName
+            )
             val matchesFilter = when (selectedFilter) {
                 "all" -> true
                 "blocked" -> app.isHidden || app.isSuspended || app.isWebViewBlocked ||

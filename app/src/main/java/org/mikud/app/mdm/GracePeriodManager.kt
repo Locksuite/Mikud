@@ -356,7 +356,6 @@ object GracePeriodManager {
         val p = prefs(ctx)
         var deadline = p.getLong(KEY_DEADLINE_WALL, 0L)
         if (deadline <= 0L) {
-            ensureFirstSetupGrace(ctx)
             return@synchronized false
         }
 
