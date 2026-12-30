@@ -56,11 +56,18 @@ object PublicStoreInstallManager {
         val completedCount: Int = 0
     )
 
+    private data class QueuedItem(
+        val packageName: String,
+        val label: String,
+        val localFile: File? = null,
+        val deleteLocalAfter: Boolean = false
+    )
+
     private val lock = Any()
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "MikudStoreInstaller").apply { isDaemon = true }
     }
-    private val queue = ArrayDeque<Pair<String, String>>() // pkg to label
+    private val queue = ArrayDeque<QueuedItem>()
     private val cancelledPackages = HashSet<String>()
     private val activeCancelled = AtomicBoolean(false)
     private val pendingNewInstalls = HashSet<String>()
@@ -76,9 +83,9 @@ object PublicStoreInstallManager {
         if (cleanPkg.isEmpty()) return
 
         synchronized(lock) {
-            if (activePkg == cleanPkg || queue.any { it.first == cleanPkg }) return
+            if (activePkg == cleanPkg || queue.any { it.packageName == cleanPkg }) return
             cancelledPackages.remove(cleanPkg)
-            queue.addLast(cleanPkg to label)
+            queue.addLast(QueuedItem(cleanPkg, label))
             val updated = _state.value.tasks.toMutableMap()
             updated[cleanPkg] = ActiveTaskState(StoreRowStatus.QUEUED, 0, "")
             _state.value = _state.value.copy(tasks = updated)
@@ -89,15 +96,45 @@ object PublicStoreInstallManager {
         }
     }
 
+    /**
+     * Enqueues a local APK or split XAPK/APKS [file] for verified silent installation.
+     * Set [deleteAfter] to `true` for temporary staged files (e.g. from `verifyAndPrepareFile`),
+     * and `false` for persistent hosted files owned by [LocalStoreApkRepository].
+     */
+    fun installLocalFile(
+        context: Context,
+        packageName: String,
+        label: String,
+        file: File,
+        deleteAfter: Boolean = false
+    ) {
+        val ctx = context.applicationContext
+        val cleanPkg = packageName.trim()
+        if (cleanPkg.isEmpty()) return
+
+        synchronized(lock) {
+            if (activePkg == cleanPkg || queue.any { it.packageName == cleanPkg }) return
+            cancelledPackages.remove(cleanPkg)
+            queue.addLast(QueuedItem(cleanPkg, label, localFile = file, deleteLocalAfter = deleteAfter))
+            val updated = _state.value.tasks.toMutableMap()
+            updated[cleanPkg] = ActiveTaskState(StoreRowStatus.QUEUED, 0, "")
+            _state.value = _state.value.copy(tasks = updated)
+            if (!workerRunning) {
+                workerRunning = true
+                executor.execute { processQueue(ctx, preResolvedMap = emptyMap()) }
+            }
+        }
+    }
+
     fun enqueueAllUpdates(context: Context, items: List<Triple<String, String, RemoteAppRelease?>>) {
         val ctx = context.applicationContext
         val map = HashMap<String, RemoteAppRelease>()
         synchronized(lock) {
             val updated = _state.value.tasks.toMutableMap()
             for ((pkg, label, rel) in items) {
-                if (activePkg == pkg || queue.any { it.first == pkg }) continue
+                if (activePkg == pkg || queue.any { it.packageName == pkg }) continue
                 cancelledPackages.remove(pkg)
-                queue.addLast(pkg to label)
+                queue.addLast(QueuedItem(pkg, label))
                 updated[pkg] = ActiveTaskState(StoreRowStatus.QUEUED, 0, "")
                 if (rel != null) map[pkg] = rel
             }
@@ -112,7 +149,7 @@ object PublicStoreInstallManager {
     fun cancel(packageName: String) {
         synchronized(lock) {
             cancelledPackages.add(packageName)
-            queue.removeAll { it.first == packageName }
+            queue.removeAll { it.packageName == packageName }
             if (activePkg == packageName) {
                 activeCancelled.set(true)
             }
@@ -138,16 +175,21 @@ object PublicStoreInstallManager {
                     null
                 } else {
                     val item = queue.removeFirst()
-                    activePkg = item.first
-                    activeCancelled.set(item.first in cancelledPackages)
-                    _state.value = _state.value.copy(activePackage = item.first)
+                    activePkg = item.packageName
+                    activeCancelled.set(item.packageName in cancelledPackages)
+                    _state.value = _state.value.copy(activePackage = item.packageName)
                     item
                 }
             } ?: return
 
-            val (pkg, label) = next
+            val pkg = next.packageName
+            val label = next.label
             try {
-                installSingleItem(ctx, pkg, label, preResolvedMap[pkg])
+                if (next.localFile != null) {
+                    installLocalSingleItem(ctx, pkg, label, next.localFile)
+                } else {
+                    installSingleItem(ctx, pkg, label, preResolvedMap[pkg])
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "Install pipeline failed for $pkg: ${t.message}")
                 val isCancel = activeCancelled.get() || t.message == "Cancelled"
@@ -156,12 +198,88 @@ object PublicStoreInstallManager {
                 }
             } finally {
                 cleanTempDir(ctx, pkg)
+                if (next.localFile != null && next.deleteLocalAfter) {
+                    try { next.localFile.delete() } catch (_: Throwable) {}
+                }
                 synchronized(lock) {
                     cancelledPackages.remove(pkg)
                     if (activePkg == pkg) activePkg = null
                 }
             }
         }
+    }
+
+    private fun installLocalSingleItem(
+        ctx: Context,
+        pkg: String,
+        label: String,
+        file: File
+    ) {
+        if (pkg in PlayStoreCatalog.NEVER_OFFERED || pkg in PolicyManager.KNOWN_BROWSER_PACKAGES) {
+            markFailed(pkg, StoreErrorKind.POLICY_BLOCKED, "")
+            return
+        }
+        val wlDecision = try {
+            WhitelistManager(ctx).allDecisions()[pkg]
+        } catch (_: Throwable) {
+            null
+        }
+        if (wlDecision == WhitelistManager.STATE_BLOCK) {
+            markFailed(pkg, StoreErrorKind.POLICY_BLOCKED, "")
+            return
+        }
+        if (!file.isFile || file.length() <= 0L) {
+            markFailed(pkg, StoreErrorKind.NOT_FOUND, "Local APK file not found")
+            return
+        }
+        val isInstalled = PlayStoreManager.isInstalled(ctx, pkg)
+        if (!isInstalled && (!PlayStoreManager.isOpen(ctx) || !PlayStoreManager.isOffered(ctx, pkg))) {
+            markFailed(pkg, StoreErrorKind.POLICY_BLOCKED, "")
+            return
+        }
+        val installedVc = installedVersionCode(ctx, pkg)
+        val tmpDir = File(ctx.cacheDir, "$TMP_DIR_NAME/$pkg")
+        if (tmpDir.exists()) tmpDir.deleteRecursively()
+        tmpDir.mkdirs()
+
+        updateTask(pkg, StoreRowStatus.INSTALLING, 50, label)
+        when (val prep = SplitApkInstaller.prepareForInstall(ctx, file, pkg)) {
+            is SplitApkInstaller.PrepareResult.Error -> {
+                markFailed(pkg, StoreErrorKind.INSTALL_FAILED, prep.message)
+                return
+            }
+            SplitApkInstaller.PrepareResult.SingleApk -> {
+                if (!verifySingleApk(ctx, file, pkg, isInstalled, installedVc)) return
+                commitProtectedInstall(ctx, pkg, isInstalled) {
+                    SplitApkInstaller.commitApkFiles(
+                        context = ctx,
+                        packageName = pkg,
+                        apkFiles = listOf("base.apk" to file),
+                        isCancelled = { activeCancelled.get() },
+                        silent = true
+                    )
+                }
+            }
+            is SplitApkInstaller.PrepareResult.ReadySplits -> {
+                val baseTmp = File(tmpDir, "verify_base.apk")
+                SplitApkInstaller.extractEntryToTempFile(file, prep.base.entryName, baseTmp)
+                val ok = verifySingleApk(ctx, baseTmp, pkg, isInstalled, installedVc)
+                try { baseTmp.delete() } catch (_: Throwable) {}
+                if (!ok) return
+                commitProtectedInstall(ctx, pkg, isInstalled) {
+                    SplitApkInstaller.commitSplitSession(
+                        context = ctx,
+                        bundleFile = file,
+                        packageName = pkg,
+                        splits = prep.splits,
+                        totalBytes = prep.totalBytes,
+                        isCancelled = { activeCancelled.get() },
+                        silent = true
+                    )
+                }
+            }
+        }
+        updateTask(pkg, StoreRowStatus.INSTALLING, 96, label)
     }
 
     private fun installSingleItem(

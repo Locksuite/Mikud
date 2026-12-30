@@ -71,6 +71,11 @@ object StoreIconLoader {
 
     fun getMemoryCached(packageName: String): ImageBitmap? = memory.get(packageName)
 
+    fun evictMemory(packageName: String) {
+        memory.remove(packageName)
+        failedAt.remove(packageName)
+    }
+
     suspend fun loadIcon(
         context: Context,
         packageName: String,
@@ -90,7 +95,22 @@ object StoreIconLoader {
             }
         }
 
-        // 2. Persistent 7-day disk cache
+        // 2. Local cached icon from LocalStoreApkRepository (uploaded APK or allow-only icon)
+        val localIconFile = try {
+            LocalStoreApkRepository.getLocalIconFile(context, packageName)
+        } catch (_: Throwable) {
+            null
+        }
+        if (localIconFile != null) {
+            val localBmp = try { decodeSampled(localIconFile.readBytes(), TARGET_PX) } catch (_: Throwable) { null }
+            if (localBmp != null) {
+                val img = localBmp.asImageBitmap()
+                memory.put(packageName, img)
+                return@withContext img
+            }
+        }
+
+        // 3. Persistent 7-day disk cache
         val dir = File(context.cacheDir, CACHE_DIR)
         val file = File(dir, sha256(packageName) + ".bin")
         if (file.isFile && System.currentTimeMillis() - file.lastModified() in 0..DISK_TTL_MS) {

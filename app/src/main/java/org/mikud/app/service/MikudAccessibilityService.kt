@@ -62,6 +62,14 @@ class MikudAccessibilityService : AccessibilityService() {
         @Volatile var instance: MikudAccessibilityService? = null
         private const val TAG = "Mikud_WV"
 
+        @JvmStatic
+        fun disableSelfIfRunning() {
+            try {
+                instance?.disableSelf()
+            } catch (_: Throwable) {
+            }
+        }
+
         fun onTempInstallWindowClosed() {
             val svc = instance ?: return
             svc.cachedFlags = null

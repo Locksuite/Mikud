@@ -75,6 +75,11 @@ class WatchdogWorker(context: Context, params: WorkerParameters) : Worker(contex
             } catch (e: Exception) {
                 e.printStackTrace()
             }
+            try {
+                org.mikud.app.mdm.TempSuspendManager.checkAndExpire(applicationContext)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }

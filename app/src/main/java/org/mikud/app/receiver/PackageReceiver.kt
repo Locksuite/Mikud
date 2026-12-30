@@ -85,6 +85,16 @@ class PackageReceiver : BroadcastReceiver() {
                 return
             }
 
+            if (action == org.mikud.app.mdm.TempSuspendManager.ACTION_EXPIRED) {
+                Log.i("PackageReceiver", "🔒 Temporary Mikud suspend alarm reached. Re-locking...")
+                try {
+                    org.mikud.app.mdm.TempSuspendManager.checkAndExpire(context)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+                return
+            }
+
             if (action == "INSTALL_SAFETY_TIMEOUT") {
                 Log.w("PackageReceiver", "⏰ Install safety timeout reached. Restoring MDM restrictions...")
                 try {
@@ -107,6 +117,12 @@ class PackageReceiver : BroadcastReceiver() {
                 Log.w("PackageReceiver", "⏳ Surgical window time limit reached. Closing and re-blocking...")
                 org.mikud.app.util.PlayStoreSurgicalManager.finish(context, success = false, reason = "timeout")
                 return
+            }
+
+            try {
+                org.mikud.app.mdm.TempSuspendManager.checkAndExpire(context)
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
 
             // Mientras Mikud está suspendido no se re-suspende ni se desinstala

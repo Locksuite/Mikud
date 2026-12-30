@@ -41,6 +41,16 @@ class HageziListManagerTest {
         assertEquals("hagezi_auto_update_enabled", HageziListManager.MASTER_KEY)
     }
 
+    @Test
+    fun `master and all 5 categories including NSFW default to enabled`() {
+        assertTrue(HageziListManager.DEFAULT_MASTER_ENABLED)
+        assertTrue(HageziListManager.DEFAULT_CATEGORY_ENABLED)
+        assertEquals(5, HageziListManager.Category.values().size)
+        assertTrue(HageziListManager.Category.values().contains(HageziListManager.Category.NSFW))
+        assertTrue(org.mikud.app.util.AdBlocker.DEFAULT_GLOBAL_AD_BLOCKING)
+        assertTrue(org.mikud.app.util.AdBlocker.DEFAULT_HAGEZI_MASTER)
+    }
+
     // ── Safe-fallback validation ─────────────────────────────────────────────
 
     @Test

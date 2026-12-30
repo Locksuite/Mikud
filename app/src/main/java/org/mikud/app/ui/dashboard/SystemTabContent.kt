@@ -49,11 +49,13 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Support
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
@@ -74,6 +76,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -87,6 +90,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -99,12 +103,15 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.mikud.app.BuildConfig
 import org.mikud.app.R
 import org.mikud.app.mdm.PolicyManager
+import org.mikud.app.mdm.StealthModeManager
+import org.mikud.app.mdm.TempSuspendManager
 import org.mikud.app.mdm.WatermarkConfig
 import org.mikud.app.provisioning.LocalProvisioningProbe
 import org.mikud.app.provisioning.adb.AdbPairingNotificationService
@@ -121,6 +128,8 @@ import org.mikud.app.ui.provisioning.MultimediaProvisioningDialog
 import org.mikud.app.ui.theme.MikudBrandBadge
 import org.mikud.app.ui.theme.MikudCard
 import org.mikud.app.ui.theme.MikudExpandableGroupCard
+import org.mikud.app.ui.theme.MikudFilterChip
+import org.mikud.app.ui.theme.MikudHelpIconButton
 import org.mikud.app.ui.theme.MikudIconBadge
 import org.mikud.app.ui.theme.MikudMode
 import org.mikud.app.ui.theme.MikudNavRow
@@ -166,6 +175,32 @@ fun SystemTabContent(
     var suspendBusy by remember { mutableStateOf(false) }
     var suspendSwitchSyncKey by remember { mutableIntStateOf(0) }
     var pendingSuspendConfirm by remember { mutableStateOf(false) }
+    val timedSuspendActive = remember(refreshKey) {
+        try { TempSuspendManager.isActive(context) } catch (_: Throwable) { false }
+    }
+    var timedRemainingMin by remember(refreshKey, timedSuspendActive) {
+        mutableIntStateOf(
+            if (timedSuspendActive) {
+                try { TempSuspendManager.remainingMinutesCeil(context) } catch (_: Throwable) { 0 }
+            } else {
+                0
+            }
+        )
+    }
+    var selectedTimedPresetMin by remember { mutableStateOf<Int?>(TempSuspendManager.DURATION_PRESETS_MIN.firstOrNull()) }
+    var customTimedMinutesInput by remember { mutableStateOf("") }
+    LaunchedEffect(timedSuspendActive) {
+        while (timedSuspendActive) {
+            delay(15_000L)
+            val stillActive = try { TempSuspendManager.isActive(context) } catch (_: Throwable) { false }
+            if (!stillActive) {
+                suspendSwitchSyncKey++
+                refreshKey++
+                break
+            }
+            timedRemainingMin = try { TempSuspendManager.remainingMinutesCeil(context) } catch (_: Throwable) { 0 }
+        }
+    }
 
     // Collapsible sections
     var backupsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -462,8 +497,21 @@ fun SystemTabContent(
                             subtitle = context.getString(R.string.ui_dash_sub_stealth),
                             icon = Icons.Rounded.VisibilityOff,
                             iconTint = Color(0xFF64748B),
-                            isChecked = remember(refreshKey) { isStealthModeEnabled(context) },
-                            onCheckedChange = { setStealthModeEnabled(context, it).also { refreshKey++ } },
+                            helpTitle = context.getString(R.string.stealth_help_title),
+                            helpMessage = context.getString(R.string.stealth_help_body),
+                            isChecked = remember(refreshKey) { StealthModeManager.isStealthEnabled(context) },
+                            onCheckedChange = { enabled ->
+                                val ok = StealthModeManager.setStealthEnabled(context, enabled)
+                                if (ok && enabled) {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.stealth_applies_on_exit),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                                refreshKey++
+                                ok
+                            },
                         )
                     }
                 }
@@ -473,9 +521,28 @@ fun SystemTabContent(
         // 2. Protection Seal (Watermark)
         item(key = "sys_watermark") {
             val wmEnabled = WatermarkConfig.isEnabled(context)
-            val protectionActive = WatermarkConfig.isProtectionActive(context)
+            val eligibility = remember(refreshKey, isSuspendedNow) {
+                WatermarkConfig.checkEligibility(context)
+            }
+            val gateReasonText = when (eligibility.reason) {
+                WatermarkConfig.Reason.OK -> ""
+                WatermarkConfig.Reason.NOT_DEVICE_OWNER -> context.getString(R.string.watermark_gate_not_do)
+                WatermarkConfig.Reason.SUSPENDED -> context.getString(R.string.watermark_gate_suspended)
+                WatermarkConfig.Reason.BROWSERS_NOT_SUSPENDED -> context.getString(R.string.watermark_gate_browsers)
+                WatermarkConfig.Reason.TEMP_INSTALL_ACTIVE -> context.getString(R.string.watermark_gate_temp_install)
+                WatermarkConfig.Reason.INSTALL_NOT_BLOCKED -> context.getString(R.string.watermark_gate_install)
+                WatermarkConfig.Reason.UNKNOWN_SOURCES_NOT_BLOCKED -> context.getString(R.string.watermark_gate_unknown_sources)
+            }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MikudSectionHeader(title = context.getString(R.string.ui_dash_watermark_title))
+                MikudSectionHeader(
+                    title = context.getString(R.string.ui_dash_watermark_title),
+                    trailing = {
+                        MikudHelpIconButton(
+                            title = context.getString(R.string.watermark_help_title),
+                            message = context.getString(R.string.watermark_help_body),
+                        )
+                    },
+                )
                 MikudCard(cornerRadius = 24.dp) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -483,20 +550,24 @@ fun SystemTabContent(
                     ) {
                         MikudSwitchRow(
                             label = context.getString(R.string.ui_dash_watermark_enable),
-                            subtitle = if (!protectionActive && !wmEnabled) {
-                                context.getString(R.string.ui_dash_watermark_needs_protection)
+                            subtitle = if (!eligibility.allowed && !wmEnabled) {
+                                gateReasonText.ifBlank {
+                                    context.getString(R.string.ui_dash_watermark_needs_protection)
+                                }
                             } else {
                                 context.getString(R.string.ui_dash_watermark_desc)
                             },
                             icon = Icons.Rounded.Badge,
                             iconTint = Color(0xFF7C3AED),
                             isChecked = wmEnabled,
-                            enabled = wmEnabled || protectionActive,
+                            enabled = wmEnabled || eligibility.allowed,
                             onCheckedChange = { want ->
-                                if (want && !protectionActive) {
+                                if (want && !eligibility.allowed) {
                                     Toast.makeText(
                                         context,
-                                        context.getString(R.string.ui_dash_watermark_needs_protection),
+                                        gateReasonText.ifBlank {
+                                            context.getString(R.string.ui_dash_watermark_needs_protection)
+                                        },
                                         Toast.LENGTH_LONG,
                                     ).show()
                                     false
@@ -509,9 +580,36 @@ fun SystemTabContent(
                             },
                         )
 
+                        if (!eligibility.allowed && gateReasonText.isNotBlank()) {
+                            MikudTonalCard(containerColor = mk.warnSoft, cornerRadius = 14.dp) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Warning,
+                                        contentDescription = null,
+                                        tint = mk.warn,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = gateReasonText,
+                                        color = mk.ink,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        lineHeight = 16.sp,
+                                    )
+                                }
+                            }
+                        }
+
                         AnimatedVisibility(visible = wmEnabled) {
                             val curStyle = WatermarkConfig.getStyle(context)
                             val curPos = WatermarkConfig.getPosition(context)
+                            val curSize = WatermarkConfig.getSize(context)
                             var opacityDraft by remember(refreshKey) {
                                 mutableFloatStateOf(WatermarkConfig.getOpacity(context).toFloat())
                             }
@@ -525,7 +623,7 @@ fun SystemTabContent(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            .padding(horizontal = 14.dp, vertical = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
@@ -540,7 +638,9 @@ fun SystemTabContent(
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
                                             color = sealBg,
-                                            modifier = Modifier.alpha((opacityDraft / 100f).coerceIn(0.15f, 1f)),
+                                            modifier = Modifier
+                                                .scale(curSize.scale)
+                                                .alpha((opacityDraft / 100f).coerceIn(0.15f, 1f)),
                                         ) {
                                             when (curStyle) {
                                                 WatermarkConfig.Style.CIRCLE -> Box(
@@ -602,6 +702,26 @@ fun SystemTabContent(
                                     selected = curStyle,
                                     onSelect = { style ->
                                         WatermarkConfig.setStyle(context, style)
+                                        WatermarkService.refresh(context)
+                                        refreshKey++
+                                    },
+                                )
+
+                                Text(
+                                    text = context.getString(R.string.watermark_size_label),
+                                    color = mk.ink,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                MikudSegmentedBar(
+                                    options = listOf(
+                                        WatermarkConfig.Size.SMALL to context.getString(R.string.watermark_size_small),
+                                        WatermarkConfig.Size.MEDIUM to context.getString(R.string.watermark_size_medium),
+                                        WatermarkConfig.Size.LARGE to context.getString(R.string.watermark_size_large),
+                                    ),
+                                    selected = curSize,
+                                    onSelect = { size ->
+                                        WatermarkConfig.setSize(context, size)
                                         WatermarkService.refresh(context)
                                         refreshKey++
                                     },
@@ -917,17 +1037,19 @@ fun SystemTabContent(
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Bold,
                                     )
-                                    val desc = if (wirelessState.serviceRunning &&
-                                        wirelessState.mode == WirelessProvisioningState.Mode.GRANT_PRIVILEGED_PERMISSIONS &&
-                                        wirelessState.statusMessage.isNotBlank()
-                                    ) {
-                                        wirelessState.statusMessage
-                                    } else {
-                                        context.getString(R.string.ui_dash_write_secure_settings_is_missing)
+                                    val isGrantMode = wirelessState.mode == WirelessProvisioningState.Mode.GRANT_PRIVILEGED_PERMISSIONS
+                                    val isGrantError = isGrantMode &&
+                                        wirelessState.phase == WirelessProvisioningState.Phase.ERROR &&
+                                        !wirelessState.errorMessage.isNullOrBlank()
+                                    val desc = when {
+                                        isGrantError -> wirelessState.errorMessage!!
+                                        wirelessState.serviceRunning && isGrantMode && wirelessState.statusMessage.isNotBlank() ->
+                                            wirelessState.statusMessage
+                                        else -> context.getString(R.string.ui_dash_write_secure_settings_is_missing)
                                     }
                                     Text(
                                         text = desc,
-                                        color = mk.muted,
+                                        color = if (isGrantError) mk.danger else mk.muted,
                                         fontSize = 11.sp,
                                         lineHeight = 14.sp,
                                     )
@@ -1668,7 +1790,7 @@ fun SystemTabContent(
         // 7. Suspend Mikud (explicit caution card)
         item(key = "sys_suspend") {
             MikudCard(
-                containerColor = if (isSuspendedNow) mk.dangerSoft else mk.surface,
+                containerColor = if (isSuspendedNow || timedSuspendActive) mk.dangerSoft else mk.surface,
                 cornerRadius = 24.dp,
             ) {
                 Column(
@@ -1681,8 +1803,8 @@ fun SystemTabContent(
                     ) {
                         MikudIconBadge(
                             icon = Icons.Rounded.PauseCircle,
-                            tint = if (isSuspendedNow) mk.danger else mk.warn,
-                            containerColor = if (isSuspendedNow) {
+                            tint = if (isSuspendedNow || timedSuspendActive) mk.danger else mk.warn,
+                            containerColor = if (isSuspendedNow || timedSuspendActive) {
                                 mk.surface.copy(alpha = if (mk.isDark) 0.2f else 0.7f)
                             } else {
                                 mk.warnSoft
@@ -1693,10 +1815,10 @@ fun SystemTabContent(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = context.getString(
-                                    if (isSuspendedNow) R.string.ui_dash_mikud_suspended
+                                    if (isSuspendedNow || timedSuspendActive) R.string.ui_dash_mikud_suspended
                                     else R.string.ui_dash_suspend_mikud
                                 ),
-                                color = if (isSuspendedNow) mk.dangerText else mk.ink,
+                                color = if (isSuspendedNow || timedSuspendActive) mk.dangerText else mk.ink,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
                             )
@@ -1716,10 +1838,10 @@ fun SystemTabContent(
 
                     Text(
                         text = context.getString(
-                            if (isSuspendedNow) R.string.ui_dash_all_restrictions_are_lifted_and
+                            if (isSuspendedNow || timedSuspendActive) R.string.ui_dash_all_restrictions_are_lifted_and
                             else R.string.ui_dash_temporarily_lifts_all_restrictions_and
                         ),
-                        color = if (isSuspendedNow) mk.dangerText else mk.muted,
+                        color = if (isSuspendedNow || timedSuspendActive) mk.dangerText else mk.muted,
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
                     )
@@ -1743,11 +1865,17 @@ fun SystemTabContent(
                                     scope.launch {
                                         val ok = try {
                                             withContext(Dispatchers.IO + NonCancellable) {
-                                                policyManager.setMikudSuspended(false)
+                                                if (TempSuspendManager.isActive(context.applicationContext)) {
+                                                    TempSuspendManager.cancel(context.applicationContext)
+                                                    true
+                                                } else {
+                                                    policyManager.setMikudSuspended(false)
+                                                }
                                             }
                                         } finally {
                                             suspendBusy = false
                                         }
+                                        WatermarkService.refresh(context.applicationContext)
                                         Toast.makeText(
                                             context,
                                             context.getString(
@@ -1763,6 +1891,187 @@ fun SystemTabContent(
                                 }
                             },
                         )
+                    }
+
+                    HorizontalDivider(color = mk.line.copy(alpha = 0.7f), thickness = 0.6.dp)
+
+                    // Timed Mikud Suspend section
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = null,
+                            tint = if (timedSuspendActive) mk.danger else mk.warn,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = context.getString(R.string.suspend_timed_title),
+                                color = if (timedSuspendActive) mk.dangerText else mk.ink,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = context.getString(R.string.suspend_timed_sub),
+                                color = if (timedSuspendActive) mk.dangerText.copy(alpha = 0.85f) else mk.muted,
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                        MikudHelpIconButton(
+                            title = context.getString(R.string.suspend_timed_help_title),
+                            message = context.getString(R.string.suspend_timed_help_body),
+                        )
+                    }
+
+                    if (timedSuspendActive) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            MikudStatusPill(
+                                text = context.getString(
+                                    R.string.suspend_timed_active_badge,
+                                    timedRemainingMin.coerceAtLeast(1),
+                                ),
+                                containerColor = mk.surface.copy(alpha = if (mk.isDark) 0.25f else 0.78f),
+                                contentColor = mk.dangerText,
+                            )
+                            Button(
+                                enabled = !suspendBusy,
+                                onClick = {
+                                    suspendBusy = true
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO + NonCancellable) {
+                                                TempSuspendManager.cancel(context.applicationContext)
+                                            }
+                                            WatermarkService.refresh(context.applicationContext)
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.suspend_timed_ended_toast),
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        } finally {
+                                            suspendBusy = false
+                                        }
+                                        suspendSwitchSyncKey++
+                                        refreshKey++
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = mk.danger,
+                                    contentColor = if (mk.isDark) mk.onAcc else Color.White,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = context.getString(R.string.suspend_timed_resume_now),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    } else if (!isSuspendedNow) {
+                        val hoursShort = context.getString(R.string.suspend_timed_hours_short)
+                        val minsShort = context.getString(R.string.suspend_timed_mins_short)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TempSuspendManager.DURATION_PRESETS_MIN.forEach { presetMin ->
+                                val label = if (presetMin >= 60 && presetMin % 60 == 0) {
+                                    "${presetMin / 60}$hoursShort"
+                                } else {
+                                    "$presetMin$minsShort"
+                                }
+                                MikudFilterChip(
+                                    label = label,
+                                    selected = selectedTimedPresetMin == presetMin && customTimedMinutesInput.isBlank(),
+                                    onClick = {
+                                        selectedTimedPresetMin = presetMin
+                                        customTimedMinutesInput = ""
+                                    },
+                                )
+                            }
+                        }
+                        val effectiveMinutes = customTimedMinutesInput.toIntOrNull() ?: selectedTimedPresetMin
+                        val validMinutes = effectiveMinutes != null &&
+                            effectiveMinutes in TempSuspendManager.MIN_DURATION_MIN..TempSuspendManager.MAX_DURATION_MIN
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = customTimedMinutesInput,
+                                onValueChange = { raw ->
+                                    if (raw.length <= 5 && raw.all { it.isDigit() }) {
+                                        customTimedMinutesInput = raw
+                                    }
+                                },
+                                placeholder = {
+                                    Text(
+                                        text = context.getString(R.string.suspend_timed_custom_hint),
+                                        fontSize = 12.sp,
+                                    )
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = mikudTextFieldColors(),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                enabled = !suspendBusy && validMinutes,
+                                onClick = {
+                                    val mins = effectiveMinutes ?: return@Button
+                                    suspendBusy = true
+                                    scope.launch {
+                                        val deadline = try {
+                                            withContext(Dispatchers.IO + NonCancellable) {
+                                                TempSuspendManager.start(context.applicationContext, mins)
+                                            }
+                                        } finally {
+                                            suspendBusy = false
+                                        }
+                                        if (deadline > 0L) {
+                                            WatermarkService.refresh(context.applicationContext)
+                                            customTimedMinutesInput = ""
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.suspend_timed_started_toast, mins),
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                            suspendSwitchSyncKey++
+                                            refreshKey++
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = mk.warn,
+                                    contentColor = if (mk.isDark) mk.onAcc else Color.White,
+                                ),
+                            ) {
+                                Text(
+                                    text = context.getString(R.string.suspend_timed_start_btn),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
                     }
                 }
             }

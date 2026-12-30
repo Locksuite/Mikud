@@ -240,6 +240,86 @@ object PublicStorePolicy {
     fun buildAptoideVersionsUrl(pkg: String): String =
         "https://ws75.aptoide.com/api/7/listAppVersions/package_name=${urlEncode(pkg)}/limit=10"
 
+    /** Lightweight result row for online app-name search (Aptoide v7). */
+    data class SearchResult(
+        val packageName: String,
+        val label: String,
+        val versionName: String = "",
+        val versionCode: Long = 0L,
+        val iconUrl: String = "",
+        val fileSize: Long = 0L,
+        val developer: String = "",
+        val reviewStars: Double = 0.0,
+        val isTrusted: Boolean = false
+    )
+
+    fun buildAptoideSearchUrl(query: String, limit: Int = 20): String {
+        val safeLimit = limit.coerceIn(1, 50)
+        return "https://ws75.aptoide.com/api/7/apps/search?query=${urlEncode(query.trim())}&limit=$safeLimit&mature=false"
+    }
+
+    /**
+     * Parses Aptoide v7 `/api/7/apps/search` JSON into kosher-filtered [SearchResult] entries.
+     * Drops invalid package names, `NEVER_OFFERED`, known browsers, and non-allowlisted icon URLs.
+     */
+    fun parseAptoideSearchJson(json: String?, limit: Int = 20): List<SearchResult> {
+        val safeLimit = limit.coerceIn(1, 50)
+        val root = MiniJson.parseObject(json) ?: return emptyList()
+        val info = MiniJson.obj(root, "info")
+        if (info != null && MiniJson.str(info, "status") != "OK") return emptyList()
+        val rawList = MiniJson.obj(root, "datalist")?.let { MiniJson.arr(it, "list") }
+            ?: MiniJson.arr(root, "list")
+            ?: return emptyList()
+
+        val out = ArrayList<SearchResult>(minOf(rawList.size, safeLimit))
+        val seen = HashSet<String>()
+        for (raw in rawList) {
+            if (out.size >= safeLimit) break
+            @Suppress("UNCHECKED_CAST")
+            val item = raw as? Map<String, Any?> ?: continue
+            val pkg = MiniJson.str(item, "package")?.trim().orEmpty()
+            if (!PlayStoreCatalog.isValidPackageName(pkg)) continue
+            if (pkg in PlayStoreCatalog.NEVER_OFFERED) continue
+            if (pkg in org.mikud.app.mdm.PolicyManager.KNOWN_BROWSER_PACKAGES) continue
+            if (!seen.add(pkg)) continue
+
+            val label = PlayStoreCatalog.cleanLabel(MiniJson.str(item, "name"), pkg)
+            val file = MiniJson.obj(item, "file")
+            val vc = file?.let { MiniJson.long(it, "vercode") }?.coerceAtLeast(0L) ?: 0L
+            val vn = file?.let { MiniJson.str(it, "vername")?.trim() }.orEmpty()
+            val fileSize = file?.let { MiniJson.long(it, "filesize") }?.coerceAtLeast(0L) ?: 0L
+            val malwareRank = file?.let { MiniJson.obj(it, "malware") }
+                ?.let { MiniJson.str(it, "rank")?.trim()?.uppercase(Locale.ROOT) }
+                .orEmpty()
+            val isTrusted = malwareRank == "TRUSTED"
+
+            val iconUrl = MiniJson.str(item, "icon")?.trim()?.takeIf { validateIconUrl(it) }.orEmpty()
+            val dev = MiniJson.obj(item, "developer")?.let { MiniJson.str(it, "name")?.trim() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: MiniJson.obj(item, "store")?.let { MiniJson.str(it, "name")?.trim() }.orEmpty()
+            val stars = MiniJson.obj(item, "stats")
+                ?.let { MiniJson.obj(it, "rating") }
+                ?.let { extractDouble(it, "avg") }
+                ?.coerceIn(0.0, 5.0)
+                ?: 0.0
+
+            out.add(
+                SearchResult(
+                    packageName = pkg,
+                    label = label,
+                    versionName = vn,
+                    versionCode = vc,
+                    iconUrl = iconUrl,
+                    fileSize = fileSize,
+                    developer = dev,
+                    reviewStars = stars,
+                    isTrusted = isTrusted
+                )
+            )
+        }
+        return out
+    }
+
     fun buildApkPureTapiHeadersJson(supportedAbis: List<String>, deviceSdk: Int): String {
         val sdk = if (deviceSdk > 0) deviceSdk.coerceAtMost(35) else 33
         val abisJson = supportedAbis.ifEmpty { listOf("arm64-v8a", "armeabi-v7a") }

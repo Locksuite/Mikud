@@ -150,10 +150,87 @@ class PublicStorePolicyTest {
     }
 
     @Test
-    fun defaultStoreCatalogTiersMatchKosherWorkAndMessagingOnlyComplete() {
+    fun aptoideSearchBuilderAndParserFilterBrowsersAndUnsafeIcons() {
+        val url = PublicStorePolicy.buildAptoideSearchUrl("Siddur Tfilon", limit = 20)
+        assertTrue(url.startsWith("https://ws75.aptoide.com/api/7/apps/search?"))
+        assertTrue(url.contains("query=Siddur+Tfilon"))
+        assertTrue(url.contains("limit=20"))
+        assertTrue(url.contains("mature=false"))
+
+        val json = """
+            {
+              "info": {"status": "OK"},
+              "datalist": {
+                "list": [
+                  {
+                    "package": "tfilon.tfilon",
+                    "name": "Siddur Tfilon",
+                    "icon": "https://pool.img.aptoide.com/apps/tfilon.png",
+                    "developer": {"name": "Tfilon"},
+                    "stats": {"rating": {"avg": 4.8}},
+                    "file": {"vername": "3.2", "vercode": 32, "filesize": 123456, "malware": {"rank": "TRUSTED"}}
+                  },
+                  {
+                    "package": "com.android.chrome",
+                    "name": "Chrome",
+                    "icon": "https://pool.img.aptoide.com/apps/chrome.png"
+                  },
+                  {
+                    "package": "com.android.vending",
+                    "name": "Google Play",
+                    "icon": "https://pool.img.aptoide.com/apps/play.png"
+                  },
+                  {
+                    "package": "org.breezyweather",
+                    "name": "Breezy Weather",
+                    "icon": "http://evil.example.com/bad.png",
+                    "store": {"name": "FDroidMirror"},
+                    "file": {"vername": "5.0", "vercode": 500, "filesize": 9000, "malware": {"rank": "UNKNOWN"}}
+                  },
+                  {
+                    "package": "tfilon.tfilon",
+                    "name": "Duplicate Siddur",
+                    "icon": "https://pool.img.aptoide.com/apps/dup.png"
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val results = PublicStorePolicy.parseAptoideSearchJson(json, limit = 20)
+        assertEquals(2, results.size)
+        assertEquals("tfilon.tfilon", results[0].packageName)
+        assertEquals("Siddur Tfilon", results[0].label)
+        assertEquals("3.2", results[0].versionName)
+        assertEquals(32L, results[0].versionCode)
+        assertEquals("https://pool.img.aptoide.com/apps/tfilon.png", results[0].iconUrl)
+        assertEquals("Tfilon", results[0].developer)
+        assertEquals(4.8, results[0].reviewStars, 0.01)
+        assertTrue(results[0].isTrusted)
+
+        assertEquals("org.breezyweather", results[1].packageName)
+        assertEquals("", results[1].iconUrl)
+        assertEquals("FDroidMirror", results[1].developer)
+        assertFalse(results[1].isTrusted)
+    }
+
+    @Test
+    fun defaultStoreCatalogExactLeanBundleMembershipsAndExclusions() {
         val seen = HashSet<String>()
-        val forbidden = setOf("com.mercadopago.wallet", "com.mercadolibre", "com.santander.app", "com.zonaprop.app")
-        val messagingPkgs = setOf("com.whatsapp", "com.whatsapp.w4b", "com.google.android.gm", "com.microsoft.office.outlook", "org.thoughtcrime.securesms")
+        val removed = setOf(
+            "com.zzkko",
+            "com.alibaba.aliexpresshd",
+            "com.vorwerk.cookidoo",
+            "air.com.myheritage.mobile",
+            "com.spotify.music",
+            "com.camerasideas.instashot",
+            "com.duolingo",
+            "life.channel.accurate.local.weather.forecast",
+            "com.tfs.app",
+            "com.mercadopago.wallet",
+            "com.mercadolibre",
+            "com.santander.app",
+            "com.zonaprop.app"
+        )
 
         for (meta in DefaultStoreCatalog.CATALOG) {
             val app = meta.app
@@ -161,24 +238,86 @@ class PublicStorePolicyTest {
             assertTrue("duplicate pkg: ${app.packageName}", seen.add(app.packageName))
             assertFalse("never offered: ${app.packageName}", app.packageName in PlayStoreCatalog.NEVER_OFFERED)
             assertFalse("browser forbidden: ${app.packageName}", app.packageName in PolicyManager.KNOWN_BROWSER_PACKAGES)
-            assertFalse("regional app excluded: ${app.packageName}", app.packageName in forbidden)
+            assertFalse("removed/excluded app present: ${app.packageName}", app.packageName in removed)
             assertTrue("valid tier: ${app.tier}", app.tier in 1..3)
-
-            if (app.packageName in messagingPkgs) {
-                assertEquals("Messaging/mail must live ONLY in Tier 3 (Complete): ${app.packageName}", PlayStoreCatalog.TIER_LITE, app.tier)
-            }
-            if (app.tier == PlayStoreCatalog.TIER_LITE) {
-                assertEquals("Tier 3 (Complete) must contain ONLY messaging/mail: ${app.packageName}", DefaultStoreCatalog.Category.MESSAGING, meta.category)
-            }
+            assertEquals("bundle matches meta: ${app.packageName}", meta.bundle, app.bundle)
         }
-        // Core LockSuite kosher apps must be in Tier 1
-        val tier1 = DefaultStoreCatalog.APPS.filter { it.tier == PlayStoreCatalog.TIER_KOSHER }.map { it.packageName }.toSet()
-        assertTrue("com.waze" in tier1)
-        assertTrue("tfilon.tfilon" in tier1)
-        assertTrue("net.sf.times" in tier1)
-        assertTrue("com.lionscribe.hebdate" in tier1)
-        assertTrue("com.ubercab" in tier1)
-        assertTrue("com.thetransitapp.droid" in tier1)
+
+        assertEquals(
+            setOf(
+                "tfilon.tfilon",
+                "com.lionscribe.hebdate",
+                "net.sf.times",
+                "org.breezyweather",
+                "com.gitlab.mudlej.MjPdfReader",
+                "com.google.android.inputmethod.latin",
+                "in.krosbits.musicolet",
+                "org.chabad.tehillim",
+                "ru.zdevs.zarchiver",
+                "com.google.android.apps.translate"
+            ),
+            DefaultStoreCatalog.packagesInBundle(DefaultStoreCatalog.ProfileBundle.KOSHER).toSet()
+        )
+        assertEquals(
+            setOf(
+                "com.waze",
+                "com.ubercab",
+                "com.tranzmate",
+                "com.unicell.pangoandroid",
+                "com.thetransitapp.droid",
+                "com.pcentra.ravkavonlinemobile",
+                "co.hopon.client",
+                "com.gettaxi.android",
+                "air.com.cellogroup.Cellopark"
+            ),
+            DefaultStoreCatalog.packagesInBundle(DefaultStoreCatalog.ProfileBundle.NIVUT).toSet()
+        )
+        assertEquals(PlayStoreCatalog.ACCESS_NO_WEB, DefaultStoreCatalog.META_BY_PKG["com.waze"]?.app?.access)
+        assertEquals(
+            setOf("fm.jewishmusic.application", "com.lomdaat.apps.music", "app.tfs.music"),
+            DefaultStoreCatalog.packagesInBundle(DefaultStoreCatalog.ProfileBundle.MUSIC).toSet()
+        )
+        assertEquals(
+            setOf(
+                "com.google.android.gm",
+                "com.google.android.apps.dynamite",
+                "com.google.android.apps.docs",
+                "com.google.android.keep",
+                "com.google.android.apps.tachyon",
+                "com.google.android.apps.adm"
+            ),
+            DefaultStoreCatalog.packagesInBundle(DefaultStoreCatalog.ProfileBundle.COMPLETE).toSet()
+        )
+        assertEquals(
+            setOf("com.whatsapp"),
+            DefaultStoreCatalog.packagesInBundle(DefaultStoreCatalog.ProfileBundle.WHATSAPP).toSet()
+        )
+
+        val catalogOnly = DefaultStoreCatalog.packagesInBundle(DefaultStoreCatalog.ProfileBundle.CATALOG_ONLY).toSet()
+        assertTrue("com.akylas.documentscanner" in catalogOnly)
+        assertTrue("de.ph1b.audiobook" in catalogOnly)
+        assertTrue("com.alert.meserhadash" in catalogOnly)
+        assertTrue("org.fossify.voicerecorder" in catalogOnly)
+        assertTrue("org.fossify.notes" in catalogOnly)
+        assertTrue("com.google.android.projection.gearhead" in catalogOnly)
+        // Android Auto must NOT be auto-included in any curated mode
+        for (mode in listOf(
+            PlayStoreCatalog.MODE_KOSHER,
+            PlayStoreCatalog.MODE_KOSHER_NIVUT,
+            PlayStoreCatalog.MODE_KOSHER_MUSIC,
+            PlayStoreCatalog.MODE_KOSHER_NIVUT_MUSIC,
+            PlayStoreCatalog.MODE_COMPLETE_NO_WA,
+            PlayStoreCatalog.MODE_COMPLETE
+        )) {
+            val effective = PlayStoreCatalog.effective(mode, DefaultStoreCatalog.APPS, emptyList()).map { it.packageName }
+            assertFalse("Android Auto leaked into $mode", "com.google.android.projection.gearhead" in effective)
+        }
+        assertEquals(10, PlayStoreCatalog.effective(PlayStoreCatalog.MODE_KOSHER, DefaultStoreCatalog.APPS, emptyList()).size)
+        assertEquals(19, PlayStoreCatalog.effective(PlayStoreCatalog.MODE_KOSHER_NIVUT, DefaultStoreCatalog.APPS, emptyList()).size)
+        assertEquals(13, PlayStoreCatalog.effective(PlayStoreCatalog.MODE_KOSHER_MUSIC, DefaultStoreCatalog.APPS, emptyList()).size)
+        assertEquals(22, PlayStoreCatalog.effective(PlayStoreCatalog.MODE_KOSHER_NIVUT_MUSIC, DefaultStoreCatalog.APPS, emptyList()).size)
+        assertEquals(28, PlayStoreCatalog.effective(PlayStoreCatalog.MODE_COMPLETE_NO_WA, DefaultStoreCatalog.APPS, emptyList()).size)
+        assertEquals(29, PlayStoreCatalog.effective(PlayStoreCatalog.MODE_COMPLETE, DefaultStoreCatalog.APPS, emptyList()).size)
     }
 
     @Test

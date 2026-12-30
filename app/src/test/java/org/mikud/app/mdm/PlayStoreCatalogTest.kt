@@ -62,11 +62,64 @@ class PlayStoreCatalogTest {
         assertEquals(MODE_CLOSED, PlayStoreCatalog.normalizeMode("abierta"))
         assertEquals(MODE_CLOSED, PlayStoreCatalog.normalizeMode("4"))
         assertEquals(MODE_KOSHER, PlayStoreCatalog.normalizeMode(" KOSHER "))
+        assertEquals(PlayStoreCatalog.MODE_KOSHER_NIVUT, PlayStoreCatalog.normalizeMode("kosher_nivut"))
+        assertEquals(PlayStoreCatalog.MODE_KOSHER_MUSIC, PlayStoreCatalog.normalizeMode("kosher_musica"))
+        assertEquals(PlayStoreCatalog.MODE_KOSHER_NIVUT_MUSIC, PlayStoreCatalog.normalizeMode("kosher_nivut_musica"))
+        assertEquals(PlayStoreCatalog.MODE_COMPLETE_NO_WA, PlayStoreCatalog.normalizeMode("completo_sin_wa"))
+        assertEquals(PlayStoreCatalog.MODE_COMPLETE, PlayStoreCatalog.normalizeMode("completo"))
         assertEquals(MODE_WORK, PlayStoreCatalog.normalizeMode("trabajo"))
         assertEquals(MODE_LITE, PlayStoreCatalog.normalizeMode("Lite"))
-        assertEquals(MODE_LITE, PlayStoreCatalog.normalizeMode("completo"))
         assertEquals(PlayStoreCatalog.MODE_CUSTOM, PlayStoreCatalog.normalizeMode("custom"))
         assertEquals(PlayStoreCatalog.MODE_CUSTOM, PlayStoreCatalog.normalizeMode("personalizada"))
+        assertEquals(PlayStoreCatalog.MODE_CUSTOM, PlayStoreCatalog.normalizeMode("personalizado"))
+    }
+
+    @Test
+    fun allowedBundlesForMode_exactMemberships() {
+        val b = DefaultStoreCatalog.ProfileBundle::class
+        assertEquals(emptySet<DefaultStoreCatalog.ProfileBundle>(), PlayStoreCatalog.allowedBundlesForMode(MODE_CLOSED))
+        assertEquals(emptySet<DefaultStoreCatalog.ProfileBundle>(), PlayStoreCatalog.allowedBundlesForMode(PlayStoreCatalog.MODE_CUSTOM))
+        assertEquals(setOf(DefaultStoreCatalog.ProfileBundle.KOSHER), PlayStoreCatalog.allowedBundlesForMode(MODE_KOSHER))
+        assertEquals(
+            setOf(DefaultStoreCatalog.ProfileBundle.KOSHER, DefaultStoreCatalog.ProfileBundle.NIVUT),
+            PlayStoreCatalog.allowedBundlesForMode(PlayStoreCatalog.MODE_KOSHER_NIVUT)
+        )
+        assertEquals(
+            setOf(DefaultStoreCatalog.ProfileBundle.KOSHER, DefaultStoreCatalog.ProfileBundle.MUSIC),
+            PlayStoreCatalog.allowedBundlesForMode(PlayStoreCatalog.MODE_KOSHER_MUSIC)
+        )
+        assertEquals(
+            setOf(
+                DefaultStoreCatalog.ProfileBundle.KOSHER,
+                DefaultStoreCatalog.ProfileBundle.NIVUT,
+                DefaultStoreCatalog.ProfileBundle.MUSIC
+            ),
+            PlayStoreCatalog.allowedBundlesForMode(PlayStoreCatalog.MODE_KOSHER_NIVUT_MUSIC)
+        )
+        assertEquals(
+            PlayStoreCatalog.allowedBundlesForMode(PlayStoreCatalog.MODE_KOSHER_NIVUT_MUSIC),
+            PlayStoreCatalog.allowedBundlesForMode("trabajo")
+        )
+        assertEquals(
+            setOf(
+                DefaultStoreCatalog.ProfileBundle.KOSHER,
+                DefaultStoreCatalog.ProfileBundle.NIVUT,
+                DefaultStoreCatalog.ProfileBundle.MUSIC,
+                DefaultStoreCatalog.ProfileBundle.COMPLETE
+            ),
+            PlayStoreCatalog.allowedBundlesForMode(PlayStoreCatalog.MODE_COMPLETE_NO_WA)
+        )
+        assertEquals(
+            setOf(
+                DefaultStoreCatalog.ProfileBundle.KOSHER,
+                DefaultStoreCatalog.ProfileBundle.NIVUT,
+                DefaultStoreCatalog.ProfileBundle.MUSIC,
+                DefaultStoreCatalog.ProfileBundle.COMPLETE,
+                DefaultStoreCatalog.ProfileBundle.WHATSAPP
+            ),
+            PlayStoreCatalog.allowedBundlesForMode(PlayStoreCatalog.MODE_COMPLETE)
+        )
+        assertNotNull(b)
     }
 
     @Test
@@ -76,8 +129,11 @@ class PlayStoreCatalogTest {
         assertNull(PlayStoreCatalog.modeFromProfile("cualquiera"))
         assertEquals(MODE_CLOSED, PlayStoreCatalog.modeFromProfile("cerrada"))
         assertEquals(MODE_LITE, PlayStoreCatalog.modeFromProfile(" lite "))
-        assertEquals(MODE_LITE, PlayStoreCatalog.modeFromProfile("completo"))
+        assertEquals(PlayStoreCatalog.MODE_COMPLETE, PlayStoreCatalog.modeFromProfile("completo"))
+        assertEquals(PlayStoreCatalog.MODE_COMPLETE_NO_WA, PlayStoreCatalog.modeFromProfile("completo_sin_wa"))
+        assertEquals(PlayStoreCatalog.MODE_KOSHER_NIVUT_MUSIC, PlayStoreCatalog.modeFromProfile("trabajo"))
         assertEquals(PlayStoreCatalog.MODE_CUSTOM, PlayStoreCatalog.modeFromProfile("personalizada"))
+        assertEquals(PlayStoreCatalog.MODE_CUSTOM, PlayStoreCatalog.modeFromProfile("personalizado"))
     }
 
     @Test
@@ -87,10 +143,16 @@ class PlayStoreCatalogTest {
         assertEquals(0, PlayStoreCatalog.maxTier("raro"))
         assertEquals(0, PlayStoreCatalog.maxTier(PlayStoreCatalog.MODE_CUSTOM))
         assertEquals(1, PlayStoreCatalog.maxTier(MODE_KOSHER))
+        assertEquals(2, PlayStoreCatalog.maxTier(PlayStoreCatalog.MODE_KOSHER_NIVUT))
+        assertEquals(2, PlayStoreCatalog.maxTier(PlayStoreCatalog.MODE_KOSHER_MUSIC))
         assertEquals(2, PlayStoreCatalog.maxTier(MODE_WORK))
+        assertEquals(3, PlayStoreCatalog.maxTier(PlayStoreCatalog.MODE_COMPLETE_NO_WA))
         assertEquals(3, PlayStoreCatalog.maxTier(MODE_LITE))
         assertFalse(PlayStoreCatalog.isOpen(MODE_CLOSED))
         assertTrue(PlayStoreCatalog.isOpen(MODE_KOSHER))
+        assertTrue(PlayStoreCatalog.isOpen(PlayStoreCatalog.MODE_KOSHER_NIVUT))
+        assertTrue(PlayStoreCatalog.isOpen(PlayStoreCatalog.MODE_KOSHER_MUSIC))
+        assertTrue(PlayStoreCatalog.isOpen(PlayStoreCatalog.MODE_COMPLETE_NO_WA))
         assertTrue(PlayStoreCatalog.isOpen(PlayStoreCatalog.MODE_CUSTOM))
     }
 
@@ -228,6 +290,19 @@ class PlayStoreCatalogTest {
         val a = PlayStoreCatalog.build(RawApp("com.ok.app", "Ok"), extra = true)!!
         assertEquals(0, a.tier)
         assertTrue(a.extra)
+        assertEquals(DefaultStoreCatalog.ProfileBundle.CATALOG_ONLY, a.bundle)
+    }
+
+    @Test
+    fun build_bundleDesconocidoSeDescarta_yCatalogOnlyNoEntraEnPresets() {
+        assertNull(PlayStoreCatalog.build(RawApp("com.ok.app", "Ok", tier = 1, bundle = "desconocido"), extra = false))
+        val music = PlayStoreCatalog.build(RawApp("com.music.app", "Music", bundle = "music"), extra = false)!!
+        assertEquals(DefaultStoreCatalog.ProfileBundle.MUSIC, music.bundle)
+        val catOnly = PlayStoreCatalog.build(RawApp("com.cat.app", "Cat", tier = 2, bundle = "catalog_only"), extra = false)!!
+        assertEquals(DefaultStoreCatalog.ProfileBundle.CATALOG_ONLY, catOnly.bundle)
+        assertTrue(PlayStoreCatalog.effective(PlayStoreCatalog.MODE_KOSHER, listOf(music, catOnly), emptyList()).isEmpty())
+        assertEquals(listOf("com.music.app"), pkgs(PlayStoreCatalog.effective(PlayStoreCatalog.MODE_KOSHER_MUSIC, listOf(music, catOnly), emptyList())))
+        assertEquals(listOf("com.music.app"), pkgs(PlayStoreCatalog.effective(PlayStoreCatalog.MODE_COMPLETE, listOf(music, catOnly), emptyList())))
     }
 
     @Test

@@ -25,11 +25,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -39,6 +41,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -325,6 +328,62 @@ fun MikudSearchField(
 }
 
 @Composable
+fun MikudHelpIconButton(
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    contentDescription: String = stringResource(R.string.ui_help_cd),
+) {
+    val mk = mikudColors()
+    var showDialog by remember { mutableStateOf(false) }
+
+    IconButton(
+        onClick = { showDialog = true },
+        modifier = modifier.size(30.dp),
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+            contentDescription = contentDescription,
+            tint = mk.muted,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            containerColor = mk.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = title,
+                    color = mk.ink,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = message,
+                    color = mk.ink.copy(alpha = 0.88f),
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showDialog = false }) {
+                    Text(
+                        text = stringResource(R.string.ui_got_it),
+                        color = mk.acc,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+        )
+    }
+}
+
+@Composable
 fun MikudSwitchRow(
     label: String,
     isChecked: Boolean,
@@ -333,6 +392,8 @@ fun MikudSwitchRow(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     iconTint: Color = mikudColors().acc,
+    helpTitle: String? = null,
+    helpMessage: String? = null,
     onCheckedChange: (Boolean) -> Boolean,
 ) {
     val mk = mikudColors()
@@ -361,13 +422,33 @@ fun MikudSwitchRow(
                 .weight(1f)
                 .padding(end = 12.dp),
         ) {
-            Text(
-                text = label,
-                color = if (enabled) mk.ink else mk.muted,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 19.sp,
-            )
+            if (!helpTitle.isNullOrBlank() && !helpMessage.isNullOrBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = label,
+                        color = if (enabled) mk.ink else mk.muted,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    MikudHelpIconButton(
+                        title = helpTitle,
+                        message = helpMessage,
+                    )
+                }
+            } else {
+                Text(
+                    text = label,
+                    color = if (enabled) mk.ink else mk.muted,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 19.sp,
+                )
+            }
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,

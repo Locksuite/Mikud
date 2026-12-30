@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LightMode
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,12 +50,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -68,11 +73,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.mikud.app.R
 import org.mikud.app.mdm.PolicyManager
+import org.mikud.app.mdm.StealthModeManager
 import org.mikud.app.provisioning.adb.WirelessProvisioningState
 import org.mikud.app.security.SessionManager
 import org.mikud.app.ui.theme.MikudCard
 import org.mikud.app.ui.theme.MikudM3Theme
 import org.mikud.app.ui.theme.MikudSwitchRow
+import org.mikud.app.ui.theme.MikudTonalCard
 import org.mikud.app.ui.theme.mikudColors
 import org.mikud.app.ui.theme.mikudTextFieldColors
 import org.mikud.app.util.LocaleManager
@@ -95,6 +102,7 @@ class DashboardActivity : ComponentActivity() {
                 if (elapsed < 0L || elapsed > INTERNAL_FLOW_TTL_MS) {
                     internalFlowActive = false
                     internalFlowSetAtElapsedMs = 0L
+                    StealthModeManager.setLaunchingInternalFlow(false)
                     return false
                 }
                 return true
@@ -102,6 +110,7 @@ class DashboardActivity : ComponentActivity() {
             set(value) {
                 internalFlowActive = value
                 internalFlowSetAtElapsedMs = if (value) android.os.SystemClock.elapsedRealtime() else 0L
+                StealthModeManager.setLaunchingInternalFlow(value)
             }
     }
 
@@ -195,9 +204,15 @@ class DashboardActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        StealthModeManager.setDashboardForeground(this, true)
+    }
+
     override fun onResume() {
         super.onResume()
         isLaunchingInternalFlow = false
+        StealthModeManager.setDashboardForeground(this, true)
         try {
             val pm = PolicyManager(this)
             pm.restoreTemporaryVpnUnlockIfPending()
@@ -213,6 +228,13 @@ class DashboardActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            StealthModeManager.setDashboardForeground(this, false)
+        }
+    }
+
     override fun onUserInteraction() {
         super.onUserInteraction()
         SessionManager.updateInteraction()
@@ -221,7 +243,10 @@ class DashboardActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (isLaunchingInternalFlow) {
-            isLaunchingInternalFlow = false
+            // Clear the DashboardActivity leave-hint bypass without clearing StealthModeManager's
+            // internal-flow flag before the imminent onStop() so internal pickers don't hide the icon.
+            internalFlowActive = false
+            internalFlowSetAtElapsedMs = 0L
             return
         }
         if (!isChangingConfigurations) {
@@ -252,7 +277,20 @@ fun DashboardScreen(
     var whitelistModeEnabled by remember { mutableStateOf(initialWhitelistOn) }
     var selectedDest by remember { mutableStateOf(DashboardDest.HOME) }
     var appsSubTab by remember { mutableIntStateOf(0) } // 0 = App Blocks, 1 = Installed
-    var filtersSubTab by remember { mutableIntStateOf(0) } // 0 = Profiles, 1 = Policies, 2 = DNS
+    var filtersSubTab by remember { mutableIntStateOf(0) } // 0 = Profiles, 1 = Policies
+    var autoOpenVpnAppsTick by remember { mutableIntStateOf(0) }
+
+    val wirelessState by WirelessProvisioningState.snapshot.collectAsState()
+    var dismissedGrantError by remember { mutableStateOf<String?>(null) }
+    val grantErrorText = if (
+        wirelessState.mode == WirelessProvisioningState.Mode.GRANT_PRIVILEGED_PERMISSIONS &&
+        wirelessState.phase == WirelessProvisioningState.Phase.ERROR &&
+        !wirelessState.errorMessage.isNullOrBlank()
+    ) {
+        wirelessState.errorMessage
+    } else {
+        null
+    }
 
     val dashboardScope = rememberCoroutineScope()
     var showReauthDialogForPermissions by remember { mutableStateOf(false) }
@@ -520,6 +558,47 @@ fun DashboardScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            if (!grantErrorText.isNullOrBlank() && dismissedGrantError != grantErrorText) {
+                MikudTonalCard(
+                    containerColor = mk.dangerSoft,
+                    cornerRadius = 18.dp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Warning,
+                            contentDescription = null,
+                            tint = mk.danger,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = grantErrorText,
+                            color = mk.dangerText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = { dismissedGrantError = grantErrorText },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.ui_close),
+                                tint = mk.dangerText,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             when (selectedDest) {
                 DashboardDest.HOME -> HomeTabContent(
                     context = context,
@@ -527,13 +606,20 @@ fun DashboardScreen(
                     onNavigate = { dest, subTab ->
                         when (dest) {
                             DashboardDest.APPS -> if (subTab != null) appsSubTab = subTab
-                            DashboardDest.FILTERS -> if (subTab != null) filtersSubTab = subTab
+                            DashboardDest.FILTERS -> if (subTab != null) filtersSubTab = subTab.coerceIn(0, 1)
                             else -> Unit
                         }
                         selectedDest = dest
                     },
+                    onOpenInternetApps = {
+                        selectedDest = DashboardDest.STORE
+                        autoOpenVpnAppsTick++
+                    },
                 )
-                DashboardDest.STORE -> StoreAdminTabContent(context = context)
+                DashboardDest.STORE -> StoreAdminTabContent(
+                    context = context,
+                    autoOpenVpnAppsTick = autoOpenVpnAppsTick,
+                )
                 DashboardDest.APPS -> Column(modifier = Modifier.fillMaxSize()) {
                     org.mikud.app.ui.theme.MikudSegmentedBar(
                         options = listOf(
@@ -552,8 +638,8 @@ fun DashboardScreen(
                 }
                 DashboardDest.FILTERS -> FiltersTabContent(
                     context = context,
-                    subTab = filtersSubTab,
-                    onSubTabChange = { filtersSubTab = it },
+                    subTab = filtersSubTab.coerceIn(0, 1),
+                    onSubTabChange = { filtersSubTab = it.coerceIn(0, 1) },
                     whitelistModeEnabled = whitelistModeEnabled,
                     onWhitelistModeChanged = { enabled -> whitelistModeEnabled = enabled },
                     onOpenAppBlocks = {

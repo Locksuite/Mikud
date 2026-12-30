@@ -57,15 +57,30 @@ object PlayStoreCatalog {
 
     const val MODE_CLOSED = "cerrada"
     const val MODE_KOSHER = "kosher"
-    const val MODE_WORK = "trabajo"
-    const val MODE_LITE = "lite"
-    /** UI-facing alias for [MODE_LITE] ("Complete / מלא" — adds only WhatsApp, Mail & Messaging). */
-    const val MODE_COMPLETE = MODE_LITE
+    const val MODE_KOSHER_NIVUT = "kosher_nivut"
+    const val MODE_KOSHER_MUSIC = "kosher_musica"
+    const val MODE_KOSHER_NIVUT_MUSIC = "kosher_nivut_musica"
+    const val MODE_COMPLETE_NO_WA = "completo_sin_wa"
+    /** Complete profile INCLUDING WhatsApp. */
+    const val MODE_COMPLETE = "completo"
     /** Manual Store selection mode: offers ONLY apps explicitly enabled in `extras`. */
-    const val MODE_CUSTOM = "personalizada"
+    const val MODE_CUSTOM = "personalizado"
 
-    /** Display order (closed -> curated tiers -> manual custom). */
-    val MODES: List<String> = listOf(MODE_CLOSED, MODE_KOSHER, MODE_WORK, MODE_LITE, MODE_CUSTOM)
+    /** Backward-compatible constant aliases for callers pending Wave 2 migration. */
+    const val MODE_WORK = MODE_KOSHER_NIVUT_MUSIC
+    const val MODE_LITE = MODE_COMPLETE
+
+    /** Display order (closed -> lean modular modes -> custom). */
+    val MODES: List<String> = listOf(
+        MODE_CLOSED,
+        MODE_KOSHER,
+        MODE_KOSHER_NIVUT,
+        MODE_KOSHER_MUSIC,
+        MODE_KOSHER_NIVUT_MUSIC,
+        MODE_COMPLETE_NO_WA,
+        MODE_COMPLETE,
+        MODE_CUSTOM
+    )
 
     /** Lo que rige si nadie eligió nada: sin tienda. */
     const val DEFAULT_MODE = MODE_CLOSED
@@ -127,6 +142,7 @@ object PlayStoreCatalog {
      * @param allow  dominios permitidos (solo con acceso [ACCESS_DOMAINS]; vacío si no).
      * @param block  dominios prohibidos (solo con acceso [ACCESS_DOMAINS]; vacío si no).
      * @param iconUrl ícono para cuando la app todavía no está instalada (host de Google).
+     * @param bundle modular profile bundle membership ([DefaultStoreCatalog.ProfileBundle]).
      */
     data class StoreApp(
         val packageName: String,
@@ -138,7 +154,8 @@ object PlayStoreCatalog {
         val iconUrl: String?,
         val extra: Boolean,
         /** [STATUS_ENABLED] / [STATUS_REQUEST] / [STATUS_BLOCKED]. */
-        val status: String = STATUS_ENABLED
+        val status: String = STATUS_ENABLED,
+        val bundle: DefaultStoreCatalog.ProfileBundle = DefaultStoreCatalog.ProfileBundle.CATALOG_ONLY
     )
 
     /** Lo que llega de la nube, sin validar (todo opcional, todo texto). */
@@ -151,7 +168,9 @@ object PlayStoreCatalog {
         val block: List<String>? = null,
         val iconUrl: String? = null,
         /** `null` = ausente (cuenta como habilitada); texto desconocido = se descarta. */
-        val status: String? = null
+        val status: String? = null,
+        /** `null` = ausente (se deriva de `tier` o `CATALOG_ONLY` para extras); texto desconocido = se descarta. */
+        val bundle: String? = null
     )
 
     // ── Modos y niveles ─────────────────────────────────────────────────────────
@@ -159,8 +178,11 @@ object PlayStoreCatalog {
     private fun mapModeAlias(raw: String?): String? {
         val v = raw?.trim()?.lowercase() ?: return null
         return when (v) {
-            "completo", "complete" -> MODE_LITE
-            "custom" -> MODE_CUSTOM
+            "trabajo", "work", "kosher_nivut_music" -> MODE_KOSHER_NIVUT_MUSIC
+            "kosher_music" -> MODE_KOSHER_MUSIC
+            "complete_no_wa" -> MODE_COMPLETE_NO_WA
+            "lite", "complete", "completo" -> MODE_COMPLETE
+            "custom", "personalizada", "personalizado" -> MODE_CUSTOM
             in MODES -> v
             else -> null
         }
@@ -177,17 +199,49 @@ object PlayStoreCatalog {
      */
     fun modeFromProfile(raw: String?): String? = mapModeAlias(raw)
 
+    /** Exact modular [DefaultStoreCatalog.ProfileBundle] set allowed for [mode]. */
+    fun allowedBundlesForMode(mode: String?): Set<DefaultStoreCatalog.ProfileBundle> = when (mapModeAlias(mode)) {
+        MODE_KOSHER -> setOf(DefaultStoreCatalog.ProfileBundle.KOSHER)
+        MODE_KOSHER_NIVUT -> setOf(
+            DefaultStoreCatalog.ProfileBundle.KOSHER,
+            DefaultStoreCatalog.ProfileBundle.NIVUT
+        )
+        MODE_KOSHER_MUSIC -> setOf(
+            DefaultStoreCatalog.ProfileBundle.KOSHER,
+            DefaultStoreCatalog.ProfileBundle.MUSIC
+        )
+        MODE_KOSHER_NIVUT_MUSIC -> setOf(
+            DefaultStoreCatalog.ProfileBundle.KOSHER,
+            DefaultStoreCatalog.ProfileBundle.NIVUT,
+            DefaultStoreCatalog.ProfileBundle.MUSIC
+        )
+        MODE_COMPLETE_NO_WA -> setOf(
+            DefaultStoreCatalog.ProfileBundle.KOSHER,
+            DefaultStoreCatalog.ProfileBundle.NIVUT,
+            DefaultStoreCatalog.ProfileBundle.MUSIC,
+            DefaultStoreCatalog.ProfileBundle.COMPLETE
+        )
+        MODE_COMPLETE -> setOf(
+            DefaultStoreCatalog.ProfileBundle.KOSHER,
+            DefaultStoreCatalog.ProfileBundle.NIVUT,
+            DefaultStoreCatalog.ProfileBundle.MUSIC,
+            DefaultStoreCatalog.ProfileBundle.COMPLETE,
+            DefaultStoreCatalog.ProfileBundle.WHATSAPP
+        )
+        else -> emptySet()
+    }
+
     /** Hasta qué nivel llega un modo. 0 = cerrada, personalizada y todo lo desconocido. */
     fun maxTier(mode: String?): Int = when (mapModeAlias(mode)) {
         MODE_KOSHER -> TIER_KOSHER
-        MODE_WORK -> TIER_WORK
-        MODE_LITE -> TIER_LITE
+        MODE_KOSHER_NIVUT, MODE_KOSHER_MUSIC, MODE_KOSHER_NIVUT_MUSIC -> TIER_WORK
+        MODE_COMPLETE_NO_WA, MODE_COMPLETE -> TIER_LITE
         else -> 0
     }
 
     fun isOpen(mode: String?): Boolean {
         val m = mapModeAlias(mode) ?: return false
-        return m == MODE_CUSTOM || maxTier(m) > 0
+        return m == MODE_CUSTOM || allowedBundlesForMode(m).isNotEmpty()
     }
 
     // ── Validación de campos ────────────────────────────────────────────────────
@@ -212,6 +266,10 @@ object PlayStoreCatalog {
         val v = raw?.trim()?.lowercase() ?: return null
         return if (v in STATUSES) v else null
     }
+
+    /** `null` = bundle desconocido (la entrada se descarta). Ausente se resuelve en [build]. */
+    fun parseBundle(raw: String?): DefaultStoreCatalog.ProfileBundle? =
+        DefaultStoreCatalog.ProfileBundle.fromId(raw)
 
     /**
      * Dominio limpio o `null` si no sirve. Acepta lo que un humano pega en el panel
@@ -308,13 +366,36 @@ object PlayStoreCatalog {
      * vacían a propósito para que no quede configuración escondida que el administrador no
      * ve (el panel solo muestra los campos de dominios con ese acceso).
      */
+    private fun defaultBundleForTier(tier: Int): DefaultStoreCatalog.ProfileBundle = when (tier) {
+        TIER_KOSHER -> DefaultStoreCatalog.ProfileBundle.KOSHER
+        TIER_WORK -> DefaultStoreCatalog.ProfileBundle.NIVUT
+        TIER_LITE -> DefaultStoreCatalog.ProfileBundle.COMPLETE
+        else -> DefaultStoreCatalog.ProfileBundle.CATALOG_ONLY
+    }
+
+    private fun defaultTierForBundle(bundle: DefaultStoreCatalog.ProfileBundle): Int = when (bundle) {
+        DefaultStoreCatalog.ProfileBundle.KOSHER -> TIER_KOSHER
+        DefaultStoreCatalog.ProfileBundle.NIVUT,
+        DefaultStoreCatalog.ProfileBundle.MUSIC,
+        DefaultStoreCatalog.ProfileBundle.CATALOG_ONLY -> TIER_WORK
+        DefaultStoreCatalog.ProfileBundle.COMPLETE,
+        DefaultStoreCatalog.ProfileBundle.WHATSAPP -> TIER_LITE
+    }
+
     fun build(raw: RawApp, extra: Boolean): StoreApp? {
         val pkg = raw.packageName?.trim() ?: return null
         if (!isValidPackageName(pkg) || pkg in NEVER_OFFERED) return null
         val access = parseAccess(raw.access ?: ACCESS_FULL) ?: return null
         val status = parseStatus(raw.status ?: STATUS_ENABLED) ?: return null
-        val tier = if (extra) 0 else (raw.tier ?: return null)
+        val parsedBundle = if (raw.bundle != null) (parseBundle(raw.bundle) ?: return null) else null
+        val tier = when {
+            extra -> 0
+            raw.tier != null -> raw.tier
+            parsedBundle != null -> defaultTierForBundle(parsedBundle)
+            else -> return null
+        }
         if (!extra && tier !in TIER_KOSHER..TIER_LITE) return null
+        val bundle = parsedBundle ?: if (extra) DefaultStoreCatalog.ProfileBundle.CATALOG_ONLY else defaultBundleForTier(tier)
         val withDomains = access == ACCESS_DOMAINS
         return StoreApp(
             packageName = pkg,
@@ -325,7 +406,8 @@ object PlayStoreCatalog {
             block = if (withDomains) cleanDomains(raw.block) else emptyList(),
             iconUrl = cleanIconUrl(raw.iconUrl),
             extra = extra,
-            status = status
+            status = status,
+            bundle = bundle
         )
     }
 
@@ -336,9 +418,11 @@ object PlayStoreCatalog {
             val app = build(r, extra) ?: continue
             val prev = out[app.packageName]
             // Un mismo paquete dos veces en el catálogo (no debería pasar: la
-            // clave es el paquete): gana el nivel MÁS ALTO, o sea el que se ve en menos
-            // modos. Fallar cerrado.
-            if (prev == null || app.tier > prev.tier) out[app.packageName] = app
+            // clave es el paquete): gana el nivel/bundle MÁS ALTO (más restrictivo). Fallar cerrado.
+            val replace = prev == null ||
+                app.tier > prev.tier ||
+                (app.tier == prev.tier && app.bundle.ordinal > prev.bundle.ordinal)
+            if (replace) out[app.packageName] = app
             if (out.size >= limit) break
         }
         return out.values.toList()
@@ -364,11 +448,11 @@ object PlayStoreCatalog {
             for (app in extras) byPackage[app.packageName] = app
             return byPackage.values
         }
-        val limit = maxTier(m)
-        if (limit <= 0) return emptyList()
+        val allowed = allowedBundlesForMode(m)
+        if (allowed.isEmpty()) return emptyList()
         val byPackage = LinkedHashMap<String, StoreApp>()
         for (app in global) {
-            if (app.tier in TIER_KOSHER..limit) byPackage[app.packageName] = app
+            if (app.bundle in allowed) byPackage[app.packageName] = app
         }
         for (app in extras) byPackage[app.packageName] = app
         return byPackage.values

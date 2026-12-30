@@ -1,10 +1,18 @@
 package org.mikud.app.mdm
 
 /**
- * Pure rules (no Android dependencies) for optional standalone launcher icons:
- *  - Google Verification (`.GoogleVerifyLauncherAlias`, enabled by default in Manifest).
- *  - Mikud Store (`.StoreLauncherAlias`, disabled by default in Manifest; shown when
- *    enabled by the user or automatically when Store is open and user hasn't hidden it).
+ * Pure rules (no Android dependencies) for optional launcher shortcuts:
+ *  - Mikud Store (`MikudStoreActivity`)
+ *  - Google Verification (`GoogleVerificationActivity`)
+ *
+ * Secondary `<activity-alias>` entries are no longer used (disabling them causes Android launchers
+ * to rewrite them to the default launch intent, producing duplicate Mikud icons). Instead, static
+ * shortcuts live in `res/xml/shortcuts.xml` and optional home-screen icons are pinned with
+ * `ShortcutManagerCompat.requestPinShortcut`.
+ *
+ * Note: Static (manifest) and pinned (mutable) shortcut IDs are intentionally distinct so
+ * `ShortcutManagerCompat.disableShortcuts` / `enableShortcuts` can safely manage pinned shortcuts
+ * without ever throwing on immutable manifest shortcuts.
  */
 object LauncherIconsPolicy {
 
@@ -14,39 +22,70 @@ object LauncherIconsPolicy {
     const val DEFAULT_GOOGLE_VERIFY_ICON_VISIBLE = true
     const val DEFAULT_STORE_ICON_VISIBLE = true
 
-    const val GOOGLE_VERIFY_ALIAS = "org.mikud.app.GoogleVerifyLauncherAlias"
-    const val STORE_ALIAS = "org.mikud.app.StoreLauncherAlias"
+    const val SHORTCUT_ID_STORE_STATIC = "mikud_store_static"
+    const val SHORTCUT_ID_GOOGLE_VERIFY_STATIC = "google_verify_static"
 
-    // Exact equivalents to PackageManager.COMPONENT_ENABLED_STATE_*
-    const val STATE_DEFAULT = 0
-    const val STATE_ENABLED = 1
-    const val STATE_DISABLED = 2
+    const val SHORTCUT_ID_STORE_PINNED = "mikud_store_pinned"
+    const val SHORTCUT_ID_GOOGLE_VERIFY_PINNED = "google_verify_pinned"
 
-    fun shouldEnableGoogleVerifyIcon(
-        userVisible: Boolean,
+    val PINNED_SHORTCUT_IDS: List<String> = listOf(
+        SHORTCUT_ID_STORE_PINNED,
+        SHORTCUT_ID_GOOGLE_VERIFY_PINNED
+    )
+
+    fun canPinStoreShortcut(
+        storeOpen: Boolean,
         purged: Boolean,
-        offlineRom: Boolean
-    ): Boolean = !purged && !offlineRom && userVisible
+        offlineRom: Boolean,
+        pinSupported: Boolean
+    ): Boolean = !purged && !offlineRom && storeOpen && pinSupported
 
-    fun shouldEnableStoreIcon(
+    fun canPinGoogleVerifyShortcut(
+        purged: Boolean,
+        offlineRom: Boolean,
+        pinSupported: Boolean
+    ): Boolean = !purged && !offlineRom && pinSupported
+
+    fun shouldExposeStoreShortcut(
         storeOpen: Boolean,
         userVisible: Boolean,
         purged: Boolean,
         offlineRom: Boolean
     ): Boolean = !purged && !offlineRom && storeOpen && userVisible
 
-    fun isComponentCurrentlyEnabled(
-        currentSetting: Int,
-        manifestDefaultEnabled: Boolean
-    ): Boolean = when (currentSetting) {
-        STATE_ENABLED -> true
-        STATE_DISABLED -> false
-        else -> manifestDefaultEnabled
+    fun shouldExposeGoogleVerifyShortcut(
+        userVisible: Boolean,
+        purged: Boolean,
+        offlineRom: Boolean
+    ): Boolean = !purged && !offlineRom && userVisible
+
+    fun pinnedShortcutsToDisable(
+        storeOpen: Boolean,
+        storeUserVisible: Boolean,
+        verifyUserVisible: Boolean,
+        purged: Boolean,
+        offlineRom: Boolean
+    ): List<String> = buildList {
+        if (!shouldExposeStoreShortcut(storeOpen, storeUserVisible, purged, offlineRom)) {
+            add(SHORTCUT_ID_STORE_PINNED)
+        }
+        if (!shouldExposeGoogleVerifyShortcut(verifyUserVisible, purged, offlineRom)) {
+            add(SHORTCUT_ID_GOOGLE_VERIFY_PINNED)
+        }
     }
 
-    fun needsComponentStateChange(
-        currentSetting: Int,
-        targetEnabled: Boolean,
-        manifestDefaultEnabled: Boolean
-    ): Boolean = isComponentCurrentlyEnabled(currentSetting, manifestDefaultEnabled) != targetEnabled
+    fun pinnedShortcutsToEnable(
+        storeOpen: Boolean,
+        storeUserVisible: Boolean,
+        verifyUserVisible: Boolean,
+        purged: Boolean,
+        offlineRom: Boolean
+    ): List<String> = buildList {
+        if (shouldExposeStoreShortcut(storeOpen, storeUserVisible, purged, offlineRom)) {
+            add(SHORTCUT_ID_STORE_PINNED)
+        }
+        if (shouldExposeGoogleVerifyShortcut(verifyUserVisible, purged, offlineRom)) {
+            add(SHORTCUT_ID_GOOGLE_VERIFY_PINNED)
+        }
+    }
 }

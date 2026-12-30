@@ -2,11 +2,14 @@ package org.mikud.app.ui.store
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -48,6 +51,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -55,7 +59,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -92,6 +95,7 @@ import org.mikud.app.mdm.PlayStoreCatalog
 import org.mikud.app.mdm.PlayStoreManager
 import org.mikud.app.mdm.PolicyManager
 import org.mikud.app.mdm.WhitelistManager
+import org.mikud.app.store.LocalStoreApkRepository
 import org.mikud.app.store.PublicStoreClient
 import org.mikud.app.store.PublicStoreInstallManager
 import org.mikud.app.store.PublicStorePolicy
@@ -108,7 +112,6 @@ import org.mikud.app.ui.theme.MikudMode
 import org.mikud.app.ui.theme.MikudStatusPill
 import org.mikud.app.ui.theme.MikudTonalCard
 import org.mikud.app.ui.theme.mikudColors
-import org.mikud.app.ui.theme.mikudSwitchColors
 import org.mikud.app.ui.theme.mikudTextFieldColors
 import org.mikud.app.util.LocaleManager
 import java.util.Locale
@@ -195,10 +198,90 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
     val remoteCache = remember { mutableStateMapOf<String, RemoteAppRelease>() }
     var installedApps by remember { mutableStateOf<List<InstalledAppInput>>(emptyList()) }
     var offeredApps by remember { mutableStateOf<List<PlayStoreCatalog.StoreApp>>(emptyList()) }
+    var localEntriesByPkg by remember { mutableStateOf<Map<String, LocalStoreApkRepository.LocalApkEntry>>(emptyMap()) }
+    var pendingVerifyEntry by remember { mutableStateOf<LocalStoreApkRepository.LocalApkEntry?>(null) }
     var blockedPkgs by remember { mutableStateOf<Set<String>>(emptySet()) }
     var storeOpen by remember { mutableStateOf(false) }
     var storeMode by remember { mutableStateOf(PlayStoreCatalog.MODE_CLOSED) }
     var isNoInternet by remember { mutableStateOf(false) }
+
+    val verifyApkPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        val entry = pendingVerifyEntry
+        pendingVerifyEntry = null
+        if (uri == null || entry == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val verified = withContext(Dispatchers.IO) {
+                LocalStoreApkRepository.verifyAndPrepareFile(context, entry.packageName, uri)
+            }
+            when (verified) {
+                is LocalStoreApkRepository.VerifyResult.Ready -> {
+                    PublicStoreInstallManager.installLocalFile(
+                        context = context,
+                        packageName = entry.packageName,
+                        label = entry.label,
+                        file = verified.preparedFile,
+                        deleteAfter = true
+                    )
+                }
+                is LocalStoreApkRepository.VerifyResult.Error -> {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.store_upload_error_toast, verified.message),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    fun handleLocalInstallAction(entry: LocalStoreApkRepository.LocalApkEntry) {
+        when (entry.mode) {
+            LocalStoreApkRepository.Mode.HOSTED_FILE -> {
+                scope.launch {
+                    val file = withContext(Dispatchers.IO) {
+                        LocalStoreApkRepository.getHostedFile(context, entry.packageName)
+                    }
+                    if (file != null) {
+                        PublicStoreInstallManager.installLocalFile(
+                            context = context,
+                            packageName = entry.packageName,
+                            label = entry.label,
+                            file = file,
+                            deleteAfter = false
+                        )
+                    } else {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.store_upload_error_toast, context.getString(R.string.store_err_not_found)),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+            LocalStoreApkRepository.Mode.ALLOW_ONLY -> {
+                pendingVerifyEntry = entry
+                try {
+                    verifyApkPicker.launch(
+                        arrayOf(
+                            "application/vnd.android.package-archive",
+                            "application/octet-stream",
+                            "application/zip",
+                            "*/*"
+                        )
+                    )
+                } catch (t: Throwable) {
+                    pendingVerifyEntry = null
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.store_upload_error_toast, t.message ?: "Error"),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
 
     LaunchedEffect(refreshTick, queueState.completedCount) {
         val loaded = withContext(Dispatchers.IO) {
@@ -207,6 +290,10 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
             val mode = PlayStoreManager.mode(context)
             val open = PlayStoreCatalog.isOpen(mode)
             val offered = if (open) PlayStoreManager.offered(context) else emptyList()
+            val localMap = offered
+                .filter { PlayStoreManager.isLocalStoreApk(context, it.packageName) }
+                .mapNotNull { app -> LocalStoreApkRepository.get(context, app.packageName)?.let { app.packageName to it } }
+                .toMap()
             val pm = context.packageManager
             val installed = try {
                 pm.getInstalledPackages(0).mapNotNull { pi ->
@@ -241,15 +328,20 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
             for (pkg in (offered.map { it.packageName } + installed.map { it.packageName }).distinct()) {
                 PublicStoreClient.readCachedRelease(context, pkg)?.let { cached[pkg] = it }
             }
-            Triple(Triple(noNet, mode, open), Triple(offered, installed, blocked), cached)
+            Pair(
+                Triple(Triple(noNet, mode, open), Triple(offered, installed, blocked), cached),
+                localMap
+            )
         }
-        isNoInternet = loaded.first.first
-        storeMode = loaded.first.second
-        storeOpen = loaded.first.third
-        offeredApps = loaded.second.first
-        installedApps = loaded.second.second
-        blockedPkgs = loaded.second.third
-        for ((k, v) in loaded.third) remoteCache[k] = v
+        val main = loaded.first
+        isNoInternet = main.first.first
+        storeMode = main.first.second
+        storeOpen = main.first.third
+        offeredApps = main.second.first
+        installedApps = main.second.second
+        blockedPkgs = main.second.third
+        localEntriesByPkg = loaded.second
+        for ((k, v) in main.third) remoteCache[k] = v
     }
 
     val rows = remember(storeOpen, offeredApps, installedApps, remoteCache.toMap(), blockedPkgs, queueState.tasks, isHebrew) {
@@ -272,7 +364,10 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
         if (checkingUpdates || isNoInternet) return
         checkingUpdates = true
         scope.launch {
-            val targets = rows.take(40).map { it.packageName }
+            val targets = rows
+                .filter { localEntriesByPkg[it.packageName]?.mode != LocalStoreApkRepository.Mode.HOSTED_FILE }
+                .take(40)
+                .map { it.packageName }
             withContext(Dispatchers.IO) {
                 for (pkg in targets) {
                     val found = PublicStoreClient.probeLatest(context, pkg, forceRefresh = force)
@@ -310,15 +405,17 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
 
     val modePillLabel = when (storeMode) {
         PlayStoreCatalog.MODE_KOSHER -> stringResource(R.string.store_mode_kosher_short)
-        PlayStoreCatalog.MODE_WORK -> stringResource(R.string.store_mode_work_short)
-        PlayStoreCatalog.MODE_LITE -> stringResource(R.string.store_mode_lite_short)
+        PlayStoreCatalog.MODE_KOSHER_NIVUT -> stringResource(R.string.store_mode_kosher_nivut)
+        PlayStoreCatalog.MODE_KOSHER_MUSIC -> stringResource(R.string.store_mode_kosher_music)
+        PlayStoreCatalog.MODE_KOSHER_NIVUT_MUSIC -> stringResource(R.string.store_mode_kosher_nivut_music)
+        PlayStoreCatalog.MODE_COMPLETE_NO_WA -> stringResource(R.string.store_mode_complete_no_wa)
+        PlayStoreCatalog.MODE_COMPLETE -> stringResource(R.string.store_mode_complete)
         PlayStoreCatalog.MODE_CUSTOM -> stringResource(R.string.store_mode_custom_short)
         else -> stringResource(R.string.store_mode_closed_short)
     }
 
     if (showIconsDialog) {
-        var storeIconOn by remember { mutableStateOf(LauncherIconsManager.isStoreIconUserVisible(context)) }
-        var verifyIconOn by remember { mutableStateOf(LauncherIconsManager.isGoogleVerifyIconUserVisible(context)) }
+        val pinSupported = remember { LauncherIconsManager.isRequestPinShortcutSupported(context) }
         AlertDialog(
             onDismissRequest = { showIconsDialog = false },
             containerColor = mk.surface,
@@ -331,31 +428,69 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(stringResource(R.string.store_app_label), color = mk.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = storeIconOn,
-                            onCheckedChange = {
-                                storeIconOn = it
-                                LauncherIconsManager.setStoreIconUserVisible(context, it)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(stringResource(R.string.store_shortcut_pin_store), color = mk.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.store_shortcut_pin_store_sub), color = mk.muted, fontSize = 11.5.sp, lineHeight = 15.sp)
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                if (!LauncherIconsManager.isRequestPinShortcutSupported(context)) {
+                                    Toast.makeText(context, context.getString(R.string.store_shortcut_unsupported), Toast.LENGTH_SHORT).show()
+                                } else {
+                                    val ok = LauncherIconsManager.requestPinStoreShortcut(context)
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(if (ok) R.string.store_shortcut_pinned_toast else R.string.store_shortcut_unsupported),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             },
-                            colors = mikudSwitchColors()
-                        )
+                            enabled = pinSupported && LauncherIconsManager.canPinStoreShortcut(context),
+                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
                     }
+                    HorizontalDivider(color = mk.line, thickness = 0.8.dp)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(stringResource(R.string.widget_verify_label), color = mk.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = verifyIconOn,
-                            onCheckedChange = {
-                                verifyIconOn = it
-                                LauncherIconsManager.setGoogleVerifyIconUserVisible(context, it)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(stringResource(R.string.store_shortcut_pin_verify), color = mk.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.store_shortcut_pin_verify_sub), color = mk.muted, fontSize = 11.5.sp, lineHeight = 15.sp)
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                if (!LauncherIconsManager.isRequestPinShortcutSupported(context)) {
+                                    Toast.makeText(context, context.getString(R.string.store_shortcut_unsupported), Toast.LENGTH_SHORT).show()
+                                } else {
+                                    val ok = LauncherIconsManager.requestPinGoogleVerifyShortcut(context)
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(if (ok) R.string.store_shortcut_pinned_toast else R.string.store_shortcut_unsupported),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             },
-                            colors = mikudSwitchColors()
+                            enabled = pinSupported && LauncherIconsManager.canPinGoogleVerifyShortcut(context),
+                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = mk.accSoft, contentColor = mk.accText),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    if (!pinSupported) {
+                        Text(
+                            text = stringResource(R.string.store_shortcut_unsupported),
+                            color = mk.muted,
+                            fontSize = 11.5.sp
                         )
                     }
                 }
@@ -369,6 +504,7 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
     }
 
     detailRow?.let { row ->
+        val localEntry = localEntriesByPkg[row.packageName]
         AlertDialog(
             onDismissRequest = { detailRow = null },
             containerColor = mk.surface,
@@ -421,6 +557,19 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                                 contentColor = mk.okText
                             )
                         }
+                        localEntry?.let { entry ->
+                            MikudStatusPill(
+                                text = stringResource(
+                                    if (entry.mode == LocalStoreApkRepository.Mode.HOSTED_FILE) {
+                                        R.string.store_upload_local_badge_hosted
+                                    } else {
+                                        R.string.store_upload_local_badge_allow
+                                    }
+                                ),
+                                containerColor = mk.accSoft,
+                                contentColor = mk.accText
+                            )
+                        }
                         row.remote?.let { rel ->
                             MikudStatusPill(
                                 text = "${rel.source.displayName} ${rel.versionName}".trim(),
@@ -471,7 +620,7 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                                 }
                             }
                         },
-                        enabled = !isNoInternet,
+                        enabled = !isNoInternet && localEntry?.mode != LocalStoreApkRepository.Mode.HOSTED_FILE,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -498,19 +647,23 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                                 val intent = context.packageManager.getLaunchIntentForPackage(row.packageName)
                                 if (intent != null) context.startActivity(intent)
                             } catch (_: Throwable) {}
+                        } else if (localEntry != null) {
+                            handleLocalInstallAction(localEntry)
                         } else if (!isNoInternet) {
                             PublicStoreInstallManager.enqueue(context, row.packageName, row.label, row.remote)
                         }
                     },
-                    enabled = row.status == StoreRowStatus.INSTALLED || !isNoInternet,
+                    enabled = row.status == StoreRowStatus.INSTALLED || localEntry != null || !isNoInternet,
                     colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Text(
-                        text = when (row.status) {
-                            StoreRowStatus.INSTALLED -> stringResource(R.string.store_open_app)
-                            StoreRowStatus.UPDATE_AVAILABLE -> stringResource(R.string.store_btn_update)
-                            StoreRowStatus.FAILED -> stringResource(R.string.store_btn_retry)
+                        text = when {
+                            row.status == StoreRowStatus.INSTALLED -> stringResource(R.string.store_open_app)
+                            localEntry?.mode == LocalStoreApkRepository.Mode.HOSTED_FILE -> stringResource(R.string.store_upload_install_now)
+                            localEntry?.mode == LocalStoreApkRepository.Mode.ALLOW_ONLY -> stringResource(R.string.store_upload_verify_pick)
+                            row.status == StoreRowStatus.UPDATE_AVAILABLE -> stringResource(R.string.store_btn_update)
+                            row.status == StoreRowStatus.FAILED -> stringResource(R.string.store_btn_retry)
                             else -> stringResource(R.string.store_btn_install)
                         },
                         fontWeight = FontWeight.Bold
@@ -765,12 +918,16 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                             contentPadding = PaddingValues(end = 6.dp)
                         ) {
                             items(featuredRows, key = { "feat_${it.packageName}" }) { row ->
+                                val localEntry = localEntriesByPkg[row.packageName]
                                 FeaturedStoreCard(
                                     row = row,
                                     isNoInternet = isNoInternet,
+                                    localMode = localEntry?.mode,
                                     onCardClick = { detailRow = row },
                                     onInstallClick = {
-                                        if (!isNoInternet) {
+                                        if (localEntry != null) {
+                                            handleLocalInstallAction(localEntry)
+                                        } else if (!isNoInternet) {
                                             PublicStoreInstallManager.enqueue(context, row.packageName, row.label, row.remote)
                                         }
                                     }
@@ -814,12 +971,14 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                 }
             } else {
                 items(filteredRows, key = { it.packageName }) { row ->
+                    val localEntry = localEntriesByPkg[row.packageName]
                     StoreAppRow(
                         row = row,
                         isNoInternet = isNoInternet,
+                        localMode = localEntry?.mode,
                         onRowClick = { detailRow = row },
                         onActionClick = {
-                            if (isNoInternet && row.status != StoreRowStatus.INSTALLED) return@StoreAppRow
+                            if (isNoInternet && localEntry == null && row.status != StoreRowStatus.INSTALLED) return@StoreAppRow
                             when (row.status) {
                                 StoreRowStatus.INSTALLING, StoreRowStatus.QUEUED -> {
                                     PublicStoreInstallManager.cancel(row.packageName)
@@ -831,7 +990,11 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
                                     } catch (_: Throwable) {}
                                 }
                                 StoreRowStatus.UPDATE_AVAILABLE, StoreRowStatus.AVAILABLE, StoreRowStatus.FAILED -> {
-                                    PublicStoreInstallManager.enqueue(context, row.packageName, row.label, row.remote)
+                                    if (localEntry != null) {
+                                        handleLocalInstallAction(localEntry)
+                                    } else {
+                                        PublicStoreInstallManager.enqueue(context, row.packageName, row.label, row.remote)
+                                    }
                                 }
                             }
                         }
@@ -847,6 +1010,7 @@ private fun MikudStoreScreen(onBack: () -> Unit) {
 private fun FeaturedStoreCard(
     row: StoreRowModel,
     isNoInternet: Boolean,
+    localMode: LocalStoreApkRepository.Mode?,
     onCardClick: () -> Unit,
     onInstallClick: () -> Unit
 ) {
@@ -905,13 +1069,18 @@ private fun FeaturedStoreCard(
             }
             Button(
                 onClick = onInstallClick,
-                enabled = !isNoInternet,
+                enabled = !isNoInternet || localMode != null,
                 colors = ButtonDefaults.buttonColors(containerColor = mk.accSoft, contentColor = mk.accText),
                 shape = RoundedCornerShape(999.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 modifier = Modifier.fillMaxWidth().height(32.dp)
             ) {
-                Text(stringResource(R.string.store_btn_install), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                val btnText = when (localMode) {
+                    LocalStoreApkRepository.Mode.HOSTED_FILE -> stringResource(R.string.store_upload_install_now)
+                    LocalStoreApkRepository.Mode.ALLOW_ONLY -> stringResource(R.string.store_upload_verify_pick)
+                    null -> stringResource(R.string.store_btn_install)
+                }
+                Text(btnText, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -921,10 +1090,12 @@ private fun FeaturedStoreCard(
 private fun StoreAppRow(
     row: StoreRowModel,
     isNoInternet: Boolean,
+    localMode: LocalStoreApkRepository.Mode?,
     onRowClick: () -> Unit,
     onActionClick: () -> Unit
 ) {
     val mk = mikudColors()
+    val actionEnabled = !isNoInternet || localMode != null
     MikudCard(
         cornerRadius = 22.dp,
         modifier = Modifier.clickable(onClick = onRowClick)
@@ -981,6 +1152,24 @@ private fun StoreAppRow(
                                 Text(String.format(Locale.US, "%.1f", row.reviewStars), color = mk.ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
+                        localMode?.let { mode ->
+                            Text(
+                                text = stringResource(
+                                    if (mode == LocalStoreApkRepository.Mode.HOSTED_FILE) {
+                                        R.string.store_upload_local_badge_hosted
+                                    } else {
+                                        R.string.store_upload_local_badge_allow
+                                    }
+                                ),
+                                color = mk.accText,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(mk.accSoft)
+                                    .padding(horizontal = 7.dp, vertical = 1.5.dp)
+                            )
+                        }
                         row.remote?.let { rel ->
                             Text(
                                 text = rel.source.displayName,
@@ -1021,36 +1210,51 @@ private fun StoreAppRow(
                     StoreRowStatus.UPDATE_AVAILABLE -> {
                         Button(
                             onClick = onActionClick,
-                            enabled = !isNoInternet,
+                            enabled = actionEnabled,
                             colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
                             shape = RoundedCornerShape(999.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                         ) {
-                            Text(stringResource(R.string.store_btn_update), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            val label = when (localMode) {
+                                LocalStoreApkRepository.Mode.HOSTED_FILE -> stringResource(R.string.store_upload_install_now)
+                                LocalStoreApkRepository.Mode.ALLOW_ONLY -> stringResource(R.string.store_upload_verify_pick)
+                                null -> stringResource(R.string.store_btn_update)
+                            }
+                            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                     StoreRowStatus.FAILED -> {
                         Button(
                             onClick = onActionClick,
-                            enabled = !isNoInternet,
+                            enabled = actionEnabled,
                             colors = ButtonDefaults.buttonColors(containerColor = mk.dangerSoft, contentColor = mk.dangerText),
                             shape = RoundedCornerShape(999.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Text(stringResource(R.string.store_btn_retry), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            val label = when (localMode) {
+                                LocalStoreApkRepository.Mode.HOSTED_FILE -> stringResource(R.string.store_upload_install_now)
+                                LocalStoreApkRepository.Mode.ALLOW_ONLY -> stringResource(R.string.store_upload_verify_pick)
+                                null -> stringResource(R.string.store_btn_retry)
+                            }
+                            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                     StoreRowStatus.AVAILABLE -> {
                         Button(
                             onClick = onActionClick,
-                            enabled = !isNoInternet,
+                            enabled = actionEnabled,
                             colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
                             shape = RoundedCornerShape(999.dp),
                             contentPadding = PaddingValues(horizontal = 13.dp, vertical = 6.dp)
                         ) {
                             Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.store_btn_install), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            val label = when (localMode) {
+                                LocalStoreApkRepository.Mode.HOSTED_FILE -> stringResource(R.string.store_upload_install_now)
+                                LocalStoreApkRepository.Mode.ALLOW_ONLY -> stringResource(R.string.store_upload_verify_pick)
+                                null -> stringResource(R.string.store_btn_install)
+                            }
+                            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                     StoreRowStatus.INSTALLED -> {

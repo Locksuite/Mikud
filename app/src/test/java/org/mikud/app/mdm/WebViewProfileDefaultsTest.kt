@@ -31,4 +31,20 @@ class WebViewProfileDefaultsTest {
         )
         assertFalse(playPlan.toUnblock.contains(waze))
     }
+
+    @Test
+    fun exactAllowedGoogleHosts_permiteSoloHostsExactosSinAbrirPortales() {
+        assertTrue(WebViewPolicy.EXACT_ALLOWED_GOOGLE_HOSTS == setOf("google.com", "www.google.com"))
+        assertFalse(WebViewPolicy.isGloballyBlacklisted("google.com"))
+        assertFalse(WebViewPolicy.isGloballyBlacklisted("www.google.com"))
+        for (portal in listOf(
+            "images.google.com", "news.google.com", "translate.google.com",
+            "video.google.com", "discover.google.com", "lens.google.com",
+            "gemini.google.com", "search.google.com", "sites.google.com",
+            "script.google.com", "books.google.com", "shopping.google.com",
+            "scholar.google.com", "trends.google.com", "bard.google.com"
+        )) {
+            assertTrue("Portal $portal debe seguir bloqueado", WebViewPolicy.isGloballyBlacklisted(portal))
+        }
+    }
 }

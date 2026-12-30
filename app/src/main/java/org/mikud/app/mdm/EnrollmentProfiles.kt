@@ -2,80 +2,121 @@ package org.mikud.app.mdm
 
 import android.os.UserManager
 import androidx.annotation.StringRes
+import org.json.JSONArray
 import org.json.JSONObject
 import org.mikud.app.R
 import org.mikud.app.util.AppText
 
 /**
- * EnrollmentProfiles — PERFILES DE USO DE MIKUD.
+ * EnrollmentProfiles — MASTER PROFILES FOR MIKUD.
  *
- * Dos perfiles elegibles por el usuario (con PIN) y un perfil interno de gracia:
+ * Track 1 ([Track.OPEN_INSTALLS]): Offline APK installs allowed; internet is off or allowlisted.
+ *  - [PROFILE_NO_INTERNET]: No app has internet. Calls and SMS work.
+ *  - [PROFILE_SELECTED_APPS]: Only Gmail, Waze, and PIN-added apps have internet.
  *
- *  · **Perfil 1 — "Sin internet"** ([PROFILE_NO_INTERNET]): ninguna app tiene internet
- *    (ni Wi-Fi ni datos). Llamadas y SMS funcionan. Se pueden instalar APK sin conexión.
- *  · **Perfil 2 — "Apps seleccionadas con internet"** ([PROFILE_SELECTED_APPS]): igual
- *    que el 1, pero Gmail, Waze y las apps que el usuario agregue (con PIN) tienen
- *    internet. Además se permite agregar una cuenta de Google y sincronizarla.
- *  · **Gracia** ([PROFILE_GRACE], no elegible): los primeros 3 días desde la primera
- *    configuración. Internet abierto (con el filtro DNS) para instalar y configurar apps.
- *    Al vencer, se aplica el perfil elegido; si no se eligió, el Perfil 1.
+ * Track 2 ([Track.LOCKED_STORE]): Sideloading blocked; filtered DNS internet with lean modular
+ * Store bundles:
+ *  - [PROFILE_KOSHER]: Kosher bundle (10 apps).
+ *  - [PROFILE_KOSHER_NIVUT]: Kosher + Nivut (19 apps).
+ *  - [PROFILE_KOSHER_MUSIC]: Kosher + Music (13 apps).
+ *  - [PROFILE_KOSHER_NIVUT_MUSIC]: Kosher + Nivut + Music (22 apps).
+ *  - [PROFILE_COMPLETE_NO_WA]: Kosher + Nivut + Music + Complete (28 apps, no WhatsApp).
+ *  - [PROFILE_COMPLETE]: Kosher + Nivut + Music + Complete + WhatsApp (29 apps).
+ *  - [PROFILE_CUSTOM_STORE]: Manually curated Store selection.
+ *  - [PROFILE_FILTERED_DNS]: Filtered DNS internet with Store closed.
  *
- * **Regla fija en todos los perfiles y en la gracia:** los navegadores web quedan
- * siempre bloqueados, incluidos los escondidos dentro de apps (Custom Tabs, enlaces
- * abiertos en WebView, anuncios). Se bloquea la NAVEGACIÓN, no el renderizado: el
- * cuerpo de un mail en Gmail o el mapa de Waze siguen funcionando.
+ * Non-selectable setup window:
+ *  - [PROFILE_GRACE]: 3-day initial setup window.
  *
- * Para agregar un perfil: sumar un [MasterProfile] a [ALL] (marcado `selectable` si el
- * usuario lo puede elegir) con su [NetworkMode]. Nada más depende de cuántos haya.
- *
- * Este archivo es puro (sin `Context`): quien aplica es
- * `PolicyManager.applyMasterProfile`, que firma el objeto y lo pasa a
- * `importPolicyPresetJson` — un solo camino de aplicación, probado en la JVM.
- * ⚠️ Las claves de abajo tienen que existir en `importPolicyPresetJson`.
+ * Strict kosher defaults across profiles:
+ *  - `chromePolicyEnabled = false`, `chromeWhitelistOnly = false`
+ *  - `browsersSuspended = true`, `kioskLockTask = false`
+ *  - HaGeZi master + all 5 categories (incl. NSFW) ON by default
+ *  - ALL specific app blocks ON by default (Maps, Spotify, SHEIN, AliExpress, Cookidoo,
+ *    MyHeritage, Gemini Messages, Contact Photo Picker, Gboard GIFs, Assistant, Google Account Web,
+ *    per-app internet block for InShot/Pulsar/Subway Surfers, Canva suspended)
+ *  - WhatsApp exception: ONLY Status and Channels ON; the other 4 WhatsApp blocks default to `false`
  */
 object EnrollmentProfiles {
 
-    /** Perfil 1: ninguna app con internet. */
+    // ── Track 1: Open Installs ──────────────────────────────────────────────
+
+    /** Profile 1: no app has internet. */
     const val PROFILE_NO_INTERNET = "sin_internet"
 
-    /** Perfil 2: solo las apps de la lista (Gmail, Waze y las que agregue el usuario). */
+    /** Profile 2: only allowlisted apps (Gmail, Waze, PIN-added apps) have internet. */
     const val PROFILE_SELECTED_APPS = "apps_con_internet"
 
-    /** Profile 3: all apps have internet through Mikud's DNS content & media filter (Store closed). */
+    // ── Track 2: Locked Store Profiles ──────────────────────────────────────
+
+    /** Filtered DNS internet with Store closed. */
     const val PROFILE_FILTERED_DNS = "internet_filtrado"
 
-    /** Profile 4: filtered DNS internet + Kosher Store (Level 1). */
+    /** Kosher bundle only (10 apps). */
     const val PROFILE_KOSHER = "kosher_estricto"
 
-    /** Profile 5: filtered DNS internet + Work Store (Levels 1–2). */
-    const val PROFILE_WORK = "trabajo"
+    /** Kosher + Nivut bundles (19 apps). */
+    const val PROFILE_KOSHER_NIVUT = "kosher_nivut"
 
-    /** Profile 6: filtered DNS internet + Complete Store (Levels 1–3: adds only WhatsApp/Mail/Messaging). */
-    const val PROFILE_LITE = "lite"
+    /** Kosher + Music bundles (13 apps). */
+    const val PROFILE_KOSHER_MUSIC = "kosher_musica"
 
-    /** UI-facing alias for [PROFILE_LITE] ("Complete / מלא"). */
-    const val PROFILE_COMPLETE = PROFILE_LITE
+    /** Kosher + Nivut + Music bundles (22 apps). */
+    const val PROFILE_KOSHER_NIVUT_MUSIC = "kosher_nivut_musica"
 
-    /** Profile 7: filtered DNS internet + manually selected Custom Store apps. */
+    /** Complete bundle without WhatsApp (28 apps). */
+    const val PROFILE_COMPLETE_NO_WA = "completo_sin_wa"
+
+    /** Complete bundle WITH WhatsApp (29 apps). */
+    const val PROFILE_COMPLETE = "completo"
+
+    /** Manually selected Custom Store apps. */
     const val PROFILE_CUSTOM_STORE = "tienda_personalizada"
 
-    /** Período de gracia de la primera configuración. No es elegible por el usuario. */
+    /** Backward-compatible constant aliases for callers pending Wave 2 migration. */
+    const val PROFILE_WORK = PROFILE_KOSHER_NIVUT_MUSIC
+    const val PROFILE_LITE = PROFILE_COMPLETE
+
+    /** Initial 3-day grace window (not user-selectable). */
     const val PROFILE_GRACE = "gracia"
 
     const val PKG_GMAIL = "com.google.android.gm"
     const val PKG_WAZE = "com.waze"
+    const val PKG_CANVA = "com.canva.editor"
 
-    /** Lista de internet por omisión del Perfil 2: solo Gmail y Waze. */
+    /** Default allowlist for Profile 2: only Gmail and Waze. */
     val DEFAULT_INTERNET_APPS: Set<String> = linkedSetOf(PKG_GMAIL, PKG_WAZE)
 
-    /**
-     * Retired ids from older versions. `base_minima` (Level 3 — no content filters) is
-     * intentionally excluded and migrates safely to Profile 1 (No Internet).
-     */
+    /** Default HaGeZi categories (all 5 ON, including NSFW). */
+    val DEFAULT_HAGEZI_CATEGORIES: Map<String, Boolean> = linkedMapOf(
+        "nsfw" to true,
+        "gambling" to true,
+        "doh-vpn-proxy-bypass" to true,
+        "fake" to true,
+        "pro.mini" to true
+    )
+
+    /** Default per-app internet blocks (Pulsar free/pro, Subway Surfers, InShot). */
+    val DEFAULT_PER_APP_INTERNET_BLOCKED: List<String> = listOf(
+        PerAppInternetBlockPolicy.PULSAR_FREE,
+        PerAppInternetBlockPolicy.PULSAR_PRO,
+        PerAppInternetBlockPolicy.SUBWAY_SURFERS,
+        PerAppInternetBlockPolicy.INSHOT
+    )
+
+    /** Default suspended app packages (Canva). */
+    val DEFAULT_SUSPENDED_PACKAGES: List<String> = listOf(PKG_CANVA)
+
+    /** Retired / legacy profile IDs migrated safely to current canonical IDs. */
     private val LEGACY_IDS: Map<String, String> = mapOf(
         "solo_llamadas" to PROFILE_NO_INTERNET,
         "base_minima" to PROFILE_NO_INTERNET,
-        "completo" to PROFILE_LITE
+        "trabajo" to PROFILE_KOSHER_NIVUT_MUSIC,
+        "lite" to PROFILE_COMPLETE,
+        "kosher_music" to PROFILE_KOSHER_MUSIC,
+        "kosher_nivut_music" to PROFILE_KOSHER_NIVUT_MUSIC,
+        "complete_no_wa" to PROFILE_COMPLETE_NO_WA,
+        "dns_filtrado" to PROFILE_FILTERED_DNS
     )
 
     /** Two distinct operating tracks ("maslulim"): Open Installs vs Locked Store Profiles. */
@@ -104,14 +145,14 @@ object EnrollmentProfiles {
     }
 
     /**
-     * @param restrictions  Restricciones `DISALLOW_*` fijas (las de instalación se agregan
-     *                      en [buildData] según el track y el interruptor de PIN para APK).
-     * @param switches      Interruptores con las claves EXACTAS de `importPolicyPresetJson`.
-     * @param network       Reparto de internet.
+     * @param restrictions       Restricciones `DISALLOW_*` fijas (las de instalación se agregan
+     *                           en [buildData] según el track y el interruptor de PIN para APK).
+     * @param switches           Interruptores con las claves EXACTAS de `importPolicyPresetJson`.
+     * @param network            Reparto de internet.
      * @param allowGoogleAccount Deja internet a Play services (gms/gsf) para agregar una
-     *                      cuenta de Google y sincronizar.
-     * @param selectable    Si el usuario lo puede elegir en el selector.
-     * @param track         Operating track (Open Installs vs Locked Store).
+     *                           cuenta de Google y sincronizar.
+     * @param selectable         Si el usuario lo puede elegir en el selector.
+     * @param track              Operating track (Open Installs vs Locked Store).
      */
     data class MasterProfile(
         val id: String,
@@ -125,7 +166,11 @@ object EnrollmentProfiles {
         val network: NetworkMode,
         val allowGoogleAccount: Boolean,
         val selectable: Boolean,
-        val track: Track = Track.LOCKED_STORE
+        val track: Track = Track.LOCKED_STORE,
+        val hageziAutoUpdate: Boolean = true,
+        val hageziCategories: Map<String, Boolean> = DEFAULT_HAGEZI_CATEGORIES,
+        val perAppInternetBlocked: List<String> = DEFAULT_PER_APP_INTERNET_BLOCKED,
+        val suspendedPackages: List<String> = DEFAULT_SUSPENDED_PACKAGES
     ) {
         /** Localized texts, resolved against the current system language. */
         val label: String get() = AppText.get(labelRes)
@@ -153,19 +198,15 @@ object EnrollmentProfiles {
         UserManager.DISALLOW_FACTORY_RESET to true,
         UserManager.DISALLOW_SAFE_BOOT to true,
         UserManager.DISALLOW_DEBUGGING_FEATURES to true,
-        // Mikud está protegido como Device Owner; el usuario puede desinstalar apps normales.
         UserManager.DISALLOW_UNINSTALL_APPS to false,
         UserManager.DISALLOW_USER_SWITCH to true,
         UserManager.DISALLOW_CONFIG_VPN to true,
         UserManager.DISALLOW_CONFIG_PRIVATE_DNS to true,
-        // La zona Wi-Fi / anclaje la reenvía el sistema SIN pasar por la VPN: una laptop
-        // conectada al celular tendría internet completo. Bloqueada siempre.
         UserManager.DISALLOW_CONFIG_TETHERING to true,
         PolicySpec.RESTRICTION_ADD_CLONE_PROFILE to true,
         PolicySpec.RESTRICTION_ADD_PRIVATE_SPACE to true,
         UserManager.DISALLOW_SET_WALLPAPER to false,
         UserManager.DISALLOW_CONFIG_LOCALE to false,
-        // El Perfil 2 necesita poder agregar la cuenta de Google desde Ajustes > Cuentas.
         UserManager.DISALLOW_MODIFY_ACCOUNTS to false,
         UserManager.DISALLOW_APPS_CONTROL to false,
         UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA to false
@@ -178,14 +219,18 @@ object EnrollmentProfiles {
     )
 
     /**
-     * Interruptores comunes. Incluye la REGLA FIJA de navegadores: `browsersSuspended` +
-     * bloqueo inteligente de WebView/IAB encendido sin simulación (modo estricto).
-     * `systemWebViewSuspended` queda en `false` a propósito: suspender el proveedor de
-     * WebView rompería el RENDERIZADO (el cuerpo de los mails de Gmail).
+     * Common strict kosher switches across all profiles.
+     * Note:
+     *  - `chromePolicyEnabled = false`, `chromeWhitelistOnly = false`, `browsersSuspended = true`
+     *  - `kioskLockTask = false`
+     *  - All specific app blocks ON
+     *  - WhatsApp ONLY Status + Channels ON; remaining 4 WhatsApp blocks OFF
      */
     private val COMMON_SWITCHES: Map<String, Boolean> = mapOf(
         "browsersSuspended" to true,
         "systemWebViewSuspended" to false,
+        "chromePolicyEnabled" to false,
+        "chromeWhitelistOnly" to false,
         "iabFinderEnabled" to true,
         "iabFinderSimulation" to false,
         "playStoreAppBlocked" to true,
@@ -193,8 +238,20 @@ object EnrollmentProfiles {
         "playStoreOpenNoImages" to false,
         "adBlockingEnabled" to true,
         "gifsBlocked" to true,
+        // WhatsApp: ONLY Status & Channels ON by default
         "whatsappBlockStatus" to true,
         "whatsappBlockChannels" to true,
+        "whatsappBlockMedia" to false,
+        "whatsappBlockGroupLinks" to false,
+        "whatsappBlockVideoGif" to false,
+        "whatsappBlockExternalVideoIntents" to false,
+        // All other specific app blocks ON by default
+        "mapsBlockMedia" to true,
+        "spotifyBlockMedia" to true,
+        "sheinImagesBlocked" to true,
+        "aliExpressImagesBlocked" to true,
+        "cookidooImagesBlocked" to true,
+        "myHeritageImagesBlocked" to true,
         "blockPopularRestricted" to true,
         "googleAccountWebBlocked" to true,
         "captivePortalGuard" to true,
@@ -210,8 +267,6 @@ object EnrollmentProfiles {
         "bootGateWaitAccessibility" to true,
         "accSuspendAll" to true,
         "kioskLockTask" to false,
-        // El corte de internet NO usa el proxy global (rompería a las apps permitidas):
-        // lo hace la VPN según `networkMode`. Ver InternetAccessPolicy.
         "internetBlocked" to false,
         "cameraDisabled" to false,
         "screenCaptureBlocked" to false,
@@ -220,26 +275,15 @@ object EnrollmentProfiles {
         "keyguardDisabled" to false
     )
 
-    /**
-     * En los perfiles que cortan internet, Play services sale sin filtro DNS (Perfil 2)
-     * y aloja "Gestionar tu cuenta de Google" con el historial adentro: el modo ESTRICTO
-     * rebota esa pantalla entera por Accesibilidad. El alta de cuenta (MinuteMaid,
-     * signin, authzen = verificación en 2 pasos) queda exceptuada. Ver GoogleAccountWebPolicy.
-     */
     private val OFFLINE_SWITCHES: Map<String, Boolean> = COMMON_SWITCHES + mapOf(
         "googleAccountBlockStrict" to true
     )
 
-    /** En la gracia todo pasa por el filtro DNS: alcanza con el modo normal. */
     private val GRACE_SWITCHES: Map<String, Boolean> = COMMON_SWITCHES + mapOf(
         "googleAccountBlockStrict" to false
     )
 
-    /** Filtered DNS + Store profiles: enable upgraded Maps photo blocking and Chrome hardening. */
-    private val FILTERED_SWITCHES: Map<String, Boolean> = GRACE_SWITCHES + mapOf(
-        "mapsBlockMedia" to true,
-        "chromePolicyEnabled" to true
-    )
+    private val FILTERED_SWITCHES: Map<String, Boolean> = GRACE_SWITCHES
 
     private val NO_INTERNET = MasterProfile(
         id = PROFILE_NO_INTERNET,
@@ -286,14 +330,14 @@ object EnrollmentProfiles {
         track = Track.LOCKED_STORE
     )
 
-    private val WORK = MasterProfile(
-        id = PROFILE_WORK,
-        labelRes = R.string.profile_work_label,
-        summaryRes = R.string.profile_work_summary,
+    private val KOSHER_NIVUT = MasterProfile(
+        id = PROFILE_KOSHER_NIVUT,
+        labelRes = R.string.profile_kosher_nivut_label,
+        summaryRes = R.string.profile_kosher_nivut_summary,
         warningRes = null,
         restrictions = ANTI_TAMPER,
         switches = FILTERED_SWITCHES,
-        storeMode = PlayStoreCatalog.MODE_WORK,
+        storeMode = PlayStoreCatalog.MODE_KOSHER_NIVUT,
         iabMode = EmbeddedBrowserDetector.MODE_STANDARD,
         network = NetworkMode.DNS_FILTER,
         allowGoogleAccount = true,
@@ -301,14 +345,59 @@ object EnrollmentProfiles {
         track = Track.LOCKED_STORE
     )
 
-    private val LITE = MasterProfile(
-        id = PROFILE_LITE,
+    private val KOSHER_MUSIC = MasterProfile(
+        id = PROFILE_KOSHER_MUSIC,
+        labelRes = R.string.profile_kosher_music_label,
+        summaryRes = R.string.profile_kosher_music_summary,
+        warningRes = null,
+        restrictions = ANTI_TAMPER,
+        switches = FILTERED_SWITCHES,
+        storeMode = PlayStoreCatalog.MODE_KOSHER_MUSIC,
+        iabMode = EmbeddedBrowserDetector.MODE_STANDARD,
+        network = NetworkMode.DNS_FILTER,
+        allowGoogleAccount = true,
+        selectable = true,
+        track = Track.LOCKED_STORE
+    )
+
+    private val KOSHER_NIVUT_MUSIC = MasterProfile(
+        id = PROFILE_KOSHER_NIVUT_MUSIC,
+        labelRes = R.string.profile_kosher_nivut_music_label,
+        summaryRes = R.string.profile_kosher_nivut_music_summary,
+        warningRes = null,
+        restrictions = ANTI_TAMPER,
+        switches = FILTERED_SWITCHES,
+        storeMode = PlayStoreCatalog.MODE_KOSHER_NIVUT_MUSIC,
+        iabMode = EmbeddedBrowserDetector.MODE_STANDARD,
+        network = NetworkMode.DNS_FILTER,
+        allowGoogleAccount = true,
+        selectable = true,
+        track = Track.LOCKED_STORE
+    )
+
+    private val COMPLETE_NO_WA = MasterProfile(
+        id = PROFILE_COMPLETE_NO_WA,
+        labelRes = R.string.profile_complete_no_wa_label,
+        summaryRes = R.string.profile_complete_no_wa_summary,
+        warningRes = null,
+        restrictions = ANTI_TAMPER,
+        switches = FILTERED_SWITCHES,
+        storeMode = PlayStoreCatalog.MODE_COMPLETE_NO_WA,
+        iabMode = EmbeddedBrowserDetector.MODE_STANDARD,
+        network = NetworkMode.DNS_FILTER,
+        allowGoogleAccount = true,
+        selectable = true,
+        track = Track.LOCKED_STORE
+    )
+
+    private val COMPLETE = MasterProfile(
+        id = PROFILE_COMPLETE,
         labelRes = R.string.profile_lite_label,
         summaryRes = R.string.profile_lite_summary,
         warningRes = null,
         restrictions = ANTI_TAMPER,
         switches = FILTERED_SWITCHES,
-        storeMode = PlayStoreCatalog.MODE_LITE,
+        storeMode = PlayStoreCatalog.MODE_COMPLETE,
         iabMode = EmbeddedBrowserDetector.MODE_STANDARD,
         network = NetworkMode.DNS_FILTER,
         allowGoogleAccount = true,
@@ -352,8 +441,8 @@ object EnrollmentProfiles {
         summaryRes = R.string.profile_grace_summary,
         warningRes = null,
         restrictions = ANTI_TAMPER,
-        switches = FILTERED_SWITCHES,
-        storeMode = PlayStoreCatalog.MODE_LITE,
+        switches = GRACE_SWITCHES,
+        storeMode = PlayStoreCatalog.MODE_COMPLETE,
         iabMode = EmbeddedBrowserDetector.MODE_STRICT,
         network = NetworkMode.OPEN,
         allowGoogleAccount = true,
@@ -366,8 +455,11 @@ object EnrollmentProfiles {
         NO_INTERNET,
         SELECTED_APPS,
         KOSHER,
-        WORK,
-        LITE,
+        KOSHER_NIVUT,
+        KOSHER_MUSIC,
+        KOSHER_NIVUT_MUSIC,
+        COMPLETE_NO_WA,
+        COMPLETE,
         CUSTOM_STORE,
         FILTERED_DNS,
         GRACE
@@ -396,13 +488,20 @@ object EnrollmentProfiles {
     fun isSelectable(id: String?): Boolean = !id.isNullOrBlank() && SELECTABLE.any { it.id == id }
 
     /**
-     * Perfil que aplica el alta por QR: el que pida el QR si es uno elegible;
-     * `completo` se normaliza a `lite`; `base_minima`, `gracia`, ausente o desconocido arrancan gracia.
+     * Profile applied by QR enrollment: accepts any selectable profile (migrating legacy aliases
+     * such as `trabajo` and `lite`); rejects `base_minima`, `solo_llamadas`, `gracia`, absent, or
+     * unknown values by falling back to [PROFILE_GRACE].
      */
     fun provisioningProfileFor(requested: String?): String {
-        val normalized = if (requested == "completo") PROFILE_LITE else requested
-        return if (!normalized.isNullOrBlank() && SELECTABLE.any { it.id == normalized }) normalized
-        else PROFILE_GRACE
+        if (requested.isNullOrBlank() ||
+            requested == "base_minima" ||
+            requested == "solo_llamadas" ||
+            requested == PROFILE_GRACE
+        ) {
+            return PROFILE_GRACE
+        }
+        val normalized = canonicalId(requested) ?: return PROFILE_GRACE
+        return if (SELECTABLE.any { it.id == normalized }) normalized else PROFILE_GRACE
     }
 
     /**
@@ -445,6 +544,23 @@ object EnrollmentProfiles {
         data.put("restrictions", restrictionsObj)
 
         for ((key, value) in profile.switches) data.put(key, value)
+
+        // HaGeZi ON by default (master + all 5 categories incl. NSFW)
+        data.put("hageziAutoUpdate", profile.hageziAutoUpdate)
+        val hageziObj = JSONObject()
+        for ((catId, enabled) in profile.hageziCategories) hageziObj.put(catId, enabled)
+        data.put("hageziCategories", hageziObj)
+
+        // Per-app internet blocks (Pulsar free/pro, Subway Surfers, InShot)
+        val perAppArr = JSONArray()
+        for (pkg in profile.perAppInternetBlocked) perAppArr.put(pkg)
+        data.put("perAppInternetBlocked", perAppArr)
+
+        // Default suspended packages (Canva)
+        val suspendedArr = JSONArray()
+        for (pkg in profile.suspendedPackages) suspendedArr.put(pkg)
+        data.put("suspendedPackages", suspendedArr)
+
         profile.storeMode?.let { data.put("playStoreMode", it) }
         if (profile.id != PROFILE_CUSTOM_STORE && profile.id != PROFILE_GRACE) {
             data.put("clearStoreOverrides", true)

@@ -1,16 +1,24 @@
 package org.mikud.app.mdm
 
-import android.content.ComponentName
 import android.content.Context
-import android.content.pm.PackageManager
+import android.content.Intent
 import android.util.Log
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import org.mikud.app.R
 import org.mikud.app.provisioning.RomAutoEnroll
+import org.mikud.app.ui.store.MikudStoreActivity
+import org.mikud.app.ui.verification.GoogleVerificationActivity
 import org.mikud.app.util.PrefsHelper
 
 /**
- * Android layer managing optional standalone launcher icons:
- *  - Google Verification (`.GoogleVerifyLauncherAlias`)
- *  - Mikud Store (`.StoreLauncherAlias`)
+ * Android layer managing optional home-screen shortcuts for:
+ *  - Mikud Store (`MikudStoreActivity`)
+ *  - Google Verification (`GoogleVerificationActivity`)
+ *
+ * Uses `ShortcutManagerCompat.requestPinShortcut` instead of secondary `<activity-alias>` entries
+ * so the app always exposes strictly one launcher icon (`.LauncherAlias`).
  */
 object LauncherIconsManager {
 
@@ -23,6 +31,80 @@ object LauncherIconsManager {
         prefs(context).getBoolean("mikud_purged", false)
     } catch (_: Throwable) {
         false
+    }
+
+    private fun isStoreOpen(context: Context): Boolean = try {
+        PlayStoreManager.isOpen(context)
+    } catch (_: Throwable) {
+        false
+    }
+
+    fun isRequestPinShortcutSupported(context: Context): Boolean = try {
+        ShortcutManagerCompat.isRequestPinShortcutSupported(context.applicationContext)
+    } catch (t: Throwable) {
+        Log.w(TAG, "isRequestPinShortcutSupported failed: ${t.message}")
+        false
+    }
+
+    fun canPinStoreShortcut(context: Context): Boolean {
+        val ctx = context.applicationContext
+        return LauncherIconsPolicy.canPinStoreShortcut(
+            storeOpen = isStoreOpen(ctx),
+            purged = isPurged(ctx),
+            offlineRom = RomAutoEnroll.isOfflineRomMode(),
+            pinSupported = isRequestPinShortcutSupported(ctx)
+        )
+    }
+
+    fun canPinGoogleVerifyShortcut(context: Context): Boolean {
+        val ctx = context.applicationContext
+        return LauncherIconsPolicy.canPinGoogleVerifyShortcut(
+            purged = isPurged(ctx),
+            offlineRom = RomAutoEnroll.isOfflineRomMode(),
+            pinSupported = isRequestPinShortcutSupported(ctx)
+        )
+    }
+
+    fun requestPinStoreShortcut(context: Context): Boolean {
+        val ctx = context.applicationContext
+        if (!canPinStoreShortcut(ctx)) return false
+        return try {
+            val intent = Intent(ctx, MikudStoreActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val shortcut = ShortcutInfoCompat.Builder(ctx, LauncherIconsPolicy.SHORTCUT_ID_STORE_PINNED)
+                .setShortLabel(ctx.getString(R.string.store_app_label))
+                .setLongLabel(ctx.getString(R.string.ui_login_store_and_updates))
+                .setIcon(IconCompat.createWithResource(ctx, R.mipmap.ic_store_app))
+                .setIntent(intent)
+                .build()
+            ShortcutManagerCompat.requestPinShortcut(ctx, shortcut, null)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Could not request pinned Store shortcut: ${t.message}")
+            false
+        }
+    }
+
+    fun requestPinGoogleVerifyShortcut(context: Context): Boolean {
+        val ctx = context.applicationContext
+        if (!canPinGoogleVerifyShortcut(ctx)) return false
+        return try {
+            val intent = Intent(ctx, GoogleVerificationActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val shortcut = ShortcutInfoCompat.Builder(ctx, LauncherIconsPolicy.SHORTCUT_ID_GOOGLE_VERIFY_PINNED)
+                .setShortLabel(ctx.getString(R.string.widget_verify_label))
+                .setLongLabel(ctx.getString(R.string.widget_verify_label))
+                .setIcon(IconCompat.createWithResource(ctx, R.mipmap.ic_google_verify_app))
+                .setIntent(intent)
+                .build()
+            ShortcutManagerCompat.requestPinShortcut(ctx, shortcut, null)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Could not request pinned Google Verification shortcut: ${t.message}")
+            false
+        }
     }
 
     fun isGoogleVerifyIconUserVisible(context: Context): Boolean = try {
@@ -45,7 +127,7 @@ object LauncherIconsManager {
 
     fun shouldShowGoogleVerifyIcon(context: Context): Boolean {
         val ctx = context.applicationContext
-        return LauncherIconsPolicy.shouldEnableGoogleVerifyIcon(
+        return LauncherIconsPolicy.shouldExposeGoogleVerifyShortcut(
             userVisible = isGoogleVerifyIconUserVisible(ctx),
             purged = isPurged(ctx),
             offlineRom = RomAutoEnroll.isOfflineRomMode()
@@ -54,13 +136,8 @@ object LauncherIconsManager {
 
     fun shouldShowStoreIcon(context: Context): Boolean {
         val ctx = context.applicationContext
-        val storeOpen = try {
-            PlayStoreManager.isOpen(ctx)
-        } catch (_: Throwable) {
-            false
-        }
-        return LauncherIconsPolicy.shouldEnableStoreIcon(
-            storeOpen = storeOpen,
+        return LauncherIconsPolicy.shouldExposeStoreShortcut(
+            storeOpen = isStoreOpen(ctx),
             userVisible = isStoreIconUserVisible(ctx),
             purged = isPurged(ctx),
             offlineRom = RomAutoEnroll.isOfflineRomMode()
@@ -77,7 +154,7 @@ object LauncherIconsManager {
             syncAll(ctx)
             true
         } catch (e: Throwable) {
-            Log.w(TAG, "Could not update Google Verification icon visibility: ${e.message}")
+            Log.w(TAG, "Could not update Google Verification shortcut preference: ${e.message}")
             false
         }
     }
@@ -92,7 +169,7 @@ object LauncherIconsManager {
             syncAll(ctx)
             true
         } catch (e: Throwable) {
-            Log.w(TAG, "Could not update Store icon visibility: ${e.message}")
+            Log.w(TAG, "Could not update Store shortcut preference: ${e.message}")
             false
         }
     }
@@ -100,21 +177,44 @@ object LauncherIconsManager {
     fun syncAll(context: Context) {
         val ctx = context.applicationContext
         try {
-            val pm = ctx.packageManager
-            applyAliasState(
-                pm = pm,
-                ctx = ctx,
-                aliasName = LauncherIconsPolicy.GOOGLE_VERIFY_ALIAS,
-                targetEnabled = shouldShowGoogleVerifyIcon(ctx),
-                manifestDefaultEnabled = true
-            )
-            applyAliasState(
-                pm = pm,
-                ctx = ctx,
-                aliasName = LauncherIconsPolicy.STORE_ALIAS,
-                targetEnabled = shouldShowStoreIcon(ctx),
-                manifestDefaultEnabled = false
-            )
+            val purged = isPurged(ctx)
+            val offlineRom = RomAutoEnroll.isOfflineRomMode()
+            if (purged || offlineRom) {
+                disableAllOptional(ctx)
+                return
+            }
+            val existingPinnedIds = existingPinnedShortcutIds(ctx)
+            if (existingPinnedIds.isEmpty()) return
+
+            val storeOpen = isStoreOpen(ctx)
+            val storeUserVisible = isStoreIconUserVisible(ctx)
+            val verifyUserVisible = isGoogleVerifyIconUserVisible(ctx)
+
+            val toDisable = LauncherIconsPolicy.pinnedShortcutsToDisable(
+                storeOpen = storeOpen,
+                storeUserVisible = storeUserVisible,
+                verifyUserVisible = verifyUserVisible,
+                purged = purged,
+                offlineRom = offlineRom
+            ).filter { it in existingPinnedIds }
+
+            val toEnable = LauncherIconsPolicy.pinnedShortcutsToEnable(
+                storeOpen = storeOpen,
+                storeUserVisible = storeUserVisible,
+                verifyUserVisible = verifyUserVisible,
+                purged = purged,
+                offlineRom = offlineRom
+            ).filter { it in existingPinnedIds }
+
+            if (toDisable.isNotEmpty()) {
+                ShortcutManagerCompat.disableShortcuts(ctx, toDisable, ctx.getString(R.string.app_name))
+            }
+            if (toEnable.isNotEmpty()) {
+                ShortcutManagerCompat.enableShortcuts(
+                    ctx,
+                    toEnable.mapNotNull { id -> buildShortcutForId(ctx, id) }
+                )
+            }
         } catch (e: Throwable) {
             Log.w(TAG, "syncAll failed: ${e.message}")
         }
@@ -123,47 +223,58 @@ object LauncherIconsManager {
     fun disableAllOptional(context: Context) {
         val ctx = context.applicationContext
         try {
-            val pm = ctx.packageManager
-            applyAliasState(
-                pm = pm,
-                ctx = ctx,
-                aliasName = LauncherIconsPolicy.GOOGLE_VERIFY_ALIAS,
-                targetEnabled = false,
-                manifestDefaultEnabled = true
-            )
-            applyAliasState(
-                pm = pm,
-                ctx = ctx,
-                aliasName = LauncherIconsPolicy.STORE_ALIAS,
-                targetEnabled = false,
-                manifestDefaultEnabled = false
-            )
+            val existingPinnedIds = existingPinnedShortcutIds(ctx)
+                .filter { it in LauncherIconsPolicy.PINNED_SHORTCUT_IDS }
+            if (existingPinnedIds.isNotEmpty()) {
+                ShortcutManagerCompat.disableShortcuts(
+                    ctx,
+                    existingPinnedIds,
+                    ctx.getString(R.string.app_name)
+                )
+            }
         } catch (e: Throwable) {
-            Log.w(TAG, "disableAllOptional failed: ${e.message}")
+            Log.w(TAG, "disableShortcuts failed: ${e.message}")
+        }
+        try {
+            ShortcutManagerCompat.removeAllDynamicShortcuts(ctx)
+        } catch (e: Throwable) {
+            Log.w(TAG, "removeAllDynamicShortcuts failed: ${e.message}")
         }
     }
 
-    private fun applyAliasState(
-        pm: PackageManager,
-        ctx: Context,
-        aliasName: String,
-        targetEnabled: Boolean,
-        manifestDefaultEnabled: Boolean
-    ) {
-        try {
-            val comp = ComponentName(ctx, aliasName)
-            val current = pm.getComponentEnabledSetting(comp)
-            if (!LauncherIconsPolicy.needsComponentStateChange(current, targetEnabled, manifestDefaultEnabled)) {
-                return
+    private fun existingPinnedShortcutIds(ctx: Context): Set<String> = try {
+        ShortcutManagerCompat.getShortcuts(ctx, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+            .map { it.id }
+            .toSet()
+    } catch (_: Throwable) {
+        emptySet()
+    }
+
+    private fun buildShortcutForId(ctx: Context, id: String): ShortcutInfoCompat? = when (id) {
+        LauncherIconsPolicy.SHORTCUT_ID_STORE_PINNED -> {
+            val intent = Intent(ctx, MikudStoreActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
-            val targetState = if (targetEnabled) {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            } else {
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            }
-            pm.setComponentEnabledSetting(comp, targetState, PackageManager.DONT_KILL_APP)
-        } catch (e: Throwable) {
-            Log.w(TAG, "Could not update state of $aliasName (enabled=$targetEnabled): ${e.message}")
+            ShortcutInfoCompat.Builder(ctx, id)
+                .setShortLabel(ctx.getString(R.string.store_app_label))
+                .setLongLabel(ctx.getString(R.string.ui_login_store_and_updates))
+                .setIcon(IconCompat.createWithResource(ctx, R.mipmap.ic_store_app))
+                .setIntent(intent)
+                .build()
         }
+        LauncherIconsPolicy.SHORTCUT_ID_GOOGLE_VERIFY_PINNED -> {
+            val intent = Intent(ctx, GoogleVerificationActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            ShortcutInfoCompat.Builder(ctx, id)
+                .setShortLabel(ctx.getString(R.string.widget_verify_label))
+                .setLongLabel(ctx.getString(R.string.widget_verify_label))
+                .setIcon(IconCompat.createWithResource(ctx, R.mipmap.ic_google_verify_app))
+                .setIntent(intent)
+                .build()
+        }
+        else -> null
     }
 }

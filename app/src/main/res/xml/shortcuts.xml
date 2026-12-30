@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="mikud_store_static"
+        android:enabled="true"
+        android:icon="@mipmap/ic_store_app"
+        android:shortcutShortLabel="@string/store_app_label"
+        android:shortcutLongLabel="@string/ui_login_store_and_updates">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.mikud.app"
+            android:targetClass="org.mikud.app.ui.store.MikudStoreActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="google_verify_static"
+        android:enabled="true"
+        android:icon="@mipmap/ic_google_verify_app"
+        android:shortcutShortLabel="@string/widget_verify_label"
+        android:shortcutLongLabel="@string/widget_verify_label">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.mikud.app"
+            android:targetClass="org.mikud.app.ui.verification.GoogleVerificationActivity" />
+    </shortcut>
+</shortcuts>

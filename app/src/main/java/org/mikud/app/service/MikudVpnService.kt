@@ -1632,8 +1632,9 @@ class MikudVpnService : VpnService() {
                 otherPolicyDecided = true
                 val coreDomains = WebViewPolicy.getCoreDomainsFor(logPackage)
                 if (coreDomains != null) {
-                    // Whitelist estricta para apps conocidas (ej. Waze)
-                    val isCore = coreDomains.any { queriedDomain == it || queriedDomain.endsWith(".$it") }
+                    // Whitelist estricta para apps conocidas (ej. Waze, Transit)
+                    val isCore = coreDomains.any { queriedDomain == it || queriedDomain.endsWith(".$it") } ||
+                        WebViewPolicy.isExactAllowedGoogleHost(queriedDomain)
                     isBlocked = !isCore
                 } else {
                     // Dynamic auto-whitelist based on packageName + common infrastructure for any generic app, also

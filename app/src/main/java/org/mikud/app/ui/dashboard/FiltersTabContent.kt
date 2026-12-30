@@ -1,22 +1,18 @@
 package org.mikud.app.ui.dashboard
 
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.os.SystemClock
 import android.os.UserManager
-import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,17 +28,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Policy
-import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -52,18 +50,22 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,19 +81,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.mikud.app.MikudApplication
 import org.mikud.app.R
 import org.mikud.app.dns.DomainActivitySummary
+import org.mikud.app.dns.DomainRuleIo
+import org.mikud.app.dns.DomainRuleManager
+import org.mikud.app.dns.ParsedDomainRules
 import org.mikud.app.dns.RuleType
 import org.mikud.app.mdm.EmbeddedBrowserDetector
+import org.mikud.app.mdm.EnrollmentProfiles
 import org.mikud.app.mdm.PolicyManager
 import org.mikud.app.mdm.PolicySpec
+import org.mikud.app.mdm.StealthModeManager
 import org.mikud.app.ui.ltr
 import org.mikud.app.ui.theme.MikudCard
 import org.mikud.app.ui.theme.MikudExpandableGroupCard
+import org.mikud.app.ui.theme.MikudFilterChip
 import org.mikud.app.ui.theme.MikudIconBadge
 import org.mikud.app.ui.theme.MikudSearchField
 import org.mikud.app.ui.theme.MikudSectionHeader
@@ -118,9 +130,8 @@ fun FiltersTabContent(
     onOpenAppBlocks: () -> Unit = {},
     onOpenStoreCustomizer: () -> Unit = {},
 ) {
-    val mk = mikudColors()
     val policyManager = remember { PolicyManager(context) }
-    var dnsInnerTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Activity & Rules, 1 = Whitelist Mode
+    val safeSubTab = if (subTab == 1) 1 else 0
 
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -132,14 +143,13 @@ fun FiltersTabContent(
                 options = listOf(
                     0 to stringResource(R.string.ui_dash_tab_profiles),
                     1 to stringResource(R.string.ui_dash_tab_policies),
-                    2 to stringResource(R.string.ui_dash_tab_dns),
                 ),
-                selected = subTab,
-                onSelect = onSubTabChange,
+                selected = safeSubTab,
+                onSelect = { onSubTabChange(if (it == 1) 1 else 0) },
             )
         }
 
-        when (subTab) {
+        when (safeSubTab) {
             0 -> {
                 var profileTick by remember { mutableIntStateOf(0) }
                 LazyColumn(
@@ -157,99 +167,12 @@ fun FiltersTabContent(
                     item { Spacer(Modifier.height(16.dp)) }
                 }
             }
-            1 -> PoliciesTabContent(context = context, onOpenAppBlocks = onOpenAppBlocks)
-            else -> {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        org.mikud.app.ui.theme.MikudFilterChip(
-                            label = stringResource(R.string.ui_dash_tab_dns),
-                            selected = dnsInnerTab == 0,
-                            onClick = { dnsInnerTab = 0 },
-                        )
-                        org.mikud.app.ui.theme.MikudFilterChip(
-                            label = stringResource(R.string.ui_dash_tab_whitelist),
-                            selected = dnsInnerTab == 1,
-                            onClick = { dnsInnerTab = 1 },
-                        )
-                    }
-                    if (dnsInnerTab == 0) {
-                        DnsActivityTabContent(context = context)
-                    } else if (whitelistModeEnabled) {
-                        WhitelistTabContent(
-                            context = context,
-                            onDisableWhitelist = {
-                                policyManager.setWhitelistModeEnabled(false)
-                                onWhitelistModeChanged(false)
-                            },
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            item {
-                                MikudCard(cornerRadius = 24.dp) {
-                                    Column(
-                                        modifier = Modifier.padding(20.dp),
-                                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            MikudIconBadge(
-                                                icon = Icons.Rounded.Policy,
-                                                tint = mk.acc,
-                                                containerColor = mk.accSoft,
-                                                size = 46.dp,
-                                                cornerRadius = 16.dp,
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = stringResource(R.string.ui_dash_turn_on_whitelist_mode),
-                                                    color = mk.ink,
-                                                    fontSize = 16.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                )
-                                                Text(
-                                                    text = stringResource(R.string.ui_dash_off_the_phone_works_in),
-                                                    color = mk.muted,
-                                                    fontSize = 12.sp,
-                                                )
-                                            }
-                                            Switch(
-                                                checked = false,
-                                                colors = mikudSwitchColors(),
-                                                onCheckedChange = { enabled ->
-                                                    if (enabled) {
-                                                        policyManager.setWhitelistModeEnabled(true)
-                                                        onWhitelistModeChanged(true)
-                                                    }
-                                                },
-                                            )
-                                        }
-                                        MikudTonalCard(cornerRadius = 16.dp) {
-                                            Text(
-                                                text = stringResource(R.string.ui_wl_enable_prompt),
-                                                color = mk.muted,
-                                                fontSize = 12.5.sp,
-                                                lineHeight = 18.sp,
-                                                modifier = Modifier.padding(14.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            else -> PoliciesTabContent(
+                context = context,
+                onOpenAppBlocks = onOpenAppBlocks,
+                whitelistModeEnabled = whitelistModeEnabled,
+                onWhitelistModeChanged = onWhitelistModeChanged,
+            )
         }
     }
 }
@@ -278,210 +201,179 @@ private fun normalizePolicySearch(text: String): String {
         .lowercase(Locale.ROOT)
 }
 
-internal fun isStealthModeEnabled(context: Context): Boolean = try {
-    val aliasComponent = ComponentName(context, "org.mikud.app.LauncherAlias")
-    context.packageManager.getComponentEnabledSetting(aliasComponent) ==
-        PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-} catch (_: Exception) {
-    false
-}
-
-internal fun setStealthModeEnabled(context: Context, enabled: Boolean): Boolean = try {
-    val aliasComponent = ComponentName(context, "org.mikud.app.LauncherAlias")
-    val state = if (enabled) {
-        PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-    } else {
-        PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-    }
-    context.packageManager.setComponentEnabledSetting(
-        aliasComponent,
-        state,
-        PackageManager.DONT_KILL_APP,
-    )
-    true
-} catch (e: Exception) {
-    e.printStackTrace()
-    false
-}
-
 @Composable
 fun PoliciesTabContent(
     context: Context,
     onOpenAppBlocks: () -> Unit = {},
+    whitelistModeEnabled: Boolean = false,
+    onWhitelistModeChanged: (Boolean) -> Unit = {},
 ) {
     val mk = mikudColors()
     val policyManager = remember { PolicyManager(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
     var refreshKey by remember { mutableIntStateOf(0) }
-    var pendingKioskConfirm by remember { mutableStateOf(false) }
     var pendingIabEnforceConfirm by remember { mutableStateOf(false) }
     var policySearchQuery by rememberSaveable { mutableStateOf("") }
     var onlyEnabledPolicies by rememberSaveable { mutableStateOf(false) }
     var expandedCategories by rememberSaveable {
-        mutableStateOf(listOf("service_filters", "browsing_ai"))
+        mutableStateOf(listOf("browsing_iab"))
+    }
+    var hageziExpanded by rememberSaveable { mutableStateOf(false) }
+    var showAdvancedDns by rememberSaveable { mutableStateOf(false) }
+    var dnsInnerTab by rememberSaveable { mutableIntStateOf(0) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshKey++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val networkMode = remember(refreshKey) { policyManager.getNetworkMode() }
+    val isDnsTrack = networkMode == EnrollmentProfiles.NetworkMode.DNS_FILTER ||
+        networkMode == EnrollmentProfiles.NetworkMode.OPEN
+
+    LaunchedEffect(isDnsTrack) {
+        if (!isDnsTrack && showAdvancedDns) {
+            showAdvancedDns = false
+        }
+    }
+
+    if (showAdvancedDns && isDnsTrack) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { showAdvancedDns = false }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = null,
+                        tint = mk.ink,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.dns_advanced_title),
+                        color = mk.ink,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.dns_advanced_sub),
+                        color = mk.muted,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MikudFilterChip(
+                    label = stringResource(R.string.ui_dash_tab_dns),
+                    selected = dnsInnerTab == 0,
+                    onClick = { dnsInnerTab = 0 },
+                )
+                MikudFilterChip(
+                    label = stringResource(R.string.ui_dash_tab_whitelist),
+                    selected = dnsInnerTab == 1,
+                    onClick = { dnsInnerTab = 1 },
+                )
+            }
+            if (dnsInnerTab == 0) {
+                DnsActivityTabContent(context = context)
+            } else if (whitelistModeEnabled) {
+                WhitelistTabContent(
+                    context = context,
+                    onDisableWhitelist = {
+                        policyManager.setWhitelistModeEnabled(false)
+                        onWhitelistModeChanged(false)
+                    },
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item {
+                        MikudCard(cornerRadius = 24.dp) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    MikudIconBadge(
+                                        icon = Icons.Rounded.Policy,
+                                        tint = mk.acc,
+                                        containerColor = mk.accSoft,
+                                        size = 46.dp,
+                                        cornerRadius = 16.dp,
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.ui_dash_turn_on_whitelist_mode),
+                                            color = mk.ink,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.ui_dash_off_the_phone_works_in),
+                                            color = mk.muted,
+                                            fontSize = 12.sp,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = false,
+                                        colors = mikudSwitchColors(),
+                                        onCheckedChange = { enabled ->
+                                            if (enabled) {
+                                                policyManager.setWhitelistModeEnabled(true)
+                                                onWhitelistModeChanged(true)
+                                            }
+                                        },
+                                    )
+                                }
+                                MikudTonalCard(cornerRadius = 16.dp) {
+                                    Text(
+                                        text = stringResource(R.string.ui_wl_enable_prompt),
+                                        color = mk.muted,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 18.sp,
+                                        modifier = Modifier.padding(14.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
     }
 
     val allCategories = remember(refreshKey) {
         listOf(
-            // 1. Service filters (13 switches)
+            // 1. Embedded browsers & WebView (no Chrome policy/whitelist or Assistant/Gemini switches)
             PolicyCategory(
-                id = "service_filters",
-                title = context.getString(R.string.ui_dash_service_filters),
-                icon = Icons.AutoMirrored.Rounded.Chat,
-                iconTint = Color(0xFF16A34A),
-                defaultExpanded = true,
-                items = listOf(
-                    PolicySwitchItem(
-                        key = "whatsappBlockStatus",
-                        label = context.getString(R.string.ui_dash_block_status_whatsapp),
-                        isChecked = policyManager.isWhatsAppBlockStatusEnabled(),
-                        onCheckedChange = {
-                            policyManager.setWhatsAppBlockStatus(it)
-                            refreshKey++
-                            true
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "whatsappBlockChannels",
-                        label = context.getString(R.string.ui_dash_block_channels_whatsapp),
-                        isChecked = policyManager.isWhatsAppBlockChannelsEnabled(),
-                        onCheckedChange = {
-                            policyManager.setWhatsAppBlockChannels(it)
-                            refreshKey++
-                            true
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "whatsappBlockMedia",
-                        label = context.getString(R.string.ui_dash_block_media_whatsapp),
-                        isChecked = policyManager.isWhatsAppBlockMediaEnabled(),
-                        onCheckedChange = {
-                            val ok = policyManager.setWhatsAppBlockMedia(it)
-                            refreshKey++
-                            ok
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "whatsappBlockGroupLinks",
-                        label = context.getString(R.string.ui_dash_block_group_links_whatsapp),
-                        isChecked = policyManager.isWhatsAppBlockGroupLinksEnabled(),
-                        onCheckedChange = {
-                            val ok = policyManager.setWhatsAppBlockGroupLinks(it)
-                            refreshKey++
-                            ok
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "whatsappBlockVideoGif",
-                        label = context.getString(R.string.ui_dash_block_video_gif_whatsapp),
-                        isChecked = policyManager.isWhatsAppBlockVideoGifEnabled(),
-                        onCheckedChange = {
-                            val ok = policyManager.setWhatsAppBlockVideoGif(it)
-                            if (it &&
-                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                                !Environment.isExternalStorageManager()
-                            ) {
-                                DashboardActivity.isLaunchingInternalFlow = true
-                                try {
-                                    context.startActivity(
-                                        Intent(
-                                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                            Uri.parse("package:" + context.packageName),
-                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                } catch (_: Throwable) {
-                                    try {
-                                        context.startActivity(
-                                            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    } catch (_: Throwable) {
-                                        DashboardActivity.isLaunchingInternalFlow = false
-                                    }
-                                }
-                            }
-                            refreshKey++
-                            ok
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "whatsappBlockExternalVideoIntents",
-                        label = context.getString(R.string.ui_dash_block_external_video_intents),
-                        isChecked = policyManager.isWhatsAppBlockExternalVideoIntentsEnabled(),
-                        onCheckedChange = {
-                            val ok = policyManager.setWhatsAppBlockExternalVideoIntents(it)
-                            refreshKey++
-                            ok
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "spotifyBlockMedia",
-                        label = context.getString(R.string.ui_dash_block_media_spotify),
-                        isChecked = policyManager.isSpotifyBlockMediaEnabled(),
-                        onCheckedChange = {
-                            val ok = policyManager.setSpotifyBlockMedia(it)
-                            refreshKey++
-                            ok
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "mapsBlockPhotos",
-                        label = context.getString(R.string.ui_dash_block_media_maps),
-                        isChecked = policyManager.isMapsBlockMediaEnabled(),
-                        onCheckedChange = {
-                            val ok = policyManager.setMapsBlockMedia(it)
-                            refreshKey++
-                            ok
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "sheinImagesBlocked",
-                        label = context.getString(R.string.ui_dash_block_media_shein),
-                        isChecked = policyManager.isSheinImagesBlocked(),
-                        onCheckedChange = {
-                            val ok = policyManager.setSheinImagesBlocked(it)
-                            refreshKey++
-                            ok
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "aliExpressImagesBlocked",
-                        label = context.getString(R.string.ui_dash_block_media_aliexpress),
-                        isChecked = policyManager.isAliExpressImagesBlocked(),
-                        onCheckedChange = {
-                            val ok = policyManager.setAliExpressImagesBlocked(it)
-                            refreshKey++
-                            ok
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "gifsBlocked",
-                        label = context.getString(R.string.ui_dash_block_gifs_and_stickers_in),
-                        isChecked = policyManager.isGifsBlocked(),
-                        onCheckedChange = { policyManager.setGifsBlocked(it).also { refreshKey++ } },
-                    ),
-                    PolicySwitchItem(
-                        key = "blockPopularRestricted",
-                        label = context.getString(R.string.ui_dash_block_popular_non_kosher_apps),
-                        isChecked = policyManager.isBlockPopularRestrictedEnabled(),
-                        onCheckedChange = { policyManager.setBlockPopularRestricted(it).also { refreshKey++ } },
-                    ),
-                    PolicySwitchItem(
-                        key = "hideSuspendedApps",
-                        label = context.getString(R.string.ui_dash_hide_the_icon_when_an),
-                        isChecked = policyManager.isHideSuspendedApps(),
-                        onCheckedChange = {
-                            policyManager.setHideSuspendedApps(it)
-                            refreshKey++
-                            true
-                        },
-                    ),
-                ),
-            ),
-            // 2. Browsing, Chrome & AI (9 switches)
-            PolicyCategory(
-                id = "browsing_ai",
-                title = context.getString(R.string.ui_pol_cat_browsing_ai),
-                icon = Icons.Rounded.AutoAwesome,
+                id = "browsing_iab",
+                title = context.getString(R.string.ui_dash_embedded_browser_detector_iab),
+                icon = Icons.Rounded.Shield,
                 iconTint = Color(0xFF7C3AED),
                 defaultExpanded = true,
                 items = listOf(
@@ -490,32 +382,6 @@ fun PoliciesTabContent(
                         label = context.getString(R.string.ui_dash_disable_web_browsers_chrome_firefox),
                         isChecked = policyManager.areBrowsersSuspended(),
                         onCheckedChange = { policyManager.setBrowsersSuspended(it).also { refreshKey++ } },
-                    ),
-                    PolicySwitchItem(
-                        key = "chromePolicyEnabled",
-                        label = context.getString(R.string.ui_dash_chrome_safe_policy),
-                        subtitle = context.getString(R.string.ui_dash_chrome_safe_policy_sub),
-                        isChecked = policyManager.isChromePolicyEnabled(),
-                        onCheckedChange = { policyManager.setChromePolicyEnabled(it).also { refreshKey++ } },
-                    ),
-                    PolicySwitchItem(
-                        key = "chromeWhitelistOnly",
-                        label = context.getString(R.string.ui_dash_chrome_whitelist_only),
-                        subtitle = context.getString(R.string.ui_dash_chrome_whitelist_only_sub),
-                        isChecked = policyManager.isChromeWhitelistOnlyEnabled(),
-                        onCheckedChange = { policyManager.setChromeWhitelistOnlyEnabled(it).also { refreshKey++ } },
-                    ),
-                    PolicySwitchItem(
-                        key = "blockAssistant",
-                        label = context.getString(R.string.ui_dash_block_assistant),
-                        isChecked = policyManager.isBlockAssistantEnabled(),
-                        onCheckedChange = { policyManager.setBlockAssistant(it).also { refreshKey++ } },
-                    ),
-                    PolicySwitchItem(
-                        key = "geminiMessagesBlocked",
-                        label = context.getString(R.string.ui_dash_block_gemini_in_messages),
-                        isChecked = policyManager.isGeminiMessagesBlocked(),
-                        onCheckedChange = { policyManager.setGeminiMessagesBlocked(it).also { refreshKey++ } },
                     ),
                     PolicySwitchItem(
                         key = "iabFinderEnabled",
@@ -553,109 +419,7 @@ fun PoliciesTabContent(
                     ),
                 ),
             ),
-            // 3. AdBlock & HaGeZi lists (7 switches)
-            PolicyCategory(
-                id = "adblock_hagezi",
-                title = context.getString(R.string.ui_pol_cat_adblock_hagezi),
-                icon = Icons.Rounded.FilterList,
-                iconTint = Color(0xFF0F766E),
-                items = listOf(
-                    PolicySwitchItem(
-                        key = "adBlockingEnabled",
-                        label = context.getString(R.string.ui_dash_dns_ad_filter_adblock),
-                        isChecked = policyManager.isAdBlockingEnabled(),
-                        onCheckedChange = { policyManager.setAdBlockingEnabled(it).also { refreshKey++ } },
-                    ),
-                    PolicySwitchItem(
-                        key = "hageziAutoUpdate",
-                        label = context.getString(R.string.ui_dash_hagezi_auto_update),
-                        subtitle = context.getString(R.string.ui_dash_hagezi_auto_update_sub),
-                        isChecked = HageziListManager.isMasterEnabled(context),
-                        onCheckedChange = {
-                            HageziListManager.setMasterEnabled(context, it)
-                            refreshKey++
-                            true
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "hageziNsfw",
-                        label = context.getString(R.string.ui_dash_hagezi_cat_nsfw),
-                        isChecked = HageziListManager.isCategoryEnabled(context, HageziListManager.Category.NSFW),
-                        enabled = HageziListManager.isMasterEnabled(context),
-                        onCheckedChange = {
-                            HageziListManager.setCategoryEnabled(context, HageziListManager.Category.NSFW, it)
-                            refreshKey++
-                            true
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "hageziGambling",
-                        label = context.getString(R.string.ui_dash_hagezi_cat_gambling),
-                        isChecked = HageziListManager.isCategoryEnabled(context, HageziListManager.Category.GAMBLING),
-                        enabled = HageziListManager.isMasterEnabled(context),
-                        onCheckedChange = {
-                            HageziListManager.setCategoryEnabled(context, HageziListManager.Category.GAMBLING, it)
-                            refreshKey++
-                            true
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "hageziVpnBypass",
-                        label = context.getString(R.string.ui_dash_hagezi_cat_vpn_bypass),
-                        isChecked = HageziListManager.isCategoryEnabled(context, HageziListManager.Category.VPN_PROXY_BYPASS),
-                        enabled = HageziListManager.isMasterEnabled(context),
-                        onCheckedChange = {
-                            HageziListManager.setCategoryEnabled(context, HageziListManager.Category.VPN_PROXY_BYPASS, it)
-                            refreshKey++
-                            true
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "hageziFake",
-                        label = context.getString(R.string.ui_dash_hagezi_cat_fake),
-                        isChecked = HageziListManager.isCategoryEnabled(context, HageziListManager.Category.FAKE),
-                        enabled = HageziListManager.isMasterEnabled(context),
-                        onCheckedChange = {
-                            HageziListManager.setCategoryEnabled(context, HageziListManager.Category.FAKE, it)
-                            refreshKey++
-                            true
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "hageziProMini",
-                        label = context.getString(R.string.ui_dash_hagezi_cat_pro_mini),
-                        isChecked = HageziListManager.isCategoryEnabled(context, HageziListManager.Category.PRO_MINI),
-                        enabled = HageziListManager.isMasterEnabled(context),
-                        onCheckedChange = {
-                            HageziListManager.setCategoryEnabled(context, HageziListManager.Category.PRO_MINI, it)
-                            refreshKey++
-                            true
-                        },
-                    ),
-                ),
-            ),
-            // 4. Play Store blocking (2 switches)
-            PolicyCategory(
-                id = "play_store",
-                title = context.getString(R.string.ui_dash_play_store_blocking),
-                icon = Icons.Rounded.ShoppingBag,
-                iconTint = Color(0xFF0284C7),
-                items = listOf(
-                    PolicySwitchItem(
-                        key = "playStoreAppBlocked",
-                        label = context.getString(R.string.ui_dash_block_play_store_block_the),
-                        isChecked = policyManager.isPlayStoreAppBlocked(),
-                        onCheckedChange = { policyManager.setPlayStoreAppBlocked(it).also { refreshKey++ } },
-                    ),
-                    PolicySwitchItem(
-                        key = "playStoreAccessibilityBlocked",
-                        label = context.getString(R.string.ui_dash_block_play_store_via_accessibility),
-                        isChecked = policyManager.isPlayStoreAccessibilityBlocked(),
-                        onCheckedChange = { policyManager.setPlayStoreAccessibilityBlocked(it).also { refreshKey++ } },
-                    ),
-                ),
-            ),
-            // 5. Connectivity (5 switches)
+            // 2. Connectivity (5 switches)
             PolicyCategory(
                 id = "connectivity",
                 title = context.getString(R.string.ui_settings_connectivity),
@@ -695,7 +459,7 @@ fun PoliciesTabContent(
                     ),
                 ),
             ),
-            // 6. Hardware & screen control (6 switches)
+            // 3. Hardware & screen control (6 switches)
             PolicyCategory(
                 id = "hardware",
                 title = context.getString(R.string.ui_dash_hardware_and_screen_control),
@@ -740,25 +504,13 @@ fun PoliciesTabContent(
                     ),
                 ),
             ),
-            // 7. Accessibility protections (11 switches)
+            // 4. Accessibility protections (duplicated app-block switches moved to AppBlocks)
             PolicyCategory(
                 id = "accessibility",
                 title = context.getString(R.string.ui_dash_accessibility_protections),
                 icon = Icons.Rounded.AccessibilityNew,
                 iconTint = Color(0xFF059669),
                 items = listOf(
-                    PolicySwitchItem(
-                        key = "googleAccountWebBlocked",
-                        label = context.getString(R.string.ui_dash_block_google_account_settings_history),
-                        isChecked = policyManager.isGoogleAccountWebBlocked(),
-                        onCheckedChange = { policyManager.setGoogleAccountWebBlocked(it).also { refreshKey++ } },
-                    ),
-                    PolicySwitchItem(
-                        key = "googleAccountBlockStrict",
-                        label = context.getString(R.string.ui_dash_strict_mode_open_no_account),
-                        isChecked = policyManager.isGoogleAccountBlockStrict(),
-                        onCheckedChange = { policyManager.setGoogleAccountBlockStrict(it).also { refreshKey++ } },
-                    ),
                     PolicySwitchItem(
                         key = "captivePortalGuard",
                         label = context.getString(R.string.ui_dash_watch_the_wi_fi_sign),
@@ -770,12 +522,6 @@ fun PoliciesTabContent(
                         label = context.getString(R.string.ui_dash_cover_images_in_the_captive),
                         isChecked = policyManager.isCaptivePortalCoverImagesEnabled(),
                         onCheckedChange = { policyManager.setCaptivePortalCoverImages(it).also { refreshKey++ } },
-                    ),
-                    PolicySwitchItem(
-                        key = "contactPhotoPickerBlocked",
-                        label = context.getString(R.string.ui_dash_block_the_contact_photo_and),
-                        isChecked = policyManager.isContactPhotoPickerBlocked(),
-                        onCheckedChange = { policyManager.setContactPhotoPickerBlocked(it).also { refreshKey++ } },
                     ),
                     PolicySwitchItem(
                         key = "localeChangeBlocked",
@@ -815,7 +561,7 @@ fun PoliciesTabContent(
                     ),
                 ),
             ),
-            // 8. System policies (Device Owner) (18 switches)
+            // 5. System policies (Device Owner) — Kiosk & Stealth moved out
             PolicyCategory(
                 id = "system_do",
                 title = context.getString(R.string.ui_dash_system_policies_device_owner),
@@ -920,30 +666,9 @@ fun PoliciesTabContent(
                         isChecked = policyManager.isBootGateEnabled(),
                         onCheckedChange = { policyManager.setBootGateEnabled(it).also { refreshKey++ } },
                     ),
-                    PolicySwitchItem(
-                        key = "kioskLockTaskEnabled",
-                        label = context.getString(R.string.ui_dash_kiosk_mode_pin_to_the),
-                        subtitle = context.getString(R.string.ui_dash_sub_kiosk),
-                        isChecked = policyManager.isKioskLockTaskEnabled(),
-                        onCheckedChange = { wantKiosk ->
-                            if (wantKiosk) {
-                                pendingKioskConfirm = true
-                                false
-                            } else {
-                                policyManager.setKioskLockTaskEnabled(false).also { refreshKey++ }
-                            }
-                        },
-                    ),
-                    PolicySwitchItem(
-                        key = "stealthModeEnabled",
-                        label = context.getString(R.string.ui_dash_hidden_mode_stealth),
-                        subtitle = context.getString(R.string.ui_dash_sub_stealth),
-                        isChecked = isStealthModeEnabled(context),
-                        onCheckedChange = { setStealthModeEnabled(context, it).also { refreshKey++ } },
-                    ),
                 ),
             ),
-            // 9. Additional restrictions (all 23 PolicySpec.EXTRA_RESTRICTIONS)
+            // 6. Additional restrictions (all PolicySpec.EXTRA_RESTRICTIONS)
             PolicyCategory(
                 id = "extra_restrictions",
                 title = context.getString(R.string.ui_dash_additional_restrictions),
@@ -966,6 +691,88 @@ fun PoliciesTabContent(
         )
     }
 
+    val hageziMasterEnabled = remember(refreshKey) { HageziListManager.isMasterEnabled(context) }
+    val hageziItems = remember(refreshKey, hageziMasterEnabled) {
+        listOf(
+            PolicySwitchItem(
+                key = "adBlockingEnabled",
+                label = context.getString(R.string.ui_dash_dns_ad_filter_adblock),
+                isChecked = policyManager.isAdBlockingEnabled(),
+                onCheckedChange = { policyManager.setAdBlockingEnabled(it).also { refreshKey++ } },
+            ),
+            PolicySwitchItem(
+                key = "hageziAutoUpdate",
+                label = context.getString(R.string.ui_dash_hagezi_auto_update),
+                subtitle = context.getString(R.string.ui_dash_hagezi_auto_update_sub),
+                isChecked = hageziMasterEnabled,
+                onCheckedChange = {
+                    HageziListManager.setMasterEnabled(context, it)
+                    refreshKey++
+                    true
+                },
+            ),
+            PolicySwitchItem(
+                key = "hageziNsfw",
+                label = context.getString(R.string.ui_dash_hagezi_cat_nsfw),
+                isChecked = HageziListManager.isCategoryEnabled(context, HageziListManager.Category.NSFW),
+                enabled = hageziMasterEnabled,
+                onCheckedChange = {
+                    HageziListManager.setCategoryEnabled(context, HageziListManager.Category.NSFW, it)
+                    refreshKey++
+                    true
+                },
+            ),
+            PolicySwitchItem(
+                key = "hageziGambling",
+                label = context.getString(R.string.ui_dash_hagezi_cat_gambling),
+                isChecked = HageziListManager.isCategoryEnabled(context, HageziListManager.Category.GAMBLING),
+                enabled = hageziMasterEnabled,
+                onCheckedChange = {
+                    HageziListManager.setCategoryEnabled(context, HageziListManager.Category.GAMBLING, it)
+                    refreshKey++
+                    true
+                },
+            ),
+            PolicySwitchItem(
+                key = "hageziVpnBypass",
+                label = context.getString(R.string.ui_dash_hagezi_cat_vpn_bypass),
+                isChecked = HageziListManager.isCategoryEnabled(context, HageziListManager.Category.VPN_PROXY_BYPASS),
+                enabled = hageziMasterEnabled,
+                onCheckedChange = {
+                    HageziListManager.setCategoryEnabled(context, HageziListManager.Category.VPN_PROXY_BYPASS, it)
+                    refreshKey++
+                    true
+                },
+            ),
+            PolicySwitchItem(
+                key = "hageziFake",
+                label = context.getString(R.string.ui_dash_hagezi_cat_fake),
+                isChecked = HageziListManager.isCategoryEnabled(context, HageziListManager.Category.FAKE),
+                enabled = hageziMasterEnabled,
+                onCheckedChange = {
+                    HageziListManager.setCategoryEnabled(context, HageziListManager.Category.FAKE, it)
+                    refreshKey++
+                    true
+                },
+            ),
+            PolicySwitchItem(
+                key = "hageziProMini",
+                label = context.getString(R.string.ui_dash_hagezi_cat_pro_mini),
+                isChecked = HageziListManager.isCategoryEnabled(context, HageziListManager.Category.PRO_MINI),
+                enabled = hageziMasterEnabled,
+                onCheckedChange = {
+                    HageziListManager.setCategoryEnabled(context, HageziListManager.Category.PRO_MINI, it)
+                    refreshKey++
+                    true
+                },
+            ),
+        )
+    }
+    val hageziCategoryTotal = HageziListManager.Category.entries.size
+    val hageziActiveCats = remember(refreshKey) {
+        HageziListManager.Category.entries.count { HageziListManager.isCategoryEnabled(context, it) }
+    }
+
     val normalizedQuery = normalizePolicySearch(policySearchQuery.trim())
     val activeCount = allCategories.sumOf { cat -> cat.items.count { it.isChecked } }
     val totalCount = allCategories.sumOf { it.items.size }
@@ -985,6 +792,20 @@ fun PoliciesTabContent(
                 matchesEnabled && matchesQuery
             }
             if (matchingItems.isEmpty()) null else cat.copy(items = matchingItems)
+        }
+    }
+
+    val filteredHageziItems = remember(hageziItems, normalizedQuery, onlyEnabledPolicies) {
+        val sectionTitle = normalizePolicySearch(context.getString(R.string.hagezi_section_title))
+        val sectionMatches = normalizedQuery.isNotBlank() && sectionTitle.contains(normalizedQuery)
+        hageziItems.filter { item ->
+            val matchesEnabled = !onlyEnabledPolicies || item.isChecked
+            val matchesQuery = normalizedQuery.isBlank() ||
+                sectionMatches ||
+                normalizePolicySearch(item.label).contains(normalizedQuery) ||
+                normalizePolicySearch(item.subtitle.orEmpty()).contains(normalizedQuery) ||
+                normalizePolicySearch(item.key).contains(normalizedQuery)
+            matchesEnabled && matchesQuery
         }
     }
 
@@ -1069,7 +890,7 @@ fun PoliciesTabContent(
             }
         }
 
-        if (filteredCategories.isEmpty()) {
+        if (filteredCategories.isEmpty() && filteredHageziItems.isEmpty()) {
             item(key = "policy_empty_state") {
                 MikudTonalCard(cornerRadius = 18.dp) {
                     Text(
@@ -1120,57 +941,103 @@ fun PoliciesTabContent(
             }
         }
 
+        // Discreet collapsed HaGeZi block lists card at the bottom (default ON)
+        if (!isFiltering || filteredHageziItems.isNotEmpty()) {
+            item(key = "hagezi_collapsed_section") {
+                val hageziSubtitle = if (hageziMasterEnabled) {
+                    stringResource(
+                        R.string.hagezi_section_sub_on,
+                        "$hageziActiveCats/$hageziCategoryTotal",
+                    )
+                } else {
+                    stringResource(R.string.ui_dash_off)
+                }
+                MikudExpandableGroupCard(
+                    title = stringResource(R.string.hagezi_section_title),
+                    subtitle = hageziSubtitle,
+                    icon = Icons.Rounded.FilterList,
+                    iconTint = Color(0xFF0F766E),
+                    activeCount = if (hageziMasterEnabled) hageziActiveCats else 0,
+                    totalCount = hageziCategoryTotal,
+                    expanded = isFiltering || hageziExpanded,
+                    onToggle = { hageziExpanded = !hageziExpanded },
+                ) {
+                    val itemsToShow = if (isFiltering) filteredHageziItems else hageziItems
+                    itemsToShow.forEachIndexed { idx, switchItem ->
+                        if (idx > 0) {
+                            HorizontalDivider(color = mk.line.copy(alpha = 0.7f), thickness = 0.6.dp)
+                        }
+                        key(switchItem.key) {
+                            MikudSwitchRow(
+                                label = switchItem.label,
+                                isChecked = switchItem.isChecked,
+                                subtitle = switchItem.subtitle,
+                                enabled = switchItem.enabled,
+                                onCheckedChange = switchItem.onCheckedChange,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Discreet "Advanced: DNS Domain Configuration" card — ONLY shown on DNS track
+        if (isDnsTrack && !isFiltering) {
+            item(key = "dns_advanced_card") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = mk.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable {
+                            dnsInnerTab = 0
+                            showAdvancedDns = true
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MikudIconBadge(
+                            icon = Icons.Rounded.Dns,
+                            tint = mk.muted,
+                            containerColor = mk.surfaceSub,
+                            size = 38.dp,
+                            iconSize = 20.dp,
+                            cornerRadius = 12.dp,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.dns_advanced_title),
+                                color = mk.ink,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                            )
+                            Text(
+                                text = stringResource(R.string.dns_advanced_sub),
+                                color = mk.muted,
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = mk.muted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+
         item(key = "policies_bottom_spacer") {
             Spacer(Modifier.height(12.dp))
         }
-    }
-
-    if (pendingKioskConfirm) {
-        AlertDialog(
-            onDismissRequest = { pendingKioskConfirm = false },
-            containerColor = mk.surface,
-            shape = RoundedCornerShape(28.dp),
-            title = {
-                Text(
-                    context.getString(R.string.ui_dash_pin_the_device_to_the),
-                    color = mk.ink,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    context.getString(R.string.ui_dash_android_will_allow_only_the) +
-                        context.getString(R.string.ui_dash_important_if_the_phone_dialer),
-                    color = mk.muted,
-                    fontSize = 13.sp,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        pendingKioskConfirm = false
-                        val ok = policyManager.setKioskLockTaskEnabled(true)
-                        if (!ok) {
-                            android.widget.Toast.makeText(
-                                context,
-                                context.getString(R.string.ui_dash_could_not_turn_on_kiosk),
-                                android.widget.Toast.LENGTH_LONG,
-                            ).show()
-                        }
-                        refreshKey++
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = mk.warn, contentColor = Color.White),
-                ) {
-                    Text(context.getString(R.string.ui_dash_yes_pin), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingKioskConfirm = false }) {
-                    Text(context.getString(R.string.ui_dash_cancel), color = mk.muted)
-                }
-            },
-        )
     }
 
     if (pendingIabEnforceConfirm) {
@@ -1215,7 +1082,6 @@ fun PoliciesTabContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DnsActivityTabContent(context: Context) {
     val mk = mikudColors()
@@ -1223,11 +1089,70 @@ fun DnsActivityTabContent(context: Context) {
     val buffer = remember { MikudApplication.dnsActivityBuffer }
     val ruleManager = remember { MikudApplication.domainRuleManager }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
 
     var windowMinutes by remember { mutableIntStateOf(5) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var newDomainText by remember { mutableStateOf("") }
+    var pendingImport by remember { mutableStateOf<ParsedDomainRules?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        DashboardActivity.isLaunchingInternalFlow = false
+        StealthModeManager.setLaunchingInternalFlow(false)
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                val (allowedCount, blockedCount) = withContext(Dispatchers.IO) {
+                    val exported = DomainRuleManager.exportRules(context)
+                    val parsed = DomainRuleIo.parse(exported)
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(exported.toByteArray(Charsets.UTF_8))
+                    } ?: error("Output stream unavailable")
+                    parsed.allowed.size to parsed.blocked.size
+                }
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.dns_export_ok, allowedCount, blockedCount),
+                    Toast.LENGTH_LONG,
+                ).show()
+            } catch (t: Throwable) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.dns_import_err, t.message ?: "error"),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        DashboardActivity.isLaunchingInternalFlow = false
+        StealthModeManager.setLaunchingInternalFlow(false)
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                val parsed = withContext(Dispatchers.IO) {
+                    val content = context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader(Charsets.UTF_8)
+                        ?.use { it.readText() }
+                        ?: error("Input stream unavailable")
+                    DomainRuleIo.parse(content)
+                }
+                pendingImport = parsed
+            } catch (t: Throwable) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.dns_import_err, t.message ?: "error"),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
 
     LaunchedEffect(windowMinutes, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -1251,8 +1176,14 @@ fun DnsActivityTabContent(context: Context) {
         }
     }
 
-    val customRules = remember(refreshKey) {
+    val allRules = remember(refreshKey) {
         ruleManager.getAllRules().entries.sortedBy { it.key }
+    }
+    val allowedRules = remember(allRules) {
+        allRules.filter { it.value == RuleType.ALLOW || it.value == RuleType.FORCE_ALLOW }
+    }
+    val blockedRules = remember(allRules) {
+        allRules.filter { it.value == RuleType.BLOCK || it.value == RuleType.FORCE_BLOCK }
     }
 
     val activity = remember(refreshKey, windowMinutes, searchQuery) {
@@ -1280,8 +1211,8 @@ fun DnsActivityTabContent(context: Context) {
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Custom DNS rules card
-        item(key = "dns_custom_card") {
+        // Short intro + Export/Import + Manual add domain card
+        item(key = "dns_header_card") {
             MikudCard(cornerRadius = 24.dp) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -1298,33 +1229,82 @@ fun DnsActivityTabContent(context: Context) {
                             size = 38.dp,
                             cornerRadius = 12.dp,
                         )
-                        Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.dns_intro_short),
+                            color = mk.muted,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                DashboardActivity.isLaunchingInternalFlow = true
+                                StealthModeManager.setLaunchingInternalFlow(true)
+                                try {
+                                    exportLauncher.launch("mikud-dns-rules.txt")
+                                } catch (t: Throwable) {
+                                    DashboardActivity.isLaunchingInternalFlow = false
+                                    StealthModeManager.setLaunchingInternalFlow(false)
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.dns_import_err, t.message ?: "error"),
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp), tint = mk.acc)
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = context.getString(R.string.ui_dash_custom_dns_rules),
-                                color = mk.ink,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                            )
-                            Text(
-                                text = if (customRules.isEmpty()) {
-                                    context.getString(R.string.ui_dash_no_saved_rules_yet)
-                                } else {
-                                    context.getString(R.string.ui_dash_saved_rules, customRules.size)
-                                },
-                                color = mk.muted,
+                                text = stringResource(R.string.dns_export_btn),
+                                color = mk.acc,
                                 fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                DashboardActivity.isLaunchingInternalFlow = true
+                                StealthModeManager.setLaunchingInternalFlow(true)
+                                try {
+                                    importLauncher.launch(arrayOf("text/plain", "*/*"))
+                                } catch (t: Throwable) {
+                                    DashboardActivity.isLaunchingInternalFlow = false
+                                    StealthModeManager.setLaunchingInternalFlow(false)
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.dns_import_err, t.message ?: "error"),
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp), tint = mk.acc)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.dns_import_btn),
+                                color = mk.acc,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
-
-                    Text(
-                        text = context.getString(R.string.ui_dash_force_block_force_allow_beats) +
-                            context.getString(R.string.ui_dash_webview_adblocker_etc_a_normal) +
-                            context.getString(R.string.ui_dash_if_no_other_policy_already),
-                        color = mk.muted,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
-                    )
 
                     OutlinedTextField(
                         value = newDomainText,
@@ -1336,62 +1316,10 @@ fun DnsActivityTabContent(context: Context) {
                         colors = mikudTextFieldColors(),
                     )
 
-                    FlowRow(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilledTonalButton(
-                            onClick = {
-                                val d = newDomainText.trim()
-                                if (d.isNotEmpty()) {
-                                    ruleManager.setRule(d, RuleType.BLOCK)
-                                    newDomainText = ""
-                                    refreshKey++
-                                }
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = mk.dangerSoft,
-                                contentColor = mk.dangerText,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        ) { Text(context.getString(R.string.ui_dash_block), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-
-                        Button(
-                            onClick = {
-                                val d = newDomainText.trim()
-                                if (d.isNotEmpty()) {
-                                    ruleManager.setRule(d, RuleType.FORCE_BLOCK)
-                                    newDomainText = ""
-                                    refreshKey++
-                                }
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = mk.danger,
-                                contentColor = if (mk.isDark) mk.onAcc else Color.White,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        ) { Text(context.getString(R.string.ui_dash_force_block), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-
-                        FilledTonalButton(
-                            onClick = {
-                                val d = newDomainText.trim()
-                                if (d.isNotEmpty()) {
-                                    ruleManager.setRule(d, RuleType.ALLOW)
-                                    newDomainText = ""
-                                    refreshKey++
-                                }
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = mk.okSoft,
-                                contentColor = mk.okText,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        ) { Text(context.getString(R.string.ui_dash_allow), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-
                         Button(
                             onClick = {
                                 val d = newDomainText.trim()
@@ -1406,38 +1334,78 @@ fun DnsActivityTabContent(context: Context) {
                                 containerColor = mk.ok,
                                 contentColor = if (mk.isDark) mk.onAcc else Color.White,
                             ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        ) { Text(context.getString(R.string.ui_dash_force_allow), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-                    }
-
-                    if (customRules.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            customRules.forEach { entry ->
-                                DnsCustomRuleRow(
-                                    domain = entry.key,
-                                    rule = entry.value,
-                                    onForce = {
-                                        val forced = if (entry.value == RuleType.BLOCK) RuleType.FORCE_BLOCK else RuleType.FORCE_ALLOW
-                                        ruleManager.setRule(entry.key, forced)
-                                        refreshKey++
-                                    },
-                                    onRemove = {
-                                        ruleManager.clearRule(entry.key)
-                                        refreshKey++
-                                    },
-                                )
-                            }
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.dns_action_allow),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                val d = newDomainText.trim()
+                                if (d.isNotEmpty()) {
+                                    ruleManager.setRule(d, RuleType.FORCE_BLOCK)
+                                    newDomainText = ""
+                                    refreshKey++
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = mk.danger,
+                                contentColor = if (mk.isDark) mk.onAcc else Color.White,
+                            ),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.dns_action_block),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Recent DNS activity header & filters
+        // Section 1: Allowed Domains
+        item(key = "dns_allowed_section") {
+            DnsRuleSectionCard(
+                title = stringResource(R.string.dns_section_allowed),
+                dotColor = mk.ok,
+                pillContainerColor = mk.okSoft,
+                pillContentColor = mk.okText,
+                rules = allowedRules,
+                onRemove = { domain ->
+                    ruleManager.clearRule(domain)
+                    refreshKey++
+                },
+            )
+        }
+
+        // Section 2: Blocked Domains
+        item(key = "dns_blocked_section") {
+            DnsRuleSectionCard(
+                title = stringResource(R.string.dns_section_blocked),
+                dotColor = mk.danger,
+                pillContainerColor = mk.dangerSoft,
+                pillContentColor = mk.dangerText,
+                rules = blockedRules,
+                onRemove = { domain ->
+                    ruleManager.clearRule(domain)
+                    refreshKey++
+                },
+            )
+        }
+
+        // Section 3: Recent Domains
         item(key = "dns_activity_header") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MikudSectionHeader(
-                    title = context.getString(R.string.ui_dash_recent_activity),
+                    title = stringResource(R.string.dns_section_recent),
                     trailing = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1512,16 +1480,12 @@ fun DnsActivityTabContent(context: Context) {
             items(activity, key = { "act_" + it.domain }) { summary ->
                 DnsActivityRow(
                     summary = summary,
-                    onBlock = {
-                        ruleManager.setRule(summary.domain, RuleType.FORCE_BLOCK)
-                        refreshKey++
-                    },
                     onAllow = {
                         ruleManager.setRule(summary.domain, RuleType.FORCE_ALLOW)
                         refreshKey++
                     },
-                    onClearRule = {
-                        ruleManager.clearRule(summary.domain)
+                    onBlock = {
+                        ruleManager.setRule(summary.domain, RuleType.FORCE_BLOCK)
                         refreshKey++
                     },
                 )
@@ -1532,66 +1496,177 @@ fun DnsActivityTabContent(context: Context) {
             Spacer(Modifier.height(12.dp))
         }
     }
+
+    pendingImport?.let { parsed ->
+        fun executeImport(replace: Boolean) {
+            pendingImport = null
+            scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        DomainRuleManager.importRules(
+                            context = context,
+                            allowed = parsed.allowed,
+                            blocked = parsed.blocked,
+                            replace = replace,
+                        )
+                    }
+                    refreshKey++
+                    val totalSkipped = parsed.skippedLines + result.skipped
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            R.string.dns_import_ok,
+                            result.addedAllowed,
+                            result.addedBlocked,
+                            totalSkipped,
+                        ),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } catch (t: Throwable) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.dns_import_err, t.message ?: "error"),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            containerColor = mk.surface,
+            shape = RoundedCornerShape(28.dp),
+            title = {
+                Text(
+                    text = stringResource(R.string.dns_import_replace_title),
+                    color = mk.ink,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.dns_import_replace_msg),
+                        color = mk.muted,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Text(
+                        text = "${stringResource(R.string.dns_section_allowed)}: ${parsed.allowed.size}  ·  ${stringResource(R.string.dns_section_blocked)}: ${parsed.blocked.size}",
+                        color = mk.ink,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { executeImport(replace = false) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
+                ) {
+                    Text(stringResource(R.string.dns_import_merge_btn), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { executeImport(replace = true) }) {
+                        Text(
+                            text = stringResource(R.string.dns_import_replace_btn),
+                            color = mk.danger,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    TextButton(onClick = { pendingImport = null }) {
+                        Text(context.getString(R.string.ui_dash_cancel), color = mk.muted)
+                    }
+                }
+            },
+        )
+    }
 }
 
 @Composable
-private fun DnsCustomRuleRow(
-    domain: String,
-    rule: RuleType,
-    onForce: () -> Unit,
-    onRemove: () -> Unit,
+private fun DnsRuleSectionCard(
+    title: String,
+    dotColor: Color,
+    pillContainerColor: Color,
+    pillContentColor: Color,
+    rules: List<Map.Entry<String, RuleType>>,
+    onRemove: (String) -> Unit,
 ) {
     val mk = mikudColors()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val (stateLabel, color) = when (rule) {
-        RuleType.FORCE_BLOCK -> context.getString(R.string.ui_dash_force_blocked) to mk.danger
-        RuleType.BLOCK -> context.getString(R.string.ui_dash_blocked_normal) to mk.danger
-        RuleType.FORCE_ALLOW -> context.getString(R.string.ui_dash_force_allowed) to mk.ok
-        RuleType.ALLOW -> context.getString(R.string.ui_dash_allowed_normal) to mk.ok
-    }
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = mk.surfaceSub,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    MikudCard(cornerRadius = 20.dp) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(color),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = domain.ltr(),
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
-                    color = mk.ink,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(stateLabel, color = color, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
-            }
-            if (rule == RuleType.BLOCK || rule == RuleType.ALLOW) {
-                TextButton(
-                    onClick = onForce,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                    Text(context.getString(R.string.ui_dash_force), color = mk.warn, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            TextButton(
-                onClick = onRemove,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(context.getString(R.string.ui_dash_remove), color = mk.danger, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+                Text(
+                    text = title,
+                    color = mk.ink,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                MikudStatusPill(
+                    text = rules.size.toString(),
+                    containerColor = pillContainerColor,
+                    contentColor = pillContentColor,
+                )
+            }
+            if (rules.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.ui_dash_no_saved_rules_yet),
+                    color = mk.muted,
+                    fontSize = 12.sp,
+                )
+            } else {
+                rules.forEach { entry ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = mk.surfaceSub,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = entry.key.ltr(),
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace,
+                                color = mk.ink,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = { onRemove(entry.key) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.dns_action_remove),
+                                    color = mk.danger,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1600,9 +1675,8 @@ private fun DnsCustomRuleRow(
 @Composable
 private fun DnsActivityRow(
     summary: DomainActivitySummary,
-    onBlock: () -> Unit,
     onAllow: () -> Unit,
-    onClearRule: () -> Unit,
+    onBlock: () -> Unit,
 ) {
     val mk = mikudColors()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -1615,71 +1689,97 @@ private fun DnsActivityRow(
     }
 
     MikudCard(cornerRadius = 18.dp) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(indicatorColor),
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = summary.domain.ltr(),
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
-                    color = mk.ink,
-                    fontSize = 12.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(indicatorColor),
                 )
-                val range = if (summary.firstSeenMillis == summary.lastSeenMillis) {
-                    fmt.format(Date(summary.lastSeenMillis))
-                } else {
-                    "${fmt.format(Date(summary.firstSeenMillis))} → ${fmt.format(Date(summary.lastSeenMillis))}"
-                }
-                Text(
-                    text = "$range  ·  ${summary.hitCount}x",
-                    fontSize = 11.sp,
-                    color = mk.muted,
-                )
-                val (label, color) = when {
-                    summary.effectiveRule == RuleType.FORCE_BLOCK ->
-                        context.getString(R.string.ui_dash_force_blocked) to mk.danger
-                    summary.effectiveRule == RuleType.FORCE_ALLOW ->
-                        context.getString(R.string.ui_dash_force_allowed) to mk.ok
-                    summary.effectiveRule == RuleType.BLOCK && summary.explicitRule == null ->
-                        context.getString(R.string.ui_dash_blocked_inherited) to mk.danger
-                    summary.effectiveRule == RuleType.BLOCK ->
-                        context.getString(R.string.ui_dash_blocked_normal) to mk.danger
-                    summary.effectiveRule == RuleType.ALLOW ->
-                        context.getString(R.string.ui_dash_allowed_normal) to mk.ok
-                    else -> "" to Color.Transparent
-                }
-                if (label.isNotEmpty()) {
-                    Text(label, color = color, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = summary.domain.ltr(),
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        color = mk.ink,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val range = if (summary.firstSeenMillis == summary.lastSeenMillis) {
+                        fmt.format(Date(summary.lastSeenMillis))
+                    } else {
+                        "${fmt.format(Date(summary.firstSeenMillis))} → ${fmt.format(Date(summary.lastSeenMillis))}"
+                    }
+                    Text(
+                        text = "$range  ·  ${summary.hitCount}x",
+                        fontSize = 11.sp,
+                        color = mk.muted,
+                    )
+                    val (label, color) = when {
+                        summary.effectiveRule == RuleType.FORCE_BLOCK ->
+                            context.getString(R.string.ui_dash_force_blocked) to mk.danger
+                        summary.effectiveRule == RuleType.FORCE_ALLOW ->
+                            context.getString(R.string.ui_dash_force_allowed) to mk.ok
+                        summary.effectiveRule == RuleType.BLOCK && summary.explicitRule == null ->
+                            context.getString(R.string.ui_dash_blocked_inherited) to mk.danger
+                        summary.effectiveRule == RuleType.BLOCK ->
+                            context.getString(R.string.ui_dash_blocked_normal) to mk.danger
+                        summary.effectiveRule == RuleType.ALLOW ->
+                            context.getString(R.string.ui_dash_allowed_normal) to mk.ok
+                        else -> "" to Color.Transparent
+                    }
+                    if (label.isNotEmpty()) {
+                        Text(label, color = color, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
-
-            when {
-                (summary.effectiveRule == RuleType.BLOCK || summary.effectiveRule == RuleType.FORCE_BLOCK) &&
-                    summary.explicitRule == null ->
-                    TextButton(onClick = onAllow) {
-                        Text(context.getString(R.string.ui_dash_allow), color = mk.ok, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                summary.explicitRule != null ->
-                    TextButton(onClick = onClearRule) {
-                        Text(context.getString(R.string.ui_dash_remove), color = mk.danger, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                else ->
-                    TextButton(onClick = onBlock) {
-                        Text(context.getString(R.string.ui_dash_block), color = mk.danger, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = onAllow,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = mk.okSoft,
+                        contentColor = mk.okText,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(R.string.dns_action_allow),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                FilledTonalButton(
+                    onClick = onBlock,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = mk.dangerSoft,
+                        contentColor = mk.dangerText,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(R.string.dns_action_block),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }

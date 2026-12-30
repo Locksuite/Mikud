@@ -134,22 +134,66 @@ class DomainBlockingTest {
             )
         }
 
-        // Pero el buscador web general de Google y portales deben permanecer estrictamente bloqueados
-        val searchDomains = listOf(
-            "google.com",
-            "www.google.com",
-            "search.google.com",
-            "news.google.com",
-            "translate.google.com",
-            "images.google.com",
-            "bing.com"
-        )
-        for (domain in searchDomains) {
-            assertTrue(
-                "El buscador $domain debe permanecer bloqueado globalmente",
+        // Exact google.com y www.google.com se permiten (para Transit y Google Find Hub maps)
+        for (domain in listOf("google.com", "www.google.com", "GOOGLE.COM", "www.google.com.")) {
+            org.junit.Assert.assertFalse(
+                "El host exacto $domain debe permitirse en WebViewPolicy",
                 WebViewPolicy.isGloballyBlacklisted(domain)
             )
+            assertTrue(
+                "isExactAllowedGoogleHost debe reconocer $domain",
+                WebViewPolicy.isExactAllowedGoogleHost(domain)
+            )
         }
+
+        // Todos los portales web de Google (*.google.com) y otros buscadores deben seguir bloqueados
+        val portalDomains = listOf(
+            "images.google.com",
+            "news.google.com",
+            "translate.google.com",
+            "video.google.com",
+            "discover.google.com",
+            "lens.google.com",
+            "gemini.google.com",
+            "search.google.com",
+            "sites.google.com",
+            "script.google.com",
+            "books.google.com",
+            "shopping.google.com",
+            "scholar.google.com",
+            "trends.google.com",
+            "bard.google.com",
+            "sub.images.google.com",
+            "bing.com"
+        )
+        for (domain in portalDomains) {
+            assertTrue(
+                "El portal $domain debe permanecer bloqueado globalmente",
+                WebViewPolicy.isGloballyBlacklisted(domain)
+            )
+            org.junit.Assert.assertFalse(
+                "isExactAllowedGoogleHost no debe aceptar $domain",
+                WebViewPolicy.isExactAllowedGoogleHost(domain)
+            )
+        }
+    }
+
+    @Test
+    fun googleRuleEngine_allowsExactGoogleHostsWithoutInheritingPortals() {
+        val engine = org.mikud.app.dns.DomainRuleEngine()
+        engine.updateRules(
+            mapOf(
+                "google.com" to RuleType.ALLOW,
+                "www.google.com" to RuleType.ALLOW,
+                "images.google.com" to RuleType.FORCE_BLOCK
+            )
+        )
+        assertEquals(RuleType.ALLOW, engine.effectiveRule("google.com"))
+        assertEquals(RuleType.ALLOW, engine.effectiveRule("www.google.com"))
+        assertEquals(RuleType.FORCE_BLOCK, engine.effectiveRule("images.google.com"))
+        org.junit.Assert.assertNull(engine.effectiveRule("news.google.com"))
+        org.junit.Assert.assertNull(engine.effectiveRule("gemini.google.com"))
+        org.junit.Assert.assertNull(engine.effectiveRule("sub.www.google.com"))
     }
 
     @Test
@@ -157,12 +201,16 @@ class DomainBlockingTest {
         val admEntry = WhitelistCatalog.entryFor("com.google.android.apps.adm")
         org.junit.Assert.assertNotNull("La entrada de Localizador debe existir", admEntry)
         val allowed = admEntry!!.allow
+        assertTrue("Debe permitir maps.googleapis.com", allowed.contains("maps.googleapis.com"))
         assertTrue("Debe permitir maps.google.com", allowed.contains("maps.google.com"))
         assertTrue("Debe permitir khm.google.com", allowed.contains("khm.google.com"))
         assertTrue("Debe permitir khms.google.com", allowed.contains("khms.google.com"))
         assertTrue("Debe permitir khms0.google.com", allowed.contains("khms0.google.com"))
         assertTrue("Debe permitir mt0.google.com", allowed.contains("mt0.google.com"))
         assertTrue("Debe permitir mts0.google.com", allowed.contains("mts0.google.com"))
+        assertTrue("Debe incluir google.com en exactAllow", admEntry.exactAllow.contains("google.com"))
+        assertTrue("Debe incluir www.google.com en exactAllow", admEntry.exactAllow.contains("www.google.com"))
+        org.junit.Assert.assertFalse("google.com no debe ir en allow de sufijo", allowed.contains("google.com"))
     }
 
     @Test
@@ -174,6 +222,7 @@ class DomainBlockingTest {
         assertTrue("Debe permitir thetransitapp.com", allowed.contains("thetransitapp.com"))
         assertTrue("Debe permitir transit.land", allowed.contains("transit.land"))
         assertTrue("Debe permitir mapbox.com", allowed.contains("mapbox.com"))
+        assertTrue("Debe permitir maps.googleapis.com", allowed.contains("maps.googleapis.com"))
         assertTrue("Debe permitir maps.google.com", allowed.contains("maps.google.com"))
         assertTrue("Debe permitir khm.google.com", allowed.contains("khm.google.com"))
         assertTrue("Debe permitir khms0.google.com", allowed.contains("khms0.google.com"))
@@ -181,6 +230,9 @@ class DomainBlockingTest {
         assertTrue("Debe permitir mt0.google.com", allowed.contains("mt0.google.com"))
         assertTrue("Debe permitir mt1.google.com", allowed.contains("mt1.google.com"))
         assertTrue("Debe permitir mts0.google.com", allowed.contains("mts0.google.com"))
+        assertTrue("Debe incluir google.com en exactAllow", transitEntry.exactAllow.contains("google.com"))
+        assertTrue("Debe incluir www.google.com en exactAllow", transitEntry.exactAllow.contains("www.google.com"))
+        org.junit.Assert.assertFalse("google.com no debe ir en allow de sufijo", allowed.contains("google.com"))
     }
 
     @Test

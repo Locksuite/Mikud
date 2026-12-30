@@ -84,6 +84,16 @@ class BootReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 android.util.Log.w("BootReceiver", "Could not load the DNS rules: ${e.message}")
             }
+            try {
+                org.mikud.app.mdm.TempSuspendManager.checkAndExpire(context)
+            } catch (e: Exception) {
+                android.util.Log.w("BootReceiver", "TempSuspendManager.checkAndExpire failed: ${e.message}")
+            }
+            try {
+                org.mikud.app.update.HageziListManager.scheduleIfEnabled(context)
+            } catch (e: Exception) {
+                android.util.Log.w("BootReceiver", "HageziListManager.scheduleIfEnabled failed: ${e.message}")
+            }
 
             // 1. Iniciar los servicios INMEDIATAMENTE (Watchdog, VPN, Watermark)
             // No postergamos esto detrás de la reconciliación pesada de políticas: el proceso
@@ -99,9 +109,7 @@ class BootReceiver : BroadcastReceiver() {
             ensureVpnRunning(context)
 
             try {
-                val policyManager = PolicyManager(context)
-                if (!policyManager.isMikudSuspended() &&
-                    org.mikud.app.mdm.WatermarkConfig.isEnabled(context) && android.provider.Settings.canDrawOverlays(context)) {
+                if (org.mikud.app.mdm.WatermarkConfig.isEnabled(context) && android.provider.Settings.canDrawOverlays(context)) {
                     val watermarkIntent = Intent(context, org.mikud.app.service.WatermarkService::class.java)
                     org.mikud.app.util.ManagedServiceStarter.start(context, watermarkIntent)
                 }

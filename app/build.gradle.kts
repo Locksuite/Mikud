@@ -12,8 +12,8 @@ android {
         applicationId = "org.mikud.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.4.0"
 
         ndk {
             // Support both 64-bit (arm64-v8a) and 32-bit (armeabi-v7a) devices.

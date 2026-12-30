@@ -45,8 +45,24 @@ object WebViewPolicy {
         "salesforce.com",
         "zoho.com",
 
-        // Portales y Buscadores (para evitar navegación libre en WebViews ocultos)
-        "google.com",
+        // Portales y Buscadores (para evitar navegación libre en WebViews ocultos).
+        // NOTA: "google.com" y "www.google.com" exactos se permiten via EXACT_ALLOWED_GOOGLE_HOSTS
+        // (para Transit y Find Hub maps). Todos los portales *.google.com se bloquean explícitamente aquí.
+        "images.google.com",
+        "news.google.com",
+        "translate.google.com",
+        "video.google.com",
+        "discover.google.com",
+        "lens.google.com",
+        "gemini.google.com",
+        "search.google.com",
+        "sites.google.com",
+        "script.google.com",
+        "books.google.com",
+        "shopping.google.com",
+        "scholar.google.com",
+        "trends.google.com",
+        "bard.google.com",
         "google.co.il",
         "google.co.uk",
         "google.es",
@@ -260,12 +276,29 @@ object WebViewPolicy {
     }
 
     /**
-     * Evalúa si un dominio cae en la lista negra global de WebViews, respetando los
-     * subdominios dedicados de apps de Google (Gmail, Drive, Meet, Messages, Wallet, Login,
-     * Mapas, Teselas vectoriales e infraestructura GMS).
+     * Exact-match allowlist for bare `google.com` and `www.google.com` (needed by Transit &
+     * Google Find Hub maps). NEVER matched by suffix so `*.google.com` portals stay blocked.
+     */
+    val EXACT_ALLOWED_GOOGLE_HOSTS: Set<String> = setOf(
+        "google.com",
+        "www.google.com"
+    )
+
+    /** Returns true only for exact `google.com` or `www.google.com` (case-insensitive, trailing dot ignored). */
+    fun isExactAllowedGoogleHost(queriedDomain: String): Boolean =
+        queriedDomain.lowercase(java.util.Locale.ROOT).trimEnd('.') in EXACT_ALLOWED_GOOGLE_HOSTS
+
+    /**
+     * Evalúa si un dominio cae en la lista negra global de WebViews, respetando:
+     *  - los hosts exactos `google.com` y `www.google.com` ([EXACT_ALLOWED_GOOGLE_HOSTS], sin sufijos),
+     *  - los subdominios dedicados de apps de Google (Gmail, Drive, Meet, Messages, Wallet, Login,
+     *    Mapas, Teselas vectoriales e infraestructura GMS).
      */
     fun isGloballyBlacklisted(queriedDomain: String): Boolean {
-        val lower = queriedDomain.lowercase().trimEnd('.')
+        val lower = queriedDomain.lowercase(java.util.Locale.ROOT).trimEnd('.')
+        if (lower in EXACT_ALLOWED_GOOGLE_HOSTS) {
+            return false
+        }
         if (ALLOWED_GOOGLE_SUBDOMAINS.any { lower == it || lower.endsWith(".$it") }) {
             return false
         }

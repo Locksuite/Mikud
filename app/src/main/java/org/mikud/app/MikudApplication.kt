@@ -359,6 +359,9 @@ class MikudApplication : Application(), Configuration.Provider {
                 org.mikud.app.mdm.PolicyManager(this).migrateRemoveKosherLauncher()
             } catch (_: Throwable) {}
             try {
+                org.mikud.app.mdm.StealthModeManager.resetForRelease(this)
+            } catch (_: Throwable) {}
+            try {
                 org.mikud.app.mdm.LauncherIconsManager.disableAllOptional(this)
             } catch (_: Throwable) {}
             try {
@@ -371,6 +374,11 @@ class MikudApplication : Application(), Configuration.Provider {
             org.mikud.app.mdm.PolicyManager(this).migrateRemoveKosherLauncher()
         } catch (t: Throwable) {
             android.util.Log.w(TAG, "migrateRemoveKosherLauncher failed: ${t.message}")
+        }
+        try {
+            org.mikud.app.mdm.StealthModeManager.syncComponentState(this, isDashboardForeground = false)
+        } catch (t: Throwable) {
+            android.util.Log.w(TAG, "StealthModeManager.syncComponentState failed: ${t.message}")
         }
         try {
             org.mikud.app.mdm.LauncherIconsManager.syncAll(this)
@@ -398,6 +406,11 @@ class MikudApplication : Application(), Configuration.Provider {
             org.mikud.app.util.PlayStoreSurgicalManager.healAfterRestart(this)
         } catch (e: Exception) {
             android.util.Log.w(TAG, "Could not clear the orphan surgical session: ${e.message}")
+        }
+        try {
+            org.mikud.app.mdm.TempSuspendManager.checkAndExpire(this)
+        } catch (t: Throwable) {
+            android.util.Log.w(TAG, "TempSuspendManager.checkAndExpire failed: ${t.message}")
         }
 
         // 2. Re-aplicar restricciones MDM locales fuera del hilo principal.

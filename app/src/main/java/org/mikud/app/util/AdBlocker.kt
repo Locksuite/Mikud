@@ -33,12 +33,16 @@ object AdBlocker {
     private const val KEY_GLOBAL_AD_BLOCKING = "global_ad_blocking"
     private const val KEY_HAGEZI_MASTER = "hagezi_auto_update_enabled"
 
+    internal const val DEFAULT_GLOBAL_AD_BLOCKING = true
+    internal const val DEFAULT_HAGEZI_MASTER = true
+
     /** Whether any list-based blocking is wanted right now. */
     internal fun isWanted(appContext: Context): Boolean = try {
         val p = PrefsHelper.getMdmPrefs(appContext)
-        p.getBoolean(KEY_GLOBAL_AD_BLOCKING, false) || p.getBoolean(KEY_HAGEZI_MASTER, false)
+        p.getBoolean(KEY_GLOBAL_AD_BLOCKING, DEFAULT_GLOBAL_AD_BLOCKING) ||
+            p.getBoolean(KEY_HAGEZI_MASTER, DEFAULT_HAGEZI_MASTER)
     } catch (_: Exception) {
-        false
+        DEFAULT_GLOBAL_AD_BLOCKING || DEFAULT_HAGEZI_MASTER
     }
 
     /**

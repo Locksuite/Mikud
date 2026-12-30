@@ -106,6 +106,7 @@ import org.mikud.app.mdm.WebViewBlockManager
 import org.mikud.app.mdm.WhitelistManager
 import org.mikud.app.ui.ltr
 import org.mikud.app.ui.theme.MikudCard
+import org.mikud.app.ui.theme.MikudHelpIconButton
 import org.mikud.app.ui.theme.MikudIconBadge
 import org.mikud.app.ui.theme.MikudSearchField
 import org.mikud.app.ui.theme.MikudSectionHeader
@@ -388,32 +389,42 @@ fun AppManagerTabContent(context: Context) {
                 )
             }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                filterOptions.forEach { (filterKey, filterLabel) ->
-                    val isSelected = selectedFilter == filterKey
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { selectedFilter = filterKey },
-                        label = {
-                            Text(
-                                text = filterLabel,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            )
-                        },
-                        shape = RoundedCornerShape(999.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = mk.acc,
-                            selectedLabelColor = mk.onAcc,
-                            containerColor = mk.surface,
-                            labelColor = mk.muted,
-                        ),
-                    )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    filterOptions.forEach { (filterKey, filterLabel) ->
+                        val isSelected = selectedFilter == filterKey
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedFilter = filterKey },
+                            label = {
+                                Text(
+                                    text = filterLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = mk.acc,
+                                selectedLabelColor = mk.onAcc,
+                                containerColor = mk.surface,
+                                labelColor = mk.muted,
+                            ),
+                        )
+                    }
                 }
+                MikudHelpIconButton(
+                    title = context.getString(R.string.appblocks_webview_help_title),
+                    message = context.getString(R.string.appblocks_webview_help_body),
+                )
             }
         }
 

@@ -228,7 +228,9 @@ object PlayStoreManager {
         block = stringList(o.optJSONArray("block")),
         iconUrl = textOrNull(o, "iconUrl"),
         // Estado ausente = habilitada; presente y desconocido = la entrada se descarta.
-        status = textOrNull(o, "status")
+        status = textOrNull(o, "status"),
+        // Bundle ausente = se deriva de `tier` o CATALOG_ONLY para extras.
+        bundle = textOrNull(o, "bundle")
     )
 
     private fun textOrNull(o: JSONObject, key: String): String? {
@@ -256,6 +258,7 @@ object PlayStoreManager {
             if (!a.extra) o.put("tier", a.tier)
             o.put("access", a.access)
             o.put("status", a.status)
+            o.put("bundle", a.bundle.id)
             if (a.allow.isNotEmpty()) o.put("allow", JSONArray(a.allow))
             if (a.block.isNotEmpty()) o.put("block", JSONArray(a.block))
             if (a.iconUrl != null) o.put("iconUrl", a.iconUrl)
@@ -292,45 +295,56 @@ object PlayStoreManager {
         }
     }
 
-    private fun isAndroidAutoExplicitlyBlocked(
-        ctx: Context,
-        global: List<StoreApp>,
-        extras: List<StoreApp>,
-        blocked: (String) -> Boolean
-    ): Boolean {
-        val pkg = AndroidAutoStubs.PKG_ANDROID_AUTO
-        if (pkg in PlayStoreCatalog.NEVER_OFFERED || blocked(pkg)) return true
-        val p = prefs(ctx)
-        if (p.getBoolean("hide_$pkg", false) || p.getBoolean("suspend_$pkg", false)) return true
-        val extraEntry = extras.firstOrNull { it.packageName == pkg }
-        if (extraEntry != null) return extraEntry.status == PlayStoreCatalog.STATUS_BLOCKED
-        val globalEntry = global.firstOrNull { it.packageName == pkg }
-        return globalEntry?.status == PlayStoreCatalog.STATUS_BLOCKED
+    /** Returns all local APK/allow-only entries registered via [org.mikud.app.store.LocalStoreApkRepository]. */
+    fun localStoreEntries(context: Context): List<org.mikud.app.store.LocalStoreApkRepository.LocalApkEntry> = try {
+        org.mikud.app.store.LocalStoreApkRepository.list(context.applicationContext)
+    } catch (_: Throwable) {
+        emptyList()
     }
 
-    private fun withUniversalAndroidAuto(
+    /** True when [packageName] is registered in [org.mikud.app.store.LocalStoreApkRepository]. */
+    fun isLocalStoreApk(context: Context, packageName: String?): Boolean {
+        val clean = packageName?.trim() ?: return false
+        return try {
+            org.mikud.app.store.LocalStoreApkRepository.get(context.applicationContext, clean) != null
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun withLocalStoreApks(
         ctx: Context,
         apps: List<StoreApp>,
-        global: List<StoreApp>,
         extras: List<StoreApp>,
         blocked: (String) -> Boolean
     ): List<StoreApp> {
-        val pkg = AndroidAutoStubs.PKG_ANDROID_AUTO
-        if (apps.any { it.packageName == pkg }) return apps
-        if (!AndroidAutoStubs.isDeviceCompatible(ctx)) return apps
-        if (isAndroidAutoExplicitlyBlocked(ctx, global, extras, blocked)) return apps
-        val autoApp = StoreApp(
-            packageName = pkg,
-            label = AndroidAutoStubs.LABEL_ANDROID_AUTO,
-            tier = PlayStoreCatalog.TIER_KOSHER,
-            access = PlayStoreCatalog.ACCESS_FULL,
-            allow = emptyList(),
-            block = emptyList(),
-            iconUrl = null,
-            extra = true,
-            status = PlayStoreCatalog.STATUS_ENABLED
-        )
-        return (apps + autoApp).sortedWith(compareBy({ it.label.lowercase() }, { it.packageName }))
+        val localEntries = localStoreEntries(ctx)
+        if (localEntries.isEmpty()) return apps
+        val existingPkgs = apps.mapTo(HashSet()) { it.packageName }
+        val explicitlyBlockedExtras = extras
+            .filter { it.status == PlayStoreCatalog.STATUS_BLOCKED }
+            .mapTo(HashSet()) { it.packageName }
+        val additions = localEntries.mapNotNull { entry ->
+            val pkg = entry.packageName
+            if (pkg in existingPkgs) return@mapNotNull null
+            if (pkg in PlayStoreCatalog.NEVER_OFFERED || blocked(pkg) || pkg in explicitlyBlockedExtras) {
+                return@mapNotNull null
+            }
+            StoreApp(
+                packageName = pkg,
+                label = entry.label,
+                tier = 0,
+                access = PlayStoreCatalog.ACCESS_FULL,
+                allow = emptyList(),
+                block = emptyList(),
+                iconUrl = null,
+                extra = true,
+                status = PlayStoreCatalog.STATUS_ENABLED,
+                bundle = DefaultStoreCatalog.ProfileBundle.CATALOG_ONLY
+            )
+        }
+        if (additions.isEmpty()) return apps
+        return (apps + additions).sortedWith(compareBy({ it.label.lowercase() }, { it.packageName }))
     }
 
     /**
@@ -346,7 +360,7 @@ object PlayStoreManager {
         val extras = extraApps(ctx)
         val blocked = blockedChecker(ctx)
         val base = PlayStoreCatalog.effective(mode, global, extras, blocked)
-        return if (mode == PlayStoreCatalog.MODE_CUSTOM) base else withUniversalAndroidAuto(ctx, base, global, extras, blocked)
+        return withLocalStoreApks(ctx, base, extras, blocked)
     }
 
     /**
@@ -361,7 +375,7 @@ object PlayStoreManager {
         val extras = extraApps(ctx)
         val blocked = blockedChecker(ctx)
         val base = PlayStoreCatalog.listed(mode, global, extras, blocked)
-        return if (mode == PlayStoreCatalog.MODE_CUSTOM) base else withUniversalAndroidAuto(ctx, base, global, extras, blocked)
+        return withLocalStoreApks(ctx, base, extras, blocked)
     }
 
     fun offeredPackages(context: Context): Set<String> =
@@ -795,10 +809,11 @@ object PlayStoreManager {
         val currentMode = mode(ctx)
         val globalEntry = globalApps(ctx).firstOrNull { it.packageName == cleanPkg }
         val existingExtra = extraApps(ctx).firstOrNull { it.packageName == cleanPkg }
+        val allowedBundles = PlayStoreCatalog.allowedBundlesForMode(currentMode)
         val baseIncluded = currentMode != PlayStoreCatalog.MODE_CUSTOM &&
             currentMode != PlayStoreCatalog.MODE_CLOSED &&
             globalEntry != null &&
-            globalEntry.tier in PlayStoreCatalog.TIER_KOSHER..PlayStoreCatalog.maxTier(currentMode)
+            globalEntry.bundle in allowedBundles
 
         val currentExtras = extraApps(ctx)
         if (enabled == baseIncluded) {
@@ -815,22 +830,101 @@ object PlayStoreManager {
             allow = ref?.allow,
             block = ref?.block,
             iconUrl = ref?.iconUrl,
-            status = if (enabled) PlayStoreCatalog.STATUS_ENABLED else PlayStoreCatalog.STATUS_BLOCKED
+            status = if (enabled) PlayStoreCatalog.STATUS_ENABLED else PlayStoreCatalog.STATUS_BLOCKED,
+            bundle = (ref?.bundle ?: DefaultStoreCatalog.bundleOf(cleanPkg)).id
         )
         val built = PlayStoreCatalog.build(raw, extra = true) ?: return false
         val next = currentExtras.filterNot { it.packageName == cleanPkg } + built
         return replaceExtras(ctx, serialize(next))
     }
 
+    /**
+     * Enables or disables all catalog apps belonging to [category] in a single atomic update.
+     * In [PlayStoreCatalog.MODE_CUSTOM], enabled apps are added to extras and disabled apps are removed.
+     * In preset modes, overrides are kept minimal against the active mode's allowed bundles.
+     */
+    fun setCategoryEnabled(
+        context: Context,
+        category: DefaultStoreCatalog.Category,
+        enabled: Boolean
+    ): Boolean {
+        val ctx = context.applicationContext
+        val currentMode = mode(ctx)
+        val globalList = globalApps(ctx)
+        val globalByPkg = globalList.associateBy { it.packageName }
+        val categoryPkgs = LinkedHashSet<String>()
+        for (meta in DefaultStoreCatalog.CATALOG) {
+            if (meta.category == category) categoryPkgs.add(meta.app.packageName)
+        }
+        for (app in globalList) {
+            if (DefaultStoreCatalog.categoryOf(app.packageName) == category) {
+                categoryPkgs.add(app.packageName)
+            }
+        }
+        categoryPkgs.removeAll(PlayStoreCatalog.NEVER_OFFERED)
+        categoryPkgs.removeAll { !PlayStoreCatalog.isValidPackageName(it) }
+        if (categoryPkgs.isEmpty()) return false
+
+        val allowedBundles = PlayStoreCatalog.allowedBundlesForMode(currentMode)
+        val extrasByPkg = LinkedHashMap<String, StoreApp>()
+        for (e in extraApps(ctx)) extrasByPkg[e.packageName] = e
+
+        for (pkg in categoryPkgs) {
+            val globalEntry = globalByPkg[pkg] ?: DefaultStoreCatalog.META_BY_PKG[pkg]?.app
+            val existingExtra = extrasByPkg[pkg]
+            val baseIncluded = currentMode != PlayStoreCatalog.MODE_CUSTOM &&
+                currentMode != PlayStoreCatalog.MODE_CLOSED &&
+                globalEntry != null &&
+                globalEntry.bundle in allowedBundles
+
+            if (currentMode == PlayStoreCatalog.MODE_CUSTOM) {
+                if (!enabled) {
+                    extrasByPkg.remove(pkg)
+                } else {
+                    val ref = existingExtra ?: globalEntry
+                    val raw = PlayStoreCatalog.RawApp(
+                        packageName = pkg,
+                        label = ref?.label,
+                        tier = null,
+                        access = ref?.access ?: PlayStoreCatalog.ACCESS_FULL,
+                        allow = ref?.allow,
+                        block = ref?.block,
+                        iconUrl = ref?.iconUrl,
+                        status = PlayStoreCatalog.STATUS_ENABLED,
+                        bundle = (ref?.bundle ?: DefaultStoreCatalog.bundleOf(pkg)).id
+                    )
+                    PlayStoreCatalog.build(raw, extra = true)?.let { extrasByPkg[pkg] = it }
+                }
+            } else if (enabled == baseIncluded) {
+                extrasByPkg.remove(pkg)
+            } else {
+                val ref = existingExtra ?: globalEntry
+                val raw = PlayStoreCatalog.RawApp(
+                    packageName = pkg,
+                    label = ref?.label,
+                    tier = null,
+                    access = ref?.access ?: PlayStoreCatalog.ACCESS_FULL,
+                    allow = ref?.allow,
+                    block = ref?.block,
+                    iconUrl = ref?.iconUrl,
+                    status = if (enabled) PlayStoreCatalog.STATUS_ENABLED else PlayStoreCatalog.STATUS_BLOCKED,
+                    bundle = (ref?.bundle ?: DefaultStoreCatalog.bundleOf(pkg)).id
+                )
+                PlayStoreCatalog.build(raw, extra = true)?.let { extrasByPkg[pkg] = it }
+            }
+        }
+        return replaceExtras(ctx, serialize(extrasByPkg.values.toList()))
+    }
+
     /** Switches to [PlayStoreCatalog.MODE_CUSTOM] seeded with all apps from [sourceMode]. */
     fun seedCustomFromTier(context: Context, sourceMode: String): Boolean {
         val ctx = context.applicationContext
-        val maxTier = PlayStoreCatalog.maxTier(sourceMode)
-        val seeded = if (maxTier <= 0) {
+        val allowed = PlayStoreCatalog.allowedBundlesForMode(sourceMode)
+        val seeded = if (allowed.isEmpty()) {
             emptyList()
         } else {
             globalApps(ctx)
-                .filter { it.tier in PlayStoreCatalog.TIER_KOSHER..maxTier && it.status == PlayStoreCatalog.STATUS_ENABLED }
+                .filter { it.bundle in allowed && it.status == PlayStoreCatalog.STATUS_ENABLED }
                 .map { app ->
                     app.copy(tier = 0, extra = true, status = PlayStoreCatalog.STATUS_ENABLED)
                 }

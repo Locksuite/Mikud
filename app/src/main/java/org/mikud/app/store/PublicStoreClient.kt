@@ -189,6 +189,29 @@ object PublicStoreClient {
     }
 
     /**
+     * Searches Aptoide v7 for Android apps by display name or package keyword.
+     * Results are filtered by [PublicStorePolicy.parseAptoideSearchJson] (no browsers, no
+     * `NEVER_OFFERED` packages, and only allowlisted HTTPS icon URLs).
+     */
+    fun searchAppsByName(query: String, limit: Int = 20): List<PublicStorePolicy.SearchResult> {
+        val clean = query.trim()
+        if (clean.length < 2) return emptyList()
+        return try {
+            val body = fetchText(
+                PublicStorePolicy.buildAptoideSearchUrl(clean, limit),
+                PublicStorePolicy.APTOIDE_HOSTS,
+                mapOf("User-Agent" to PublicStorePolicy.ANDROID_BROWSER_UA, "Accept" to "application/json"),
+                connectTimeoutMs = ICON_CONNECT_TIMEOUT_MS,
+                readTimeoutMs = READ_TIMEOUT_MS
+            )
+            PublicStorePolicy.parseAptoideSearchJson(body, limit)
+        } catch (t: Throwable) {
+            Log.d(TAG, "Aptoide search failed for '$clean': ${t.message}")
+            emptyList()
+        }
+    }
+
+    /**
      * Downloads icon bytes from an allowlisted HTTPS mirror host (strict size cap, no HTML).
      */
     fun downloadIconBytes(url: String): ByteArray? {

@@ -491,8 +491,8 @@
     <string name="profile_kosher_summary">External installs blocked + DNS-filtered internet + Kosher apps (transport, banking, health, Jewish &amp; utilities; no WhatsApp/mail).</string>
     <string name="profile_work_label">Work — Store Profile</string>
     <string name="profile_work_summary">External installs blocked + DNS-filtered internet + office, maps, smart home, music &amp; filtered shopping (no WhatsApp/mail).</string>
-    <string name="profile_lite_label">Complete — Full Store</string>
-    <string name="profile_lite_summary">External installs blocked + DNS-filtered internet + adds ONLY WhatsApp, Mail &amp; Messaging on top of Work.</string>
+    <string name="profile_lite_label">Complete — With WhatsApp</string>
+    <string name="profile_lite_summary">External installs blocked + DNS-filtered internet + all apps including Navigation, Music and WhatsApp (Status &amp; Channels blocked).</string>
     <string name="profile_group_network_lock">Network Lock (Store Closed)</string>
     <string name="profile_group_store">Filtered Internet + Mikud Store</string>
     <string name="profile_chip_no_net">No Internet</string>
@@ -652,4 +652,153 @@
     <string name="store_err_failed">Install from public server failed.</string>
     <string name="internet_list_pick_catalog">From Catalog</string>
     <string name="internet_list_pick_installed">Installed</string>
+
+    <!-- v1.4.0 Help Bubbles, Modular Profiles, Store Admin, App Blocks, DNS, Stealth, Timed Suspend, Watermark & Provisioning -->
+    <string name="ui_help_cd">Help</string>
+    <string name="ui_got_it">Got it</string>
+
+    <!-- Modular Track 2 profiles & store modes -->
+    <string name="profile_kosher_nivut_label">Kosher + Navigation</string>
+    <string name="profile_kosher_nivut_summary">External installs blocked + DNS-filtered internet + Kosher base and navigation/transit apps (Waze, Uber, Moovit, Pango, Transit, Rav-Kav...).</string>
+    <string name="profile_kosher_music_label">Kosher + Music</string>
+    <string name="profile_kosher_music_summary">External installs blocked + DNS-filtered internet + Kosher base and music apps (Zing, Jusic, 24Six).</string>
+    <string name="profile_kosher_nivut_music_label">Kosher + Navigation + Music</string>
+    <string name="profile_kosher_nivut_music_summary">External installs blocked + DNS-filtered internet + Kosher base plus navigation and music apps (no WhatsApp or mail).</string>
+    <string name="profile_complete_no_wa_label">Complete — No WhatsApp</string>
+    <string name="profile_complete_no_wa_summary">External installs blocked + DNS-filtered internet + all apps including Navigation &amp; Music (without WhatsApp).</string>
+    <string name="store_mode_kosher_nivut">Kosher + Navigation</string>
+    <string name="store_mode_kosher_music">Kosher + Music</string>
+    <string name="store_mode_kosher_nivut_music">Kosher + Navigation + Music</string>
+    <string name="store_mode_complete_no_wa">Complete (No WhatsApp)</string>
+    <string name="store_mode_complete">Complete (With WhatsApp)</string>
+    <string name="profile_opt_nivut">Navigation (Waze, Uber, Moovit, Pango, Transit, Rav-Kav...)</string>
+    <string name="profile_opt_music">Music (Zing, Jusic, 24Six)</string>
+    <string name="profile_opt_include_wa">Include WhatsApp (Status &amp; Channels blocked)</string>
+    <string name="profile_card_kosher_plus_title">Kosher + add-ons</string>
+    <string name="profile_card_kosher_plus_desc">Filtered Kosher base with optional Navigation and/or Music in one tap.</string>
+    <string name="profile_card_complete_title">Complete (incl. Navigation &amp; Music)</string>
+    <string name="profile_card_complete_desc">Full filtered catalog including Navigation and Music. Choose whether to include WhatsApp.</string>
+    <string name="profile_btn_customize_internet">Customize apps with internet</string>
+
+    <!-- Store Admin: Online app search, Categories, Local APK upload, Pinned Shortcuts, VPN Allowed Apps -->
+    <string name="store_search_online_tab">Online Search</string>
+    <string name="store_manual_pkg_tab">Package ID</string>
+    <string name="store_search_online_hint">App name or package ID…</string>
+    <string name="store_search_online_btn">Search</string>
+    <string name="store_search_online_empty">No matching apps found.</string>
+    <string name="store_search_online_loading">Searching apps…</string>
+    <string name="store_search_online_error">Search failed. Check your connection and try again.</string>
+    <string name="store_add_btn">Add</string>
+    <string name="store_cat_add_all">Add all</string>
+    <string name="store_cat_remove_all">Remove all</string>
+    <string name="store_cat_enabled_toast">Added %1$d apps from category.</string>
+    <string name="store_cat_disabled_toast">Removed %1$d apps from category.</string>
+    <string name="store_upload_apk_btn">Upload local APK</string>
+    <string name="store_upload_apk_title">Add app from APK file</string>
+    <string name="store_upload_mode_allow_only">Allow only (fetch from public mirrors)</string>
+    <string name="store_upload_mode_allow_only_sub">Reads the package ID from the file and allows it in the store via public mirrors (saves space).</string>
+    <string name="store_upload_mode_hosted">Host &amp; install locally</string>
+    <string name="store_upload_mode_hosted_sub">Stores a copy of the APK on-device for direct installation without needing internet.</string>
+    <string name="store_upload_help_title">Local APK modes</string>
+    <string name="store_upload_help_body">"Allow only" reads the package ID from the APK and enables it in the store without keeping the file (downloads from public mirrors).\n\n"Host &amp; install locally" saves a verified local copy on the device so it can be installed offline or when unavailable on public mirrors.</string>
+    <string name="store_upload_pick_apk">Pick APK file</string>
+    <string name="store_upload_pkg_label">Package ID</string>
+    <string name="store_upload_name_label">App name</string>
+    <string name="store_upload_local_badge_allow">Local · Allow only</string>
+    <string name="store_upload_local_badge_hosted">Local · Hosted</string>
+    <string name="store_upload_added_toast">Added "%1$s" to the store.</string>
+    <string name="store_upload_removed_toast">Removed "%1$s" from the store.</string>
+    <string name="store_upload_verify_pick">Inspecting APK file…</string>
+    <string name="store_upload_install_now">Install now</string>
+    <string name="store_upload_error_toast">APK error: %1$s</string>
+    <string name="store_shortcut_pin_store">Pin Mikud Store shortcut</string>
+    <string name="store_shortcut_pin_store_sub">Adds a direct Store icon to the home screen.</string>
+    <string name="store_shortcut_pin_verify">Pin Google Verification shortcut</string>
+    <string name="store_shortcut_pin_verify_sub">Adds a Google account QR verification icon to the home screen.</string>
+    <string name="store_shortcut_pinned_toast">Shortcut pinned to home screen.</string>
+    <string name="store_shortcut_unsupported">This launcher does not support pinned shortcuts.</string>
+    <string name="store_vpn_allowed_title">VPN Allowed Apps</string>
+    <string name="store_vpn_allowed_sub">Apps permitted to access the internet under the current track.</string>
+    <string name="store_vpn_allowed_count">%1$d allowed apps</string>
+    <string name="store_vpn_allowed_manage">Manage</string>
+    <string name="store_vpn_allowed_empty">No allowed apps yet.</string>
+
+    <!-- WebView, Play Store & WhatsApp featured cards (App Blocks) -->
+    <string name="appblocks_webview_help_title">WebView blocking modes</string>
+    <string name="appblocks_webview_help_body">Standard blocking detects and closes built-in browsers (Custom Tabs / WebView) via Accessibility.\n\nPer-app strict mode blocks web components more aggressively, but may cause some apps to stop working properly.</string>
+    <string name="appblocks_play_title">Google Play Store</string>
+    <string name="appblocks_play_sub">Block Play Store access or allow temporary, controlled sessions.</string>
+    <string name="appblocks_play_a11y_label">Bounce via Accessibility (keeps updates)</string>
+    <string name="appblocks_play_a11y_sub">Prevents opening Play Store and returns home without disabling the package.</string>
+    <string name="appblocks_play_a11y_help_title">Why bounce via Accessibility?</string>
+    <string name="appblocks_play_a11y_help_body">Blocking Google Play through Accessibility (instead of hiding the package completely) keeps background updates, PairIP license checks, and system components alive.\n\nAndroid does not allow hiding only an app\'s launcher icon — hiding the icon requires hiding the entire package.</string>
+    <string name="appblocks_play_total_label">Total block &amp; hide</string>
+    <string name="appblocks_play_total_sub">Completely disables and hides the package and icon (may break apps using PairIP).</string>
+    <string name="appblocks_play_temp_open_label">Temporary open</string>
+    <string name="appblocks_play_temp_open_custom">Custom duration (min)</string>
+    <string name="appblocks_play_temp_open_active">Temporarily open (%1$d min left)</string>
+    <string name="appblocks_play_temp_close_now">Lock now</string>
+    <string name="appblocks_wa_title">WhatsApp</string>
+    <string name="appblocks_wa_sub">Block Statuses, Channels, media, and videos inside WhatsApp.</string>
+
+    <!-- DNS hidden section + Import/Export + HaGeZi collapsed -->
+    <string name="dns_advanced_title">Advanced DNS Rules</string>
+    <string name="dns_advanced_sub">Custom allow/block domain lists and rule import/export.</string>
+    <string name="dns_intro_short">Manually allow or block domains and inspect recent DNS requests.</string>
+    <string name="dns_section_allowed">Allowed</string>
+    <string name="dns_section_blocked">Blocked</string>
+    <string name="dns_section_recent">Recent</string>
+    <string name="dns_action_allow">Allow</string>
+    <string name="dns_action_block">Block</string>
+    <string name="dns_action_remove">Remove</string>
+    <string name="dns_export_btn">Export rules</string>
+    <string name="dns_import_btn">Import rules</string>
+    <string name="dns_export_ok">DNS rules exported (%1$d allowed, %2$d blocked).</string>
+    <string name="dns_import_ok">Imported %1$d allowed, %2$d blocked (%3$d skipped).</string>
+    <string name="dns_import_err">DNS rule import failed: %1$s</string>
+    <string name="dns_import_replace_title">Import DNS Rules</string>
+    <string name="dns_import_replace_msg">Do you want to merge the imported rules with your existing lists or replace all current rules?</string>
+    <string name="dns_import_merge_btn">Merge</string>
+    <string name="dns_import_replace_btn">Replace</string>
+    <string name="hagezi_section_title">Blocklists (HaGeZi)</string>
+    <string name="hagezi_section_sub_on">Active · %1$s</string>
+
+    <!-- Stealth Mode help + Timed Suspend + Watermark Size & Gate -->
+    <string name="stealth_help_title">How to open in Stealth Mode</string>
+    <string name="stealth_help_body">After you leave the dashboard, the app icon is hidden from the home screen.\n\nTo re-enter Mikud, use any of these methods:\n• The Quick Settings tile in the notification shade.\n• Dial *#*#64583#*#* in the Phone app.\n• Device Settings &gt; Apps &gt; Mikud.</string>
+    <string name="stealth_applies_on_exit">Stealth mode takes effect when you leave the dashboard.</string>
+    <string name="suspend_timed_title">Timed Suspend</string>
+    <string name="suspend_timed_sub">Temporarily pauses protection and automatically resumes when time runs out.</string>
+    <string name="suspend_timed_help_title">Timed protection suspend</string>
+    <string name="suspend_timed_help_body">During a timed suspend, restrictions are paused for temporary maintenance or setup.\n\nOnce the timer expires, Mikud automatically re-enables all protections and blocks.</string>
+    <string name="suspend_timed_active_badge">Suspended · %1$d min left</string>
+    <string name="suspend_timed_resume_now">Resume protection now</string>
+    <string name="suspend_timed_custom_hint">Custom minutes</string>
+    <string name="suspend_timed_start_btn">Start suspend</string>
+    <string name="suspend_timed_started_toast">Mikud suspended for %1$d minutes.</string>
+    <string name="suspend_timed_ended_toast">Timed suspend ended. Protection has resumed.</string>
+    <string name="suspend_timed_hours_short">h</string>
+    <string name="suspend_timed_mins_short">m</string>
+    <string name="watermark_size_label">Watermark size</string>
+    <string name="watermark_size_small">Small</string>
+    <string name="watermark_size_medium">Medium</string>
+    <string name="watermark_size_large">Large</string>
+    <string name="watermark_help_title">On-screen protection seal</string>
+    <string name="watermark_help_body">A small visible indicator showing in real time whether the device is protected by Mikud or has active exceptions such as suspend, browsers, or an install window.</string>
+    <string name="watermark_gate_not_do">Mikud is not Device Owner</string>
+    <string name="watermark_gate_suspended">Mikud protection is suspended</string>
+    <string name="watermark_gate_browsers">Browsers are open</string>
+    <string name="watermark_gate_temp_install">Temporary install window open</string>
+    <string name="watermark_gate_install">Installs are allowed</string>
+    <string name="watermark_gate_unknown_sources">Unknown sources allowed</string>
+
+    <!-- Home quick tile for VPN track -->
+    <string name="home_quick_internet_apps">Apps with internet</string>
+
+    <!-- Provisioning B.172 strings -->
+    <string name="adb_pair_input_hint_port_code">Port &amp; code (e.g. 37123 123456) or 6-digit code</string>
+    <string name="adb_wifi_disconnected_warning">Wi-Fi is disconnected. Connect to a Wi-Fi network to use wireless debugging.</string>
+    <string name="adb_device_admin_unsupported">This device does not support enabling Device Owner through this method.</string>
+    <string name="adb_xiaomi_security_hint">On Xiaomi/MIUI/HyperOS devices, also enable "USB debugging (Security settings)" in Developer options.</string>
+    <string name="adb_cve_patched_note">This Android version or security patch blocks this activation method. Use computer ADB or QR provisioning instead.</string>
 </resources>

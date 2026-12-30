@@ -688,11 +688,30 @@ object EmbeddedBrowserDetector {
         return false
     }
 
+    private val BLOCKED_GOOGLE_SEARCH_PREFIXES = listOf(
+        "/search",
+        "/images",
+        "/imghp",
+        "/webhp",
+        "/news",
+        "/videohp"
+    )
+
+    private fun isBlockedGoogleSearchPath(path: String): Boolean {
+        val p = path.lowercase(java.util.Locale.ROOT)
+        return BLOCKED_GOOGLE_SEARCH_PREFIXES.any { pref ->
+            p == pref || p.startsWith("$pref/") || p.startsWith("$pref?") || p.startsWith("$pref#")
+        }
+    }
+
     @JvmOverloads
     fun isBlacklistedUrl(url: UrlInfo, googleAccountStrict: Boolean = false): Boolean {
         val h = url.host
         if (h == "www.google.com" && (url.path.startsWith("/recaptcha") || url.path.startsWith("/accounts/setosid"))) {
             return false
+        }
+        if ((h == "www.google.com" || h == "google.com") && isBlockedGoogleSearchPath(url.path)) {
+            return true
         }
         if (h == "accounts.google.com" && isBlockedGoogleAccountsPath(url.path)) {
             return true

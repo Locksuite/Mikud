@@ -262,7 +262,7 @@
             </intent-filter>
         </activity>
 
-        <!-- LAUNCHER ALIAS (visible mode, enabled by default; MUST follow targetActivity) -->
+        <!-- LAUNCHER ALIAS (single launcher icon; MUST follow targetActivity) -->
         <activity-alias
             android:name=".LauncherAlias"
             android:targetActivity=".ui.auth.LoginActivity"
@@ -275,6 +275,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <!-- SETUP PIN ACTIVITY -->
@@ -284,9 +287,10 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
 
-        <!-- DASHBOARD ACTIVITY -->
+        <!-- DASHBOARD ACTIVITY (own taskAffinity so disabling .LauncherAlias in stealth mode does not finish it) -->
         <activity
             android:name=".ui.dashboard.DashboardActivity"
+            android:taskAffinity="org.mikud.app.dashboard"
             android:exported="false" />
 
         <!-- WATERMARK SERVICE (system-wide watermark) -->
@@ -470,24 +474,6 @@
             </intent-filter>
         </activity>
 
-        <!-- STANDALONE LAUNCHER ICON: "Google verification"
-             Shown as a separate app in the drawer/home screen, in its own task (own taskAffinity),
-             while sharing Mikud's strict confinement and permissions (Device Owner camera and
-             exclusion from the DNS tunnel). -->
-        <activity-alias
-            android:name=".GoogleVerifyLauncherAlias"
-            android:targetActivity=".ui.verification.GoogleVerificationActivity"
-            android:enabled="true"
-            android:icon="@mipmap/ic_google_verify_app"
-            android:roundIcon="@mipmap/ic_google_verify_app"
-            android:label="@string/widget_verify_label"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
         <!-- PUBLIC-SERVER MIKUD STORE (APKPure / F-Droid / IzzyOnDroid / Aptoide) -->
         <activity
             android:name=".ui.store.MikudStoreActivity"
@@ -499,20 +485,6 @@
             android:taskAffinity="org.mikud.app.store"
             android:theme="@style/Theme.Mikud"
             android:windowSoftInputMode="adjustResize" />
-
-        <activity-alias
-            android:name=".StoreLauncherAlias"
-            android:targetActivity=".ui.store.MikudStoreActivity"
-            android:enabled="false"
-            android:icon="@mipmap/ic_store_app"
-            android:roundIcon="@mipmap/ic_store_app"
-            android:label="@string/store_app_label"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
 
         <provider
             android:name="androidx.startup.InitializationProvider"

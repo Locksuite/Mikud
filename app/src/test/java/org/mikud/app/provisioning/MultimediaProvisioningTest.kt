@@ -337,4 +337,80 @@ class MultimediaProvisioningTest {
     fun policyManager_adbTempUnlockWindowMatchesFiveMinutePairingTimeout() {
         assertEquals(300_000L, org.mikud.app.mdm.PolicyManager.ADB_TEMP_UNLOCK_WINDOW_MS)
     }
+
+    @Test
+    fun buildDirectDpmAttempt_checksUsersAndFallsBackToCmdDevicePolicy() {
+        val script = AuthenticatorPauseScript.buildDirectDpmAttempt(
+            "org.mikud.app",
+            "org.mikud.app/org.mikud.app.receiver.MikudAdminReceiver"
+        )
+        assertTrue(script.contains("pre-created"))
+        assertTrue(script.contains("for_testing"))
+        assertTrue(script.contains("dpm set-device-owner \"\$ADMIN\""))
+        assertTrue(script.contains("cmd device_policy set-device-owner \"\$ADMIN\""))
+        assertTrue(script.contains(AuthenticatorPauseScript.MARKER_DPM_EXIT_PREFIX))
+        assertFalse(script.contains("pm disable-user"))
+        val openPayloadSize = "shell:$script\u0000".toByteArray(Charsets.UTF_8).size
+        assertTrue("Direct DPM payload ($openPayloadSize B) < MAX_DATA", openPayloadSize < AdbProtocol.MAX_DATA)
+    }
+
+    @Test
+    fun buildActivation_protectsKeyboardsSystemUiSettingsAndXiaomiPackages() {
+        val script = AuthenticatorPauseScript.buildActivation(
+            "org.mikud.app",
+            "org.mikud.app/org.mikud.app.receiver.MikudAdminReceiver"
+        )
+        for (pattern in listOf(
+            "*inputmethod*",
+            "*gboard*",
+            "*honeyboard*",
+            "*swiftkey*",
+            "com.android.systemui",
+            "com.android.settings",
+            "com.xiaomi.account",
+            "com.xiaomi.finddevice",
+            "pre-created",
+            "for_testing"
+        )) {
+            assertTrue("Missing protection for $pattern in buildActivation", script.contains(pattern))
+        }
+    }
+
+    @Test
+    fun generatedShellScripts_passPosixShSyntaxCheck() {
+        val scripts = listOf(
+            "direct" to AuthenticatorPauseScript.buildDirectDpmAttempt(
+                "org.mikud.app",
+                "org.mikud.app/.Admin"
+            ),
+            "activation" to AuthenticatorPauseScript.buildActivation(
+                "org.mikud.app",
+                "org.mikud.app/.Admin"
+            ),
+            "grantOnly" to AuthenticatorPauseScript.buildPrivilegedGrantOnly("org.mikud.app"),
+            "restore" to AuthenticatorPauseScript.buildRestoration(listOf("com.google.android.gms"))
+        )
+        for ((name, script) in scripts) {
+            assertFalse("$name must not contain 'then;'", script.contains("then;"))
+            assertFalse("$name must not contain 'else;'", script.contains("else;"))
+            assertFalse("$name must not contain 'do;'", script.contains("do;"))
+            val proc = ProcessBuilder("sh", "-n").redirectErrorStream(true).start()
+            proc.outputStream.use { it.write(script.toByteArray(Charsets.UTF_8)) }
+            val stderr = proc.inputStream.bufferedReader().readText()
+            val rc = proc.waitFor()
+            assertEquals("sh -n failed in $name: $stderr", 0, rc)
+        }
+    }
+
+    @Test
+    fun wirelessDebugLocator_isLocalPortListeningDetectsOpenAndClosedPorts() {
+        val server = java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())
+        val port = server.localPort
+        try {
+            assertTrue("Open port must be reported listening", WirelessDebugLocator.isLocalPortListening("127.0.0.1", port))
+        } finally {
+            server.close()
+        }
+        assertFalse("Closed port must not be reported listening", WirelessDebugLocator.isLocalPortListening("127.0.0.1", port))
+    }
 }

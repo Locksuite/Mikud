@@ -73,7 +73,8 @@ object DeviceRelease {
             android.util.Log.w(TAG, "Could not cut the update in progress: ${e.message}")
         }
 
-        // 1. Des-ocultar y des-suspender TODAS las apps mientras somos Device Owner.
+        // 1. Des-ocultar primero y luego des-suspender TODAS las apps mientras somos Device Owner,
+        //    en dos pasadas separadas para que `hideApp(false)` no pueda volver a suspender ninguna.
         try {
             val appController = AppController(appCtx)
             val apps = appController.getUserApps(loadIcon = false)
@@ -81,6 +82,8 @@ object DeviceRelease {
                 if (app.isHidden) {
                     try { appController.hideApp(app.packageName, false) } catch (_: Exception) {}
                 }
+            }
+            for (app in apps) {
                 if (app.isSuspended) {
                     try { appController.suspendApp(app.packageName, false) } catch (_: Exception) {}
                 }
@@ -96,8 +99,24 @@ object DeviceRelease {
             android.util.Log.w(TAG, "clearAllRestrictions() failed: ${e.message}")
         }
 
+        // Limpiar APKs/iconos/índice hospedados en la tienda local y caché temporal.
+        try {
+            org.mikud.app.store.LocalStoreApkRepository.clearAll(appCtx)
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "Could not clear LocalStoreApkRepository: ${e.message}")
+        }
+        try {
+            appCtx.cacheDir?.deleteRecursively()
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "Could not clear cacheDir: ${e.message}")
+        }
+
         // 3. Reactivar el ícono del lanzador (salir del modo oculto) y apagar íconos opcionales.
-        setLauncherIconVisible(appCtx)
+        try {
+            StealthModeManager.resetForRelease(appCtx)
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "Could not reset stealth mode: ${e.message}")
+        }
         try {
             LauncherIconsManager.disableAllOptional(appCtx)
         } catch (_: Exception) {}
@@ -120,7 +139,9 @@ object DeviceRelease {
             appCtx.stopService(Intent(appCtx, org.mikud.app.service.MikudVpnService::class.java))
             appCtx.stopService(Intent(appCtx, org.mikud.app.service.WatchdogForegroundService::class.java))
             appCtx.stopService(Intent(appCtx, org.mikud.app.service.WatermarkService::class.java))
-            androidx.work.WorkManager.getInstance(appCtx).cancelUniqueWork("MikudWatchdog")
+            appCtx.stopService(Intent(appCtx, org.mikud.app.provisioning.adb.AdbPairingNotificationService::class.java))
+            org.mikud.app.service.MikudAccessibilityService.disableSelfIfRunning()
+            androidx.work.WorkManager.getInstance(appCtx).cancelAllWork()
             androidx.core.app.NotificationManagerCompat.from(appCtx).cancelAll()
         } catch (e: Exception) {
             android.util.Log.w(TAG, "Could not stop all services: ${e.message}")
@@ -158,19 +179,6 @@ object DeviceRelease {
 
         android.util.Log.w(TAG, "Device released (Device Owner released=$released). Mikud ready to uninstall.")
         return released
-    }
-
-    private fun setLauncherIconVisible(appCtx: Context) {
-        try {
-            val aliasComponent = ComponentName(appCtx, "org.mikud.app.LauncherAlias")
-            appCtx.packageManager.setComponentEnabledSetting(
-                aliasComponent,
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                PackageManager.DONT_KILL_APP
-            )
-        } catch (e: Exception) {
-            android.util.Log.w(TAG, "Could not re-enable the launcher icon: ${e.message}")
-        }
     }
 
     private fun launchSelfUninstall(appCtx: Context) {

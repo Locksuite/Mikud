@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +63,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -204,6 +208,24 @@ fun MultimediaProvisioningDialog(
         refreshProbe()
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var skippedInitialResume by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (!skippedInitialResume) {
+                    skippedInitialResume = true
+                } else if (!isBusy && !isWaitingForToggle) {
+                    refreshProbe()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     LaunchedEffect(wirelessState.pairingPort) {
         val detectedPort = wirelessState.pairingPort?.toString()
         if (detectedPort != null && (manualPortInput.isBlank() || manualPortInput == lastAutoFilledPort)) {
@@ -333,6 +355,68 @@ fun MultimediaProvisioningDialog(
                     }
                 }
 
+                // Warning banners for missing Wi-Fi or missing Device Admin feature (B.172)
+                val currentRep = probeReport
+                if (currentRep != null && !currentRep.wifiConnected) {
+                    MikudTonalCard(
+                        containerColor = mk.warnSoft,
+                        cornerRadius = 18.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WifiOff,
+                                contentDescription = null,
+                                tint = mk.warn,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.adb_wifi_disconnected_warning),
+                                color = mk.ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+                if (currentRep != null && !currentRep.deviceAdminSupported) {
+                    MikudTonalCard(
+                        containerColor = mk.dangerSoft,
+                        cornerRadius = 18.dp,
+                        border = BorderStroke(1.dp, mk.dangerLine),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = mk.danger,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.adb_device_admin_unsupported),
+                                color = mk.dangerText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
                 // Security alert if any account package is still pending restoration
                 if (pendingRestore.isNotEmpty()) {
                     MikudTonalCard(
@@ -421,36 +505,36 @@ fun MultimediaProvisioningDialog(
                     }
                 }
 
-                // Main button: activate now
-                Button(
-                    onClick = { runActivation() },
-                    enabled = !isBusy,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = mk.acc,
-                        contentColor = mk.onAcc,
-                        disabledContainerColor = mk.switchOffTrack,
-                        disabledContentColor = mk.muted
-                    ),
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.ui_mm_activate_btn),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
+                val activateButtonContent: @Composable () -> Unit = {
+                    Button(
+                        onClick = { runActivation() },
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = mk.acc,
+                            contentColor = mk.onAcc,
+                            disabledContainerColor = mk.switchOffTrack,
+                            disabledContentColor = mk.muted
+                        ),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.ui_mm_activate_btn),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
                 }
 
-                // Native wireless ADB pairing (Android 11+, no PC or port 5555 needed)
-                if (WirelessDebugLocator.isSupported()) {
+                val wirelessPairingCardContent: @Composable () -> Unit = {
                     MikudCard(cornerRadius = 22.dp) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -555,6 +639,12 @@ fun MultimediaProvisioningDialog(
                                     color = mk.muted,
                                     fontSize = 11.sp
                                 )
+                                Text(
+                                    text = stringResource(R.string.adb_pair_input_hint_port_code),
+                                    color = mk.muted,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -599,7 +689,8 @@ fun MultimediaProvisioningDialog(
                                             AdbPairingNotificationService.submitCode(
                                                 context = appContext,
                                                 code = manualCodeInput,
-                                                manualPort = parsedPort
+                                                manualPort = parsedPort,
+                                                mode = WirelessProvisioningState.Mode.ACTIVATE_DEVICE_OWNER
                                             )
                                         },
                                         enabled = manualCodeInput.isNotBlank(),
@@ -624,7 +715,12 @@ fun MultimediaProvisioningDialog(
                                 }
                                 if (wirelessState.connectPort != null) {
                                     TextButton(
-                                        onClick = { AdbPairingNotificationService.connectExisting(appContext) },
+                                        onClick = {
+                                            AdbPairingNotificationService.connectExisting(
+                                                context = appContext,
+                                                mode = WirelessProvisioningState.Mode.ACTIVATE_DEVICE_OWNER
+                                            )
+                                        },
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
@@ -637,6 +733,21 @@ fun MultimediaProvisioningDialog(
                                 }
                             }
                         }
+                    }
+                }
+
+                // Prioritize Wireless Debugging pairing above manual Activate when root and loopback ADB are unavailable
+                val prioritizeWireless = WirelessDebugLocator.isSupported() &&
+                    probeReport?.rootAvailable != true &&
+                    probeReport?.adbOpenPort == null
+
+                if (prioritizeWireless) {
+                    wirelessPairingCardContent()
+                    activateButtonContent()
+                } else {
+                    activateButtonContent()
+                    if (WirelessDebugLocator.isSupported()) {
+                        wirelessPairingCardContent()
                     }
                 }
 

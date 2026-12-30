@@ -10,10 +10,13 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Guards against the Android 13 (QEMAY-QM01 / MediaTek) missing launcher icon regression:
- *  - Every `<activity-alias>` must be declared strictly AFTER its `targetActivity`.
- *  - `<application>` and every launcher activity/alias must reference `@mipmap/` icons.
- *  - Adaptive icon XMLs must exist without `<aapt:attr>` gradients, and PNGs must exist in all 5 densities.
+ * Guards launcher icon, stealth mode, and Android 13 (QEMAY-QM01 / MediaTek) invariants:
+ *  - Strictly ONE `<activity-alias>` (`.LauncherAlias`), declared strictly AFTER `LoginActivity`.
+ *  - No secondary launcher aliases (`.GoogleVerifyLauncherAlias`, `.StoreLauncherAlias`).
+ *  - `.LauncherAlias` references `@xml/shortcuts` and `res/xml/shortcuts.xml` exists and is valid.
+ *  - `DashboardActivity` declares its own `android:taskAffinity` so hiding `.LauncherAlias` never kills it.
+ *  - `<application>` and `.LauncherAlias` reference `@mipmap/` icons.
+ *  - Adaptive icon and logo XMLs contain no `<aapt:attr>` gradients, and PNGs exist in all 5 densities.
  */
 class AndroidManifestTest {
 
@@ -27,15 +30,15 @@ class AndroidManifestTest {
     }
 
     @Test
-    fun activityAliasesAppearStrictlyAfterTheirTargetActivity() {
+    fun singleLauncherAliasAppearsStrictlyAfterLoginActivityWithShortcuts() {
         val manifest = File(repoRoot(), "app/src/main/AndroidManifest.xml")
         assertTrue("Manifest not found at ${manifest.absolutePath}", manifest.isFile)
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifest)
         val app = doc.getElementsByTagName("application").item(0) as Element
 
         val seenActivities = HashSet<String>()
+        val aliases = mutableListOf<Element>()
         val children = app.childNodes
-        var aliasCount = 0
         for (i in 0 until children.length) {
             val node = children.item(i)
             if (node.nodeType != Node.ELEMENT_NODE) continue
@@ -43,17 +46,66 @@ class AndroidManifestTest {
             when (el.tagName) {
                 "activity" -> seenActivities.add(el.getAttribute("android:name"))
                 "activity-alias" -> {
-                    aliasCount++
                     val name = el.getAttribute("android:name")
                     val target = el.getAttribute("android:targetActivity")
                     assertTrue(
                         "activity-alias $name must appear AFTER its targetActivity $target in AndroidManifest.xml",
                         target in seenActivities
                     )
+                    aliases.add(el)
                 }
             }
         }
-        assertTrue("Expected at least 3 activity-alias entries", aliasCount >= 3)
+        assertEquals("Expected strictly 1 activity-alias entry", 1, aliases.size)
+        val launcherAlias = aliases.single()
+        assertEquals(".LauncherAlias", launcherAlias.getAttribute("android:name"))
+        assertEquals(".ui.auth.LoginActivity", launcherAlias.getAttribute("android:targetActivity"))
+
+        val metaNodes = launcherAlias.getElementsByTagName("meta-data")
+        var hasShortcutsMeta = false
+        for (i in 0 until metaNodes.length) {
+            val meta = metaNodes.item(i) as Element
+            if (meta.getAttribute("android:name") == "android.app.shortcuts" &&
+                meta.getAttribute("android:resource") == "@xml/shortcuts"
+            ) {
+                hasShortcutsMeta = true
+            }
+        }
+        assertTrue(".LauncherAlias must declare android.app.shortcuts -> @xml/shortcuts", hasShortcutsMeta)
+
+        val rawManifest = manifest.readText()
+        assertFalse("Removed alias .GoogleVerifyLauncherAlias must not appear", rawManifest.contains(".GoogleVerifyLauncherAlias"))
+        assertFalse("Removed alias .StoreLauncherAlias must not appear", rawManifest.contains(".StoreLauncherAlias"))
+    }
+
+    @Test
+    fun dashboardActivityHasDedicatedTaskAffinity() {
+        val manifest = File(repoRoot(), "app/src/main/AndroidManifest.xml")
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifest)
+        val activities = doc.getElementsByTagName("activity")
+        var dashboardAffinity: String? = null
+        for (i in 0 until activities.length) {
+            val el = activities.item(i) as Element
+            if (el.getAttribute("android:name") == ".ui.dashboard.DashboardActivity") {
+                dashboardAffinity = el.getAttribute("android:taskAffinity")
+            }
+        }
+        assertEquals("org.mikud.app.dashboard", dashboardAffinity)
+    }
+
+    @Test
+    fun staticShortcutsXmlDeclaresStoreAndGoogleVerify() {
+        val shortcutsFile = File(repoRoot(), "app/src/main/res/xml/shortcuts.xml")
+        assertTrue("Missing res/xml/shortcuts.xml", shortcutsFile.isFile)
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(shortcutsFile)
+        val shortcuts = doc.getElementsByTagName("shortcut")
+        val ids = mutableSetOf<String>()
+        for (i in 0 until shortcuts.length) {
+            val el = shortcuts.item(i) as Element
+            ids.add(el.getAttribute("android:shortcutId"))
+        }
+        assertTrue("shortcuts.xml must include mikud_store_static", "mikud_store_static" in ids)
+        assertTrue("shortcuts.xml must include google_verify_static", "google_verify_static" in ids)
     }
 
     @Test
@@ -94,8 +146,15 @@ class AndroidManifestTest {
             val f = File(res, "mipmap-anydpi-v26/$name")
             assertTrue("Missing mipmap-anydpi-v26/$name", f.isFile)
         }
-        val fgFiles = listOf("ic_launcher_background.xml", "ic_launcher_foreground.xml", "ic_launcher_monochrome.xml", "ic_store_app_fg.xml", "ic_google_verify_fg.xml")
-        for (name in fgFiles) {
+        val drawables = listOf(
+            "ic_launcher_background.xml",
+            "ic_launcher_foreground.xml",
+            "ic_launcher_monochrome.xml",
+            "ic_logo.xml",
+            "ic_store_app_fg.xml",
+            "ic_google_verify_fg.xml"
+        )
+        for (name in drawables) {
             val text = File(res, "drawable/$name").readText()
             assertFalse("$name must not contain <aapt:attr> gradient", text.contains("aapt:attr"))
         }

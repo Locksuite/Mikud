@@ -187,6 +187,7 @@ class WatermarkService : Service() {
             val protectedNow = WatermarkConfig.isProtectionActive(this)
             val style = WatermarkConfig.getStyle(this)
             val position = WatermarkConfig.getPosition(this)
+            val size = WatermarkConfig.getSize(this)
             val opacity = (WatermarkConfig.getOpacity(this).coerceIn(10, 100)) / 100f
             val profile = if (protectedNow) WatermarkConfig.getProfileLabel(this) else ""
             val mainText = if (protectedNow) {
@@ -206,7 +207,8 @@ class WatermarkService : Service() {
                 mainText = mainText,
                 profile = profile,
                 warning = !protectedNow,
-                iconDrawable = icon
+                iconDrawable = icon,
+                sizeScale = size.scale
             )
 
             val params = WindowManager.LayoutParams(
@@ -290,6 +292,12 @@ class WatermarkService : Service() {
             instance?.syncForegroundFromPolicy(resetFallback = true)
         }
 
+        /** Starts or refreshes the watermark service via [org.mikud.app.util.ManagedServiceStarter]. */
+        @JvmStatic
+        fun start(context: Context) {
+            refresh(context)
+        }
+
         /**
          * Reaplica la config de la marca al instante. Lo llama el panel al cambiar
          * cualquier ajuste. Si el servicio no corre y la marca quedó encendida, lo arranca.
@@ -303,7 +311,8 @@ class WatermarkService : Service() {
             }
             if (WatermarkConfig.isEnabled(context)) {
                 try {
-                    context.startService(Intent(context, WatermarkService::class.java))
+                    val intent = Intent(context, WatermarkService::class.java)
+                    org.mikud.app.util.ManagedServiceStarter.start(context, intent)
                 } catch (_: Throwable) { }
             }
         }
@@ -311,7 +320,7 @@ class WatermarkService : Service() {
 
     /**
      * Vista que dibuja la marca de agua en uno de los tres estilos.
-     * Los colores viran a rojo cuando [warning] (protección apagada).
+     * Los colores viran a rojo cuando [warning] (protección apagada / no elegible).
      */
     private class WatermarkView(
         context: Context,
@@ -319,11 +328,12 @@ class WatermarkService : Service() {
         private val mainText: String,
         private val profile: String,
         private val warning: Boolean,
-        private val iconDrawable: Drawable?
+        private val iconDrawable: Drawable?,
+        private val sizeScale: Float = WatermarkConfig.Size.MEDIUM.scale
     ) : View(context) {
 
         private val d = resources.displayMetrics.density
-        private fun dp(v: Float) = v * d
+        private fun dp(v: Float) = v * d * sizeScale
 
         private val accent = if (warning) Color.argb(240, 229, 57, 53) else Color.argb(200, 180, 210, 240)
         private val fg = if (warning) Color.argb(255, 255, 235, 235) else Color.argb(190, 225, 238, 255)
@@ -333,7 +343,7 @@ class WatermarkService : Service() {
             color = fg
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
-            setShadowLayer(2f, 1f, 1f, Color.argb(90, 0, 0, 0))
+            setShadowLayer(2f * sizeScale, 1f * sizeScale, 1f * sizeScale, Color.argb(90, 0, 0, 0))
             textSize = dp(12.5f)
         }
         private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -357,13 +367,15 @@ class WatermarkService : Service() {
                     wPx = dp(56f); hPx = dp(56f)
                 }
                 WatermarkConfig.Style.LABEL -> {
+                    textPaint.textSize = dp(12.5f)
                     wPx = textPaint.measureText(labelText()) + dp(28f); hPx = dp(30f)
                 }
                 WatermarkConfig.Style.LOGO -> {
+                    textPaint.textSize = dp(12.5f)
                     wPx = dp(26f) + dp(6f) + textPaint.measureText(mainText) + dp(24f); hPx = dp(36f)
                 }
             }
-            setMeasuredDimension(wPx.toInt(), hPx.toInt())
+            setMeasuredDimension(wPx.toInt().coerceAtLeast(1), hPx.toInt().coerceAtLeast(1))
         }
 
         override fun onDraw(canvas: Canvas) {

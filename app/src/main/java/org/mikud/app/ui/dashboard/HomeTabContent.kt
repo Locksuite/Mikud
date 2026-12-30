@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -41,11 +43,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,15 +60,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.mikud.app.R
 import org.mikud.app.mdm.EnrollmentProfiles
 import org.mikud.app.mdm.GracePeriodManager
+import org.mikud.app.mdm.PlayStoreCatalog
 import org.mikud.app.mdm.PolicyManager
 import org.mikud.app.mdm.ProfileNotifier
 import org.mikud.app.mdm.TempInstallWindowClock
 import org.mikud.app.mdm.TempInstallWindowManager
+import org.mikud.app.mdm.TempSuspendManager
 import org.mikud.app.mdm.WatermarkConfig
 import org.mikud.app.service.MikudVpnService
+import org.mikud.app.service.WatermarkService
 import org.mikud.app.ui.provisioning.MultimediaProvisioningDialog
 import org.mikud.app.ui.theme.MikudCard
 import org.mikud.app.ui.theme.MikudIconBadge
@@ -90,9 +102,11 @@ fun HomeTabContent(
     context: Context,
     whitelistModeEnabled: Boolean,
     onNavigate: (DashboardDest, Int?) -> Unit,
+    onOpenInternetApps: () -> Unit = { onNavigate(DashboardDest.APPS, 1) },
 ) {
     val policyManager = remember { PolicyManager(context) }
     val prefs = remember { PrefsHelper.getMdmPrefs(context) }
+    val scope = rememberCoroutineScope()
     var refreshKey by remember { mutableIntStateOf(0) }
     var showMultimediaDialog by remember { mutableStateOf(false) }
 
@@ -108,6 +122,39 @@ fun HomeTabContent(
     }
     val suspended = remember(refreshKey) {
         try { policyManager.isMikudSuspended() } catch (_: Throwable) { false }
+    }
+    val timedSuspendActive = remember(refreshKey) {
+        try { TempSuspendManager.isActive(context) } catch (_: Throwable) { false }
+    }
+    var timedRemainingMin by remember(refreshKey, timedSuspendActive) {
+        mutableIntStateOf(
+            if (timedSuspendActive) {
+                try { TempSuspendManager.remainingMinutesCeil(context) } catch (_: Throwable) { 0 }
+            } else {
+                0
+            }
+        )
+    }
+    LaunchedEffect(timedSuspendActive) {
+        while (timedSuspendActive) {
+            delay(15_000L)
+            val stillActive = try { TempSuspendManager.isActive(context) } catch (_: Throwable) { false }
+            if (!stillActive) {
+                refreshKey++
+                break
+            }
+            timedRemainingMin = try { TempSuspendManager.remainingMinutesCeil(context) } catch (_: Throwable) { 0 }
+        }
+    }
+    val networkMode = remember(refreshKey) {
+        try { policyManager.getNetworkMode() } catch (_: Throwable) { EnrollmentProfiles.NetworkMode.OPEN }
+    }
+    val allowedInternetCount = remember(refreshKey, networkMode) {
+        if (networkMode == EnrollmentProfiles.NetworkMode.ALLOWLIST) {
+            try { policyManager.getInternetAllowedApps().size } catch (_: Throwable) { 0 }
+        } else {
+            0
+        }
     }
     val accessibilityOk = remember(refreshKey) {
         try { AccessibilityEnforcer.isServiceRunning(context) } catch (_: Throwable) { true }
@@ -190,7 +237,7 @@ fun HomeTabContent(
                     title = context.getString(R.string.ui_dash_the_whitelist_is_in_simulation),
                     detail = context.getString(R.string.ui_dash_it_records_what_would_be),
                     targetDest = DashboardDest.FILTERS,
-                    targetSubTab = 2,
+                    targetSubTab = 1,
                 )
             )
         }
@@ -205,13 +252,16 @@ fun HomeTabContent(
         else -> stringResource(R.string.ui_home_no_profile)
     }
     val storeModeNow = remember(refreshKey) {
-        try { org.mikud.app.mdm.PlayStoreManager.mode(context) } catch (_: Throwable) { org.mikud.app.mdm.PlayStoreCatalog.MODE_CLOSED }
+        try { org.mikud.app.mdm.PlayStoreManager.mode(context) } catch (_: Throwable) { PlayStoreCatalog.MODE_CLOSED }
     }
     val storeModeLabel = when (storeModeNow) {
-        org.mikud.app.mdm.PlayStoreCatalog.MODE_KOSHER -> stringResource(R.string.store_mode_kosher_short)
-        org.mikud.app.mdm.PlayStoreCatalog.MODE_WORK -> stringResource(R.string.store_mode_work_short)
-        org.mikud.app.mdm.PlayStoreCatalog.MODE_LITE -> stringResource(R.string.store_mode_lite_short)
-        org.mikud.app.mdm.PlayStoreCatalog.MODE_CUSTOM -> stringResource(R.string.store_mode_custom_short)
+        PlayStoreCatalog.MODE_KOSHER -> stringResource(R.string.store_mode_kosher_short)
+        PlayStoreCatalog.MODE_KOSHER_NIVUT -> stringResource(R.string.store_mode_kosher_nivut)
+        PlayStoreCatalog.MODE_KOSHER_MUSIC -> stringResource(R.string.store_mode_kosher_music)
+        PlayStoreCatalog.MODE_KOSHER_NIVUT_MUSIC -> stringResource(R.string.store_mode_kosher_nivut_music)
+        PlayStoreCatalog.MODE_COMPLETE_NO_WA -> stringResource(R.string.store_mode_complete_no_wa)
+        PlayStoreCatalog.MODE_COMPLETE -> stringResource(R.string.store_mode_complete)
+        PlayStoreCatalog.MODE_CUSTOM -> stringResource(R.string.store_mode_custom_short)
         else -> stringResource(R.string.store_mode_closed_short)
     }
 
@@ -341,6 +391,68 @@ fun HomeTabContent(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1b. Timed Suspend Countdown Banner (only when active)
+        if (timedSuspendActive) {
+            item(key = "home_timed_suspend") {
+                MikudTonalCard(containerColor = mk.dangerSoft, cornerRadius = 22.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MikudIconBadge(
+                            icon = Icons.Rounded.PauseCircle,
+                            tint = mk.danger,
+                            containerColor = mk.surface.copy(alpha = if (mk.isDark) 0.2f else 0.7f),
+                            size = 40.dp,
+                            cornerRadius = 14.dp,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.suspend_timed_active_badge, timedRemainingMin.coerceAtLeast(1)),
+                                color = mk.dangerText,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                            )
+                            Text(
+                                text = stringResource(R.string.suspend_timed_sub),
+                                color = mk.ink,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO + NonCancellable) {
+                                        TempSuspendManager.cancel(context.applicationContext)
+                                    }
+                                    WatermarkService.refresh(context.applicationContext)
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.suspend_timed_ended_toast),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                    refreshKey++
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.suspend_timed_resume_now),
+                                color = mk.danger,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
                             )
                         }
                     }
@@ -565,7 +677,7 @@ fun HomeTabContent(
                         status = storeModeLabel,
                         icon = Icons.Rounded.ShoppingBag,
                         iconTint = Color(0xFF0284C7),
-                        highlighted = storeModeNow != org.mikud.app.mdm.PlayStoreCatalog.MODE_CLOSED,
+                        highlighted = storeModeNow != PlayStoreCatalog.MODE_CLOSED,
                         onClick = {
                             DashboardActivity.isLaunchingInternalFlow = true
                             context.startActivity(
@@ -597,15 +709,32 @@ fun HomeTabContent(
                         onClick = { onNavigate(DashboardDest.APPS, 1) },
                         modifier = Modifier.weight(1f),
                     )
-                    QuickActionTile(
-                        title = stringResource(R.string.ui_dash_whitelist),
-                        status = wlBadge,
-                        icon = Icons.Rounded.Policy,
-                        iconTint = Color(0xFF7C3AED),
-                        highlighted = whitelistModeEnabled,
-                        onClick = { onNavigate(DashboardDest.FILTERS, 2) },
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (networkMode == EnrollmentProfiles.NetworkMode.ALLOWLIST) {
+                        val internetStatus = if (allowedInternetCount > 0) {
+                            "$allowedInternetCount · ${stringResource(R.string.ui_dash_active)}"
+                        } else {
+                            stringResource(R.string.ui_dash_off)
+                        }
+                        QuickActionTile(
+                            title = stringResource(R.string.home_quick_internet_apps),
+                            status = internetStatus,
+                            icon = Icons.Rounded.Wifi,
+                            iconTint = Color(0xFF7C3AED),
+                            highlighted = allowedInternetCount > 0,
+                            onClick = onOpenInternetApps,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        QuickActionTile(
+                            title = stringResource(R.string.ui_dash_whitelist),
+                            status = wlBadge,
+                            icon = Icons.Rounded.Policy,
+                            iconTint = Color(0xFF7C3AED),
+                            highlighted = whitelistModeEnabled,
+                            onClick = { onNavigate(DashboardDest.FILTERS, 1) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }

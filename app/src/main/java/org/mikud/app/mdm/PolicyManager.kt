@@ -440,12 +440,14 @@ class PolicyManager(private val context: Context) {
         val appController = AppController(context)
         return if (block) {
             val suspendedOk = appController.suspendApp(AppController.PKG_PLAY_STORE, true)
-            if (suspendedOk) {
-                true
-            } else {
-                prefs.edit().putBoolean("suspend_${AppController.PKG_PLAY_STORE}", true).commit()
-                isPlayStoreAppBlocked()
+            val hiddenOk = appController.hideApp(AppController.PKG_PLAY_STORE, true)
+            if (!suspendedOk || !hiddenOk) {
+                val editor = prefs.edit()
+                if (!suspendedOk) editor.putBoolean("suspend_${AppController.PKG_PLAY_STORE}", true)
+                if (!hiddenOk) editor.putBoolean("hide_${AppController.PKG_PLAY_STORE}", true)
+                editor.commit()
             }
+            isPlayStoreAppBlocked()
         } else {
             prefs.edit()
                 .putBoolean("hide_${AppController.PKG_PLAY_STORE}", false)
@@ -836,8 +838,7 @@ class PolicyManager(private val context: Context) {
     // the administrator's decision. That is why the switch is OFF by default.
     // ─────────────────────────────────────────────
 
-    fun isKioskLockTaskEnabled(): Boolean =
-        PrefsHelper.getMdmPrefs(context).getBoolean("kiosk_lock_task_enabled", false)
+    fun isKioskLockTaskEnabled(): Boolean = false
 
     /**
      * Packages that may run in Lock Task: the kosher launcher's allowed ones, plus Mikud. Mikud
@@ -901,12 +902,11 @@ class PolicyManager(private val context: Context) {
         return (allowed + dialerPkgs + extraEssential + porActualizacion + deLaTienda + porVentanaTemporal).toTypedArray()
     }
 
-    fun setKioskLockTaskEnabled(enable: Boolean): Boolean {
-        if (deferIfSuspended("kiosk_lock_task_enabled", enable)) return true
+    fun setKioskLockTaskEnabled(@Suppress("UNUSED_PARAMETER") enable: Boolean): Boolean {
         return try {
             PrefsHelper.getMdmPrefs(context).edit()
-                .putBoolean("kiosk_lock_task_enabled", enable).apply()
-            applyKioskLockTask(enable)
+                .putBoolean("kiosk_lock_task_enabled", false).apply()
+            applyKioskLockTask(false)
             true
         } catch (e: Exception) {
             e.printStackTrace()
@@ -1530,7 +1530,7 @@ class PolicyManager(private val context: Context) {
     }
 
     fun isAdBlockingEnabled(): Boolean {
-        return PrefsHelper.getMdmPrefs(context).getBoolean("global_ad_blocking", false)
+        return PrefsHelper.getMdmPrefs(context).getBoolean("global_ad_blocking", true)
     }
 
     fun setGifsBlocked(enabled: Boolean): Boolean {
@@ -2621,6 +2621,7 @@ class PolicyManager(private val context: Context) {
         dataObj.put("watermarkStyle", WatermarkConfig.getStyle(context).name)
         dataObj.put("watermarkOpacity", WatermarkConfig.getOpacity(context))
         dataObj.put("watermarkPosition", WatermarkConfig.getPosition(context).name)
+        dataObj.put("watermarkSize", WatermarkConfig.getSize(context).id)
 
         val perAppNetArr = org.json.JSONArray()
         getPerAppInternetBlockedPackages().forEach { perAppNetArr.put(it) }
@@ -2904,13 +2905,13 @@ class PolicyManager(private val context: Context) {
                 if (catsObj != null) {
                     for (cat in org.mikud.app.update.HageziListManager.Category.values()) {
                         if (catsObj.has(cat.id)) {
-                            org.mikud.app.update.HageziListManager.setCategoryEnabled(context, cat, catsObj.optBoolean(cat.id, false))
+                            org.mikud.app.update.HageziListManager.setCategoryEnabled(context, cat, catsObj.optBoolean(cat.id, true))
                         }
                     }
                 }
             }
             if (dataObj.has("hageziAutoUpdate")) {
-                org.mikud.app.update.HageziListManager.setMasterEnabled(context, dataObj.optBoolean("hageziAutoUpdate", false))
+                org.mikud.app.update.HageziListManager.setMasterEnabled(context, dataObj.optBoolean("hageziAutoUpdate", true))
             }
             if (dataObj.has("watermarkStyle")) {
                 WatermarkConfig.setStyle(context, WatermarkConfig.Style.from(dataObj.optString("watermarkStyle", null)))
@@ -2920,6 +2921,9 @@ class PolicyManager(private val context: Context) {
             }
             if (dataObj.has("watermarkPosition")) {
                 WatermarkConfig.setPosition(context, WatermarkConfig.Position.from(dataObj.optString("watermarkPosition", null)))
+            }
+            if (dataObj.has("watermarkSize")) {
+                WatermarkConfig.setSize(context, WatermarkConfig.Size.fromId(dataObj.optString("watermarkSize", null)))
             }
             if (dataObj.has("watermarkEnabled")) {
                 WatermarkConfig.setEnabled(context, dataObj.optBoolean("watermarkEnabled", false))
@@ -4503,6 +4507,9 @@ class PolicyManager(private val context: Context) {
                     .apply()
                 liftAllForSuspension()
             } else {
+                try {
+                    TempSuspendManager.clearSilent(context)
+                } catch (_: Exception) {}
                 prefs.edit()
                     .putBoolean("mikud_suspended", false)
                     .remove("mikud_suspended_at")
@@ -4514,6 +4521,13 @@ class PolicyManager(private val context: Context) {
                     org.mikud.app.receiver.BootReceiver.ensureVpnRunning(context)
                 } catch (e: Exception) {
                     e.printStackTrace()
+                }
+                safely {
+                    if (WatermarkConfig.isEnabled(context) &&
+                        android.provider.Settings.canDrawOverlays(context)
+                    ) {
+                        org.mikud.app.service.WatermarkService.refresh(context)
+                    }
                 }
             }
             try {
@@ -4596,14 +4610,18 @@ class PolicyManager(private val context: Context) {
             }
         }
 
-        // Kosher launcher (removed): return the native launcher and stop the watermark
+        // Kosher launcher (removed): return the native launcher and refresh watermark warning
         safely { dpm.clearPackagePersistentPreferredActivities(adminComponent, context.packageName) }
         // The "home" entry was just removed, so on resume reapplyAllRestrictions must set it again without
         // asking. It is not a configuration preference (those are not touched here): it is technical state,
         // see reafirmarHomeSiHaceFalta.
         safely { PrefsHelper.getMdmPrefs(context).edit().remove(KEY_HOME_PPA_TS).apply() }
         safely {
-            context.stopService(Intent(context, org.mikud.app.service.WatermarkService::class.java))
+            if (WatermarkConfig.isEnabled(context) &&
+                android.provider.Settings.canDrawOverlays(context)
+            ) {
+                org.mikud.app.service.WatermarkService.refresh(context)
+            }
         }
 
         // Anti-tampering protections (lifted)
@@ -4698,6 +4716,12 @@ class PolicyManager(private val context: Context) {
         try {
             TempInstallWindowManager.clearSilent(context, "full purge")
         } catch (_: Exception) {}
+        try {
+            TempSuspendManager.clearSilent(context)
+        } catch (_: Exception) {}
+        safely {
+            org.mikud.app.util.PlayStoreSurgicalManager.forceCleanup(context)
+        }
 
         // FIRST OF ALL. A purged device left in Lock Task cannot open any app outside the list, and there is
         // NO Device Owner app left that could release it: it would be unusable forever. Same mistake as the
@@ -4734,11 +4758,21 @@ class PolicyManager(private val context: Context) {
             e.printStackTrace()
         }
 
-        // Reset hardware
+        // Reset hardware, Chrome managed policies, content protection, private DNS, and video stub
         setCameraDisabled(false)
         setKeyguardDisabled(false)
         setStatusBarDisabled(false)
         setScreenCaptureBlocked(false)
+        safely { applyContentProtectionPolicy(false) }
+        safely { clearChromeManagedRestrictions() }
+        safely {
+            android.provider.Settings.Global.putString(
+                context.contentResolver,
+                "private_dns_mode",
+                "opportunistic"
+            )
+        }
+        safely { VideoViewStubInstaller.apply(context, false) }
         migrateRemoveKosherLauncher()
 
 
@@ -4771,9 +4805,19 @@ class PolicyManager(private val context: Context) {
 
         // Clear all WebView restrictions and inherited image-blocking preferences
         WebViewBlockManager.clearAll(context)
-        try {
-            context.deleteSharedPreferences("image_block_prefs")
-        } catch (_: Exception) {}
+        safely { context.deleteSharedPreferences("image_block_prefs") }
+        safely { context.deleteSharedPreferences("webview_block_prefs") }
+        safely { context.deleteSharedPreferences("mikud_multimedia_provisioning") }
+        safely { context.deleteSharedPreferences("mikud_locale_prefs") }
+        safely { context.deleteSharedPreferences("${org.mikud.app.util.Constants.PREFS_NAME}_fallback") }
+        safely {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                context.createDeviceProtectedStorageContext().deleteSharedPreferences("diag_state")
+            }
+        }
+        safely {
+            org.mikud.app.store.LocalStoreApkRepository.clearAll(context)
+        }
 
         // Detener servicio VPN
         try {
@@ -4789,9 +4833,8 @@ class PolicyManager(private val context: Context) {
         // liftAllForSuspension already uses; the only reason it was not here is that the two functions
         // were written separately.
         //
-        // It goes AFTER everything else and BEFORE clearing the preferences, on purpose: step 1 of
-        // executeFullPurge re-suspends apps when unhiding them (hideApp(pkg,false) suspends again if
-        // suspend_<package> exists), so this must be the last thing touching suspension.
+        // Unhide FIRST, then unsuspend, and clear uninstall blocks for every package so no app remains
+        // hidden, suspended, or uninstall-blocked after Device Owner is released.
         try {
             val pm = context.packageManager
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -4801,17 +4844,12 @@ class PolicyManager(private val context: Context) {
                 PackageManager.GET_UNINSTALLED_PACKAGES
             }
             val packages = pm.getInstalledApplications(flags).map { it.packageName }
-            // In batches of 50: setPackagesSuspended with huge lists can fail entirely.
-            packages.chunked(50).forEach { chunk ->
+            packages.forEach { pkg ->
                 try {
-                    dpm.setPackagesSuspended(adminComponent, chunk.toTypedArray(), false)
-                } catch (e: Exception) {
-                    android.util.Log.w("PolicyManager", "Purge: could not release a batch: ${e.message}")
+                    dpm.setUninstallBlocked(adminComponent, pkg, false)
+                } catch (_: Exception) {
                 }
             }
-            // And unhide whatever was left hidden. executeFullPurge already does it in its step 1, but this
-            // is the safety net: if that step failed for some app, a hidden app is a DISABLED app, the worst
-            // thing to leave on a device we no longer control.
             packages.forEach { pkg ->
                 try {
                     if (dpm.isApplicationHidden(adminComponent, pkg)) {
@@ -4819,6 +4857,14 @@ class PolicyManager(private val context: Context) {
                     }
                 } catch (e: Exception) {
                     // System packages that do not allow the change: ignored.
+                }
+            }
+            // In batches of 50: setPackagesSuspended with huge lists can fail entirely.
+            packages.chunked(50).forEach { chunk ->
+                try {
+                    dpm.setPackagesSuspended(adminComponent, chunk.toTypedArray(), false)
+                } catch (e: Exception) {
+                    android.util.Log.w("PolicyManager", "Purge: could not release a batch: ${e.message}")
                 }
             }
         } catch (e: Exception) {

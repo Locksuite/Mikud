@@ -22,6 +22,7 @@ object WatermarkConfig {
     const val KEY_STYLE = "watermark_style"
     const val KEY_OPACITY = "watermark_opacity"   // 0..100
     const val KEY_POSITION = "watermark_position"
+    const val KEY_SIZE = "watermark_size"
 
     const val DEFAULT_OPACITY = 70
     const val MIN_OPACITY = 15
@@ -44,6 +45,63 @@ object WatermarkConfig {
         companion object {
             fun from(raw: String?): Position = entries.firstOrNull { it.name == raw } ?: BOTTOM_END
         }
+    }
+
+    /** Escalas de tamaño del sello. */
+    enum class Size(val scale: Float, val id: String) {
+        SMALL(0.80f, "small"),
+        MEDIUM(1.0f, "medium"),
+        LARGE(1.30f, "large");
+
+        companion object {
+            fun fromId(raw: String?): Size {
+                if (raw.isNullOrBlank()) return MEDIUM
+                val normalized = raw.trim()
+                return entries.firstOrNull {
+                    it.id.equals(normalized, ignoreCase = true) ||
+                        it.name.equals(normalized, ignoreCase = true)
+                } ?: MEDIUM
+            }
+        }
+    }
+
+    /** Motivos de la evaluación pura de elegibilidad kosher del sello. */
+    enum class Reason {
+        OK,
+        NOT_DEVICE_OWNER,
+        SUSPENDED,
+        BROWSERS_NOT_SUSPENDED,
+        TEMP_INSTALL_ACTIVE,
+        INSTALL_NOT_BLOCKED,
+        UNKNOWN_SOURCES_NOT_BLOCKED
+    }
+
+    data class Eligibility(val allowed: Boolean, val reason: Reason)
+
+    /**
+     * Pure JVM kosher eligibility gate for the watermark seal.
+     *
+     * Rule: `isDeviceOwner && !suspended && browsersSuspended && !tempInstallActive &&
+     * (networkMode == NONE || (installAppsBlocked && unknownSourcesBlocked))`.
+     */
+    fun evaluateEligibility(
+        isDeviceOwner: Boolean,
+        suspended: Boolean,
+        browsersSuspended: Boolean,
+        tempInstallActive: Boolean,
+        networkMode: EnrollmentProfiles.NetworkMode,
+        installAppsBlocked: Boolean,
+        unknownSourcesBlocked: Boolean
+    ): Eligibility = when {
+        !isDeviceOwner -> Eligibility(false, Reason.NOT_DEVICE_OWNER)
+        suspended -> Eligibility(false, Reason.SUSPENDED)
+        !browsersSuspended -> Eligibility(false, Reason.BROWSERS_NOT_SUSPENDED)
+        tempInstallActive -> Eligibility(false, Reason.TEMP_INSTALL_ACTIVE)
+        networkMode != EnrollmentProfiles.NetworkMode.NONE && !installAppsBlocked ->
+            Eligibility(false, Reason.INSTALL_NOT_BLOCKED)
+        networkMode != EnrollmentProfiles.NetworkMode.NONE && !unknownSourcesBlocked ->
+            Eligibility(false, Reason.UNKNOWN_SOURCES_NOT_BLOCKED)
+        else -> Eligibility(true, Reason.OK)
     }
 
     private fun prefs(context: Context) = PrefsHelper.getMdmPrefs(context)
@@ -72,6 +130,13 @@ object WatermarkConfig {
         try { prefs(context).edit().putString(KEY_POSITION, position.name).apply() } catch (_: Throwable) {}
     }
 
+    fun getSize(context: Context): Size =
+        Size.fromId(try { prefs(context).getString(KEY_SIZE, null) } catch (_: Throwable) { null })
+
+    fun setSize(context: Context, size: Size) {
+        try { prefs(context).edit().putString(KEY_SIZE, size.id).apply() } catch (_: Throwable) {}
+    }
+
     fun getOpacity(context: Context): Int = try {
         prefs(context).getInt(KEY_OPACITY, DEFAULT_OPACITY).coerceIn(MIN_OPACITY, 100)
     } catch (_: Throwable) {
@@ -82,17 +147,29 @@ object WatermarkConfig {
         try { prefs(context).edit().putInt(KEY_OPACITY, pct.coerceIn(MIN_OPACITY, 100)).apply() } catch (_: Throwable) {}
     }
 
-    /**
-     * Protección activa = la app es Device Owner y no está suspendida.
-     * Regla 1 (gating del interruptor) y regla 3 (aviso si se apaga).
-     */
-    fun isProtectionActive(context: Context): Boolean = try {
+    /** Evaluates current device state against the kosher watermark eligibility rule. */
+    fun checkEligibility(context: Context): Eligibility = try {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        dpm.isDeviceOwnerApp(context.packageName) &&
-            !prefs(context).getBoolean("mikud_suspended", false)
+        val p = prefs(context)
+        val pm = PolicyManager(context)
+        evaluateEligibility(
+            isDeviceOwner = dpm.isDeviceOwnerApp(context.packageName),
+            suspended = p.getBoolean("mikud_suspended", false),
+            browsersSuspended = pm.areBrowsersSuspended(),
+            tempInstallActive = TempInstallWindowManager.isActive(context),
+            networkMode = pm.getNetworkMode(),
+            installAppsBlocked = pm.isInstallAppsBlocked(),
+            unknownSourcesBlocked = pm.isRestrictionEnabled(android.os.UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+        )
     } catch (_: Throwable) {
-        false
+        Eligibility(false, Reason.NOT_DEVICE_OWNER)
     }
+
+    /**
+     * Protección activa = el equipo cumple la compuerta de elegibilidad kosher ([checkEligibility]).
+     * Regla 1 (gating del interruptor) y regla 3 (aviso rojo si se apaga o deja de cumplir).
+     */
+    fun isProtectionActive(context: Context): Boolean = checkEligibility(context).allowed
 
     /** Nombre mostrable del perfil activo (regla 2). Vacío si no se puede resolver. */
     fun getProfileLabel(context: Context): String = try {

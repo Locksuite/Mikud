@@ -248,6 +248,7 @@ class WatchdogForegroundService : Service() {
         val urgente = try {
             org.mikud.app.util.BootGate.isActive(ctx) ||
                 org.mikud.app.mdm.TempInstallWindowManager.isActive(ctx) ||
+                org.mikud.app.mdm.TempSuspendManager.isActive(ctx) ||
                 org.mikud.app.mdm.GracePeriodManager.isActive(ctx)
         } catch (_: Throwable) {
             true
@@ -322,6 +323,11 @@ class WatchdogForegroundService : Service() {
             } catch (e: Exception) {
                 e.printStackTrace()
             }
+            try {
+                org.mikud.app.mdm.TempSuspendManager.checkAndExpire(applicationContext)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
 
             // ── BATERÍA ────────────────────────────────────────────────────
             // Los dos bloques de abajo hacían un startForegroundService en CADA ciclo de
@@ -367,9 +373,7 @@ class WatchdogForegroundService : Service() {
             // Garantizar que la marca de agua flotante siga ejecutándose si el launcher está activo (solo con pantalla encendida)
             try {
                 if (isScreenInteractive && (forceServiceRestart || !WatermarkService.isRunning)) {
-                    val policyManager = org.mikud.app.mdm.PolicyManager(applicationContext)
-                    if (!policyManager.isMikudSuspended() &&
-                        org.mikud.app.mdm.WatermarkConfig.isEnabled(applicationContext) && Settings.canDrawOverlays(applicationContext)) {
+                    if (org.mikud.app.mdm.WatermarkConfig.isEnabled(applicationContext) && Settings.canDrawOverlays(applicationContext)) {
                         val watermarkIntent = Intent(applicationContext, WatermarkService::class.java)
                         org.mikud.app.util.ManagedServiceStarter.start(applicationContext, watermarkIntent)
                     }

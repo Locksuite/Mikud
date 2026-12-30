@@ -22,13 +22,15 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * OPT-IN, AUTO-UPDATABLE HaGeZi BLOCK LISTS (feature #3).
+ * AUTO-UPDATABLE HaGeZi BLOCK LISTS (ON by default — all 5 categories incl. NSFW).
  *
  * Mikud is offline-first. This is the ONLY subsystem besides the version check that
- * reaches the network, and only when the administrator turns the master switch on.
+ * reaches the network, and it runs when the master switch ([MASTER_KEY]) is enabled
+ * (default `true`; explicit admin overrides saved in prefs are always respected).
  *
  * HOW IT WORKS
- *  - A master switch ([MASTER_KEY]) plus one independent switch per [Category].
+ *  - A master switch ([MASTER_KEY]) plus one independent switch per [Category]
+ *    (all default `true`).
  *  - When on, a WorkManager periodic job (network-only, ~weekly) downloads the enabled
  *    categories from HaGeZi's wildcard onlydomains files, each validated before
  *    use, caches each one under `filesDir/hagezi/<id>.txt`, and then builds a UNION with
@@ -95,11 +97,14 @@ object HageziListManager {
     // STATE
     // ─────────────────────────────────────────────────────────────────────────
 
+    const val DEFAULT_MASTER_ENABLED = true
+    const val DEFAULT_CATEGORY_ENABLED = true
+
     fun isMasterEnabled(context: Context): Boolean =
-        PrefsHelper.getMdmPrefs(context).getBoolean(MASTER_KEY, false)
+        PrefsHelper.getMdmPrefs(context).getBoolean(MASTER_KEY, DEFAULT_MASTER_ENABLED)
 
     fun isCategoryEnabled(context: Context, category: Category): Boolean =
-        PrefsHelper.getMdmPrefs(context).getBoolean(category.prefKey, false)
+        PrefsHelper.getMdmPrefs(context).getBoolean(category.prefKey, DEFAULT_CATEGORY_ENABLED)
 
     fun lastUpdateAt(context: Context): Long =
         PrefsHelper.getMdmPrefs(context).getLong(KEY_LAST_UPDATE_AT, 0L)

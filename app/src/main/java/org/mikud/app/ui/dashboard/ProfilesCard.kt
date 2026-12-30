@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -39,6 +40,8 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -48,6 +51,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -242,11 +246,40 @@ internal fun SaveFullPresetDialog(
     )
 }
 
+private fun profileLabelRes(id: String): Int = when (id) {
+    EnrollmentProfiles.PROFILE_NO_INTERNET -> R.string.profile_1_label
+    EnrollmentProfiles.PROFILE_SELECTED_APPS -> R.string.profile_2_label
+    EnrollmentProfiles.PROFILE_KOSHER -> R.string.profile_kosher_label
+    EnrollmentProfiles.PROFILE_KOSHER_NIVUT -> R.string.profile_kosher_nivut_label
+    EnrollmentProfiles.PROFILE_KOSHER_MUSIC -> R.string.profile_kosher_music_label
+    EnrollmentProfiles.PROFILE_KOSHER_NIVUT_MUSIC -> R.string.profile_kosher_nivut_music_label
+    EnrollmentProfiles.PROFILE_COMPLETE_NO_WA -> R.string.profile_complete_no_wa_label
+    EnrollmentProfiles.PROFILE_COMPLETE -> R.string.profile_lite_label
+    EnrollmentProfiles.PROFILE_CUSTOM_STORE -> R.string.profile_custom_store_label
+    EnrollmentProfiles.PROFILE_FILTERED_DNS -> R.string.profile_3_label
+    else -> R.string.profile_default_name
+}
+
+private fun profileSummaryRes(id: String): Int = when (id) {
+    EnrollmentProfiles.PROFILE_NO_INTERNET -> R.string.profile_1_summary
+    EnrollmentProfiles.PROFILE_SELECTED_APPS -> R.string.profile_2_summary
+    EnrollmentProfiles.PROFILE_KOSHER -> R.string.profile_kosher_summary
+    EnrollmentProfiles.PROFILE_KOSHER_NIVUT -> R.string.profile_kosher_nivut_summary
+    EnrollmentProfiles.PROFILE_KOSHER_MUSIC -> R.string.profile_kosher_music_summary
+    EnrollmentProfiles.PROFILE_KOSHER_NIVUT_MUSIC -> R.string.profile_kosher_nivut_music_summary
+    EnrollmentProfiles.PROFILE_COMPLETE_NO_WA -> R.string.profile_complete_no_wa_summary
+    EnrollmentProfiles.PROFILE_COMPLETE -> R.string.profile_lite_summary
+    EnrollmentProfiles.PROFILE_CUSTOM_STORE -> R.string.profile_custom_store_summary
+    EnrollmentProfiles.PROFILE_FILTERED_DNS -> R.string.profile_3_summary
+    else -> R.string.profile_default_name
+}
+
 @Composable
 fun MasterProfilesCard(
     policyManager: PolicyManager,
     onApplied: () -> Unit,
     onOpenStoreCustomizer: () -> Unit = {},
+    onOpenInternetApps: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val mk = mikudColors()
@@ -256,6 +289,7 @@ fun MasterProfilesCard(
     var pending by remember { mutableStateOf<PendingPin?>(null) }
     var showEndGraceChooser by remember { mutableStateOf(false) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
+    var autoOpenInternetPickerTick by remember { mutableIntStateOf(0) }
 
     val appliedId = remember(tick) { EnrollmentProfiles.canonicalId(policyManager.getAppliedMasterProfileId()) }
     val appliedProfile = remember(appliedId) { EnrollmentProfiles.byId(appliedId) }
@@ -275,9 +309,38 @@ fun MasterProfilesCard(
         )
     }
 
+    val activeRefId = if (graceActive) graceTarget else appliedId
+    var kosherPlusNivut by remember(activeRefId) {
+        mutableStateOf(
+            when (activeRefId) {
+                EnrollmentProfiles.PROFILE_KOSHER_NIVUT,
+                EnrollmentProfiles.PROFILE_KOSHER_NIVUT_MUSIC -> true
+                EnrollmentProfiles.PROFILE_KOSHER_MUSIC -> false
+                else -> true
+            }
+        )
+    }
+    var kosherPlusMusic by remember(activeRefId) {
+        mutableStateOf(
+            activeRefId == EnrollmentProfiles.PROFILE_KOSHER_MUSIC ||
+                activeRefId == EnrollmentProfiles.PROFILE_KOSHER_NIVUT_MUSIC
+        )
+    }
+    var completeIncludeWa by remember(activeRefId) {
+        mutableStateOf(activeRefId != EnrollmentProfiles.PROFILE_COMPLETE_NO_WA)
+    }
+
     fun requirePin(action: PinGatePolicy.Action, message: String, block: () -> Unit) {
         val needs = PinGatePolicy.requiresPin(action, installPinRequired, graceActive)
         if (needs) pending = PendingPin(message, block) else block()
+    }
+
+    fun openInternetCustomizer() {
+        if (onOpenInternetApps != null) {
+            onOpenInternetApps.invoke()
+        } else {
+            autoOpenInternetPickerTick++
+        }
     }
 
     fun applyProfile(id: String) {
@@ -288,13 +351,37 @@ fun MasterProfilesCard(
             tick++
             if (ok) {
                 onApplied()
+                val label = context.getString(profileLabelRes(id))
                 Toast.makeText(
                     context,
-                    context.getString(R.string.profiles_applied_toast, EnrollmentProfiles.presetNameFor(id)),
+                    context.getString(R.string.profiles_applied_toast, label),
                     Toast.LENGTH_LONG,
                 ).show()
+                if (id == EnrollmentProfiles.PROFILE_SELECTED_APPS) {
+                    openInternetCustomizer()
+                }
             } else {
                 Toast.makeText(context, context.getString(R.string.profiles_apply_failed), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun selectOrApplyProfile(id: String) {
+        val label = context.getString(profileLabelRes(id))
+        requirePin(PinGatePolicy.Action.CHOOSE_PROFILE, label) {
+            if (graceActive) {
+                GracePeriodManager.chooseTarget(context, id)
+                tick++
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.grace_choose_target_toast, label),
+                    Toast.LENGTH_LONG,
+                ).show()
+                if (id == EnrollmentProfiles.PROFILE_SELECTED_APPS) {
+                    openInternetCustomizer()
+                }
+            } else {
+                applyProfile(id)
             }
         }
     }
@@ -360,157 +447,54 @@ fun MasterProfilesCard(
                 fg = if (selectedTrack == Track.OPEN_INSTALLS) mk.warn else mk.accText
             )
 
-            val trackProfiles = if (selectedTrack == Track.OPEN_INSTALLS) {
-                EnrollmentProfiles.OPEN_INSTALL_PROFILES
-            } else {
-                EnrollmentProfiles.LOCKED_STORE_PROFILES
-            }
-
-            trackProfiles.forEach { profile ->
-                val isApplied = !graceActive && profile.id == appliedId
-                val isTarget = graceActive && profile.id == graceTarget
-                val highlighted = isApplied || isTarget
-                val storeCount = remember(profile.id, tick) {
-                    if (profile.storeMode != null && PlayStoreCatalog.isOpen(profile.storeMode)) {
-                        PlayStoreManager.countForMode(context, profile.storeMode)
-                    } else 0
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (highlighted) mk.accSoft else mk.surfaceSub.copy(alpha = 0.55f),
-                    border = if (highlighted) BorderStroke(1.5.dp, mk.acc) else null,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (highlighted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                contentDescription = null,
-                                tint = if (highlighted) mk.acc else mk.muted,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Text(
-                                text = profile.label,
-                                color = if (highlighted) mk.accText else mk.ink,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (storeCount > 0) {
-                                MikudStatusPill(
-                                    text = "$storeCount",
-                                    containerColor = if (highlighted) mk.acc else mk.surface,
-                                    contentColor = if (highlighted) mk.onAcc else mk.ink
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            when (profile.network) {
-                                EnrollmentProfiles.NetworkMode.NONE -> MikudStatusPill(
-                                    text = stringResource(R.string.profile_chip_no_net),
-                                    containerColor = mk.dangerSoft,
-                                    contentColor = mk.dangerText,
-                                )
-                                EnrollmentProfiles.NetworkMode.ALLOWLIST -> MikudStatusPill(
-                                    text = stringResource(R.string.profile_chip_allowlist),
-                                    containerColor = mk.warnSoft,
-                                    contentColor = mk.warn,
-                                )
-                                else -> MikudStatusPill(
-                                    text = stringResource(R.string.profile_chip_dns_filter),
-                                    containerColor = mk.okSoft,
-                                    contentColor = mk.okText,
-                                )
-                            }
-                            if (isApplied && customOverridesCount > 0 && profile.track == Track.LOCKED_STORE && profile.id != EnrollmentProfiles.PROFILE_CUSTOM_STORE) {
-                                MikudStatusPill(
-                                    text = stringResource(R.string.store_customized_badge, customOverridesCount),
-                                    containerColor = mk.warnSoft,
-                                    contentColor = mk.warn
-                                )
-                            }
-                            if (isApplied) {
-                                MikudStatusPill(
-                                    text = stringResource(R.string.profiles_applied),
-                                    containerColor = mk.acc,
-                                    contentColor = mk.onAcc,
-                                )
-                            }
-                            if (isTarget) {
-                                MikudStatusPill(
-                                    text = stringResource(R.string.profiles_chosen_for_grace),
-                                    containerColor = mk.okSoft,
-                                    contentColor = mk.okText,
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = profile.summary,
-                            color = if (highlighted) mk.accText.copy(alpha = 0.88f) else mk.muted,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                        )
-                        profile.warning?.let { warn ->
-                            Surface(shape = RoundedCornerShape(12.dp), color = mk.warnSoft.copy(alpha = 0.75f)) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+            if (selectedTrack == Track.OPEN_INSTALLS) {
+                EnrollmentProfiles.OPEN_INSTALL_PROFILES.forEach { profile ->
+                    val isApplied = !graceActive && profile.id == appliedId
+                    val isTarget = graceActive && profile.id == graceTarget
+                    val highlighted = isApplied || isTarget
+                    CompactProfileCard(
+                        profile = profile,
+                        title = stringResource(profileLabelRes(profile.id)),
+                        summary = stringResource(profileSummaryRes(profile.id)),
+                        storeCount = 0,
+                        isApplied = isApplied,
+                        isTarget = isTarget,
+                        highlighted = highlighted,
+                        customOverridesCount = 0,
+                        graceActive = graceActive,
+                        busy = busy,
+                        onApply = { selectOrApplyProfile(profile.id) },
+                        extraContent = if (profile.id == EnrollmentProfiles.PROFILE_SELECTED_APPS && highlighted) {
+                            {
+                                FilledTonalButton(
+                                    onClick = { openInternetCustomizer() },
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = mk.surface,
+                                        contentColor = mk.accText,
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = mk.warn, modifier = Modifier.size(14.dp).padding(top = 1.dp))
-                                    Text(warn, color = mk.warn, fontSize = 11.sp, lineHeight = 15.sp)
+                                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.profile_btn_customize_internet),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp,
+                                    )
                                 }
                             }
-                        }
-
-                        if (!isApplied) {
-                            Button(
-                                onClick = {
-                                    requirePin(PinGatePolicy.Action.CHOOSE_PROFILE, profile.label) {
-                                        if (graceActive) {
-                                            GracePeriodManager.chooseTarget(context, profile.id)
-                                            tick++
-                                            Toast.makeText(context, context.getString(R.string.grace_choose_target_toast, profile.label), Toast.LENGTH_LONG).show()
-                                        } else {
-                                            applyProfile(profile.id)
-                                        }
-                                    }
-                                },
-                                enabled = !busy,
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = stringResource(if (graceActive) R.string.profiles_choose else R.string.profiles_apply_now),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                )
-                            }
-                        }
-                    }
+                        } else null,
+                    )
                 }
-            }
 
-            if (selectedTrack == Track.OPEN_INSTALLS) {
                 InternetAllowlistSection(
                     policyManager = policyManager,
                     profileUsesList = graceActive ||
                         appliedId == EnrollmentProfiles.PROFILE_SELECTED_APPS ||
                         graceTarget == EnrollmentProfiles.PROFILE_SELECTED_APPS,
                     tick = tick,
+                    autoOpenCatalogTick = autoOpenInternetPickerTick,
                     onChanged = { tick++ },
                     requirePin = { action, msg, block -> requirePin(action, msg, block) },
                 )
@@ -553,6 +537,166 @@ fun MasterProfilesCard(
                     }
                 }
             } else {
+                // Track 2: 5 clean compact modular cards
+                // 1. Kosher
+                EnrollmentProfiles.byId(EnrollmentProfiles.PROFILE_KOSHER)?.let { profile ->
+                    val isApplied = !graceActive && appliedId == profile.id
+                    val isTarget = graceActive && graceTarget == profile.id
+                    val storeCount = remember(profile.id, tick) {
+                        profile.storeMode?.takeIf(PlayStoreCatalog::isOpen)
+                            ?.let { PlayStoreManager.countForMode(context, it) } ?: 0
+                    }
+                    CompactProfileCard(
+                        profile = profile,
+                        title = stringResource(profileLabelRes(profile.id)),
+                        summary = stringResource(profileSummaryRes(profile.id)),
+                        storeCount = storeCount,
+                        isApplied = isApplied,
+                        isTarget = isTarget,
+                        highlighted = isApplied || isTarget,
+                        customOverridesCount = customOverridesCount,
+                        graceActive = graceActive,
+                        busy = busy,
+                        onApply = { selectOrApplyProfile(profile.id) },
+                    )
+                }
+
+                // 2. Kosher + add-ons (Navigation / Music checkboxes)
+                val targetKosherPlusId = when {
+                    kosherPlusNivut && kosherPlusMusic -> EnrollmentProfiles.PROFILE_KOSHER_NIVUT_MUSIC
+                    kosherPlusNivut -> EnrollmentProfiles.PROFILE_KOSHER_NIVUT
+                    kosherPlusMusic -> EnrollmentProfiles.PROFILE_KOSHER_MUSIC
+                    else -> EnrollmentProfiles.PROFILE_KOSHER
+                }
+                EnrollmentProfiles.byId(targetKosherPlusId)?.let { targetProfile ->
+                    val kosherPlusIds = setOf(
+                        EnrollmentProfiles.PROFILE_KOSHER_NIVUT,
+                        EnrollmentProfiles.PROFILE_KOSHER_MUSIC,
+                        EnrollmentProfiles.PROFILE_KOSHER_NIVUT_MUSIC,
+                    )
+                    val cardActive = (!graceActive && appliedId in kosherPlusIds) || (graceActive && graceTarget in kosherPlusIds)
+                    val isExactApplied = !graceActive && appliedId == targetKosherPlusId
+                    val isExactTarget = graceActive && graceTarget == targetKosherPlusId
+                    val storeCount = remember(targetKosherPlusId, tick) {
+                        targetProfile.storeMode?.takeIf(PlayStoreCatalog::isOpen)
+                            ?.let { PlayStoreManager.countForMode(context, it) } ?: 0
+                    }
+                    CompactProfileCard(
+                        profile = targetProfile,
+                        title = stringResource(R.string.profile_card_kosher_plus_title),
+                        summary = stringResource(R.string.profile_card_kosher_plus_desc),
+                        storeCount = storeCount,
+                        isApplied = isExactApplied,
+                        isTarget = isExactTarget,
+                        highlighted = cardActive || isExactApplied || isExactTarget,
+                        customOverridesCount = customOverridesCount,
+                        graceActive = graceActive,
+                        busy = busy,
+                        onApply = { selectOrApplyProfile(targetKosherPlusId) },
+                        extraContent = {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                ProfileOptionCheckbox(
+                                    label = stringResource(R.string.profile_opt_nivut),
+                                    checked = kosherPlusNivut,
+                                    enabled = !busy,
+                                    onToggle = { kosherPlusNivut = it },
+                                )
+                                ProfileOptionCheckbox(
+                                    label = stringResource(R.string.profile_opt_music),
+                                    checked = kosherPlusMusic,
+                                    enabled = !busy,
+                                    onToggle = { kosherPlusMusic = it },
+                                )
+                                Text(
+                                    text = stringResource(profileSummaryRes(targetKosherPlusId)),
+                                    color = mk.muted,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                                )
+                            }
+                        },
+                    )
+                }
+
+                // 3. Complete (Include WhatsApp checkbox)
+                val targetCompleteId = if (completeIncludeWa) {
+                    EnrollmentProfiles.PROFILE_COMPLETE
+                } else {
+                    EnrollmentProfiles.PROFILE_COMPLETE_NO_WA
+                }
+                EnrollmentProfiles.byId(targetCompleteId)?.let { targetProfile ->
+                    val completeIds = setOf(
+                        EnrollmentProfiles.PROFILE_COMPLETE_NO_WA,
+                        EnrollmentProfiles.PROFILE_COMPLETE,
+                    )
+                    val cardActive = (!graceActive && appliedId in completeIds) || (graceActive && graceTarget in completeIds)
+                    val isExactApplied = !graceActive && appliedId == targetCompleteId
+                    val isExactTarget = graceActive && graceTarget == targetCompleteId
+                    val storeCount = remember(targetCompleteId, tick) {
+                        targetProfile.storeMode?.takeIf(PlayStoreCatalog::isOpen)
+                            ?.let { PlayStoreManager.countForMode(context, it) } ?: 0
+                    }
+                    CompactProfileCard(
+                        profile = targetProfile,
+                        title = stringResource(R.string.profile_card_complete_title),
+                        summary = stringResource(R.string.profile_card_complete_desc),
+                        storeCount = storeCount,
+                        isApplied = isExactApplied,
+                        isTarget = isExactTarget,
+                        highlighted = cardActive || isExactApplied || isExactTarget,
+                        customOverridesCount = customOverridesCount,
+                        graceActive = graceActive,
+                        busy = busy,
+                        onApply = { selectOrApplyProfile(targetCompleteId) },
+                        extraContent = {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                ProfileOptionCheckbox(
+                                    label = stringResource(R.string.profile_opt_include_wa),
+                                    checked = completeIncludeWa,
+                                    enabled = !busy,
+                                    onToggle = { completeIncludeWa = it },
+                                )
+                                Text(
+                                    text = stringResource(profileSummaryRes(targetCompleteId)),
+                                    color = mk.muted,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                                )
+                            }
+                        },
+                    )
+                }
+
+                // 4. Custom Store & 5. Filtered DNS
+                listOf(
+                    EnrollmentProfiles.PROFILE_CUSTOM_STORE,
+                    EnrollmentProfiles.PROFILE_FILTERED_DNS,
+                ).forEach { id ->
+                    EnrollmentProfiles.byId(id)?.let { profile ->
+                        val isApplied = !graceActive && appliedId == profile.id
+                        val isTarget = graceActive && graceTarget == profile.id
+                        val storeCount = remember(profile.id, tick) {
+                            profile.storeMode?.takeIf(PlayStoreCatalog::isOpen)
+                                ?.let { PlayStoreManager.countForMode(context, it) } ?: 0
+                        }
+                        CompactProfileCard(
+                            profile = profile,
+                            title = stringResource(profileLabelRes(profile.id)),
+                            summary = stringResource(profileSummaryRes(profile.id)),
+                            storeCount = storeCount,
+                            isApplied = isApplied,
+                            isTarget = isTarget,
+                            highlighted = isApplied || isTarget,
+                            customOverridesCount = customOverridesCount,
+                            graceActive = graceActive,
+                            busy = busy,
+                            onApply = { selectOrApplyProfile(profile.id) },
+                        )
+                    }
+                }
+
                 ProfileNoticeBanner(stringResource(R.string.track_locked_banner), mk.surfaceSub, mk.ink)
                 FilledTonalButton(
                     onClick = onOpenStoreCustomizer,
@@ -599,7 +743,12 @@ fun MasterProfilesCard(
                 Text(stringResource(R.string.grace_end_now_dialog_title), color = mk.ink, fontWeight = FontWeight.Bold)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(stringResource(R.string.grace_end_now_dialog_text), color = mk.muted, fontSize = 13.sp)
                     EnrollmentProfiles.SELECTABLE.forEach { profile ->
                         Button(
@@ -611,7 +760,7 @@ fun MasterProfilesCard(
                             colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(profile.label, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(profileLabelRes(profile.id)), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -622,6 +771,182 @@ fun MasterProfilesCard(
                     Text(stringResource(R.string.pin_dialog_cancel), color = mk.muted)
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun CompactProfileCard(
+    profile: EnrollmentProfiles.MasterProfile,
+    title: String,
+    summary: String,
+    storeCount: Int,
+    isApplied: Boolean,
+    isTarget: Boolean,
+    highlighted: Boolean,
+    customOverridesCount: Int,
+    graceActive: Boolean,
+    busy: Boolean,
+    onApply: () -> Unit,
+    extraContent: (@Composable () -> Unit)? = null,
+) {
+    val mk = mikudColors()
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (highlighted) mk.accSoft else mk.surfaceSub.copy(alpha = 0.55f),
+        border = if (highlighted) BorderStroke(1.5.dp, mk.acc) else null,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = if (highlighted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (highlighted) mk.acc else mk.muted,
+                    modifier = Modifier.size(22.dp),
+                )
+                Text(
+                    text = title,
+                    color = if (highlighted) mk.accText else mk.ink,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                if (storeCount > 0) {
+                    MikudStatusPill(
+                        text = "$storeCount",
+                        containerColor = if (highlighted) mk.acc else mk.surface,
+                        contentColor = if (highlighted) mk.onAcc else mk.ink
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                when (profile.network) {
+                    EnrollmentProfiles.NetworkMode.NONE -> MikudStatusPill(
+                        text = stringResource(R.string.profile_chip_no_net),
+                        containerColor = mk.dangerSoft,
+                        contentColor = mk.dangerText,
+                    )
+                    EnrollmentProfiles.NetworkMode.ALLOWLIST -> MikudStatusPill(
+                        text = stringResource(R.string.profile_chip_allowlist),
+                        containerColor = mk.warnSoft,
+                        contentColor = mk.warn,
+                    )
+                    else -> MikudStatusPill(
+                        text = stringResource(R.string.profile_chip_dns_filter),
+                        containerColor = mk.okSoft,
+                        contentColor = mk.okText,
+                    )
+                }
+                if (isApplied && customOverridesCount > 0 && profile.track == Track.LOCKED_STORE && profile.id != EnrollmentProfiles.PROFILE_CUSTOM_STORE) {
+                    MikudStatusPill(
+                        text = stringResource(R.string.store_customized_badge, customOverridesCount),
+                        containerColor = mk.warnSoft,
+                        contentColor = mk.warn
+                    )
+                }
+                if (isApplied) {
+                    MikudStatusPill(
+                        text = stringResource(R.string.profiles_applied),
+                        containerColor = mk.acc,
+                        contentColor = mk.onAcc,
+                    )
+                }
+                if (isTarget) {
+                    MikudStatusPill(
+                        text = stringResource(R.string.profiles_chosen_for_grace),
+                        containerColor = mk.okSoft,
+                        contentColor = mk.okText,
+                    )
+                }
+            }
+
+            Text(
+                text = summary,
+                color = if (highlighted) mk.accText.copy(alpha = 0.88f) else mk.muted,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+            )
+
+            extraContent?.invoke()
+
+            profile.warning?.let { warn ->
+                Surface(shape = RoundedCornerShape(12.dp), color = mk.warnSoft.copy(alpha = 0.75f)) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Icons.Rounded.Warning, contentDescription = null, tint = mk.warn, modifier = Modifier.size(14.dp).padding(top = 1.dp))
+                        Text(warn, color = mk.warn, fontSize = 11.sp, lineHeight = 15.sp)
+                    }
+                }
+            }
+
+            if (!isApplied) {
+                Button(
+                    onClick = onApply,
+                    enabled = !busy,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = mk.acc, contentColor = mk.onAcc),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(if (graceActive) R.string.profiles_choose else R.string.profiles_apply_now),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileOptionCheckbox(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    val mk = mikudColors()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled) { onToggle(!checked) }
+            .padding(vertical = 2.dp),
+    ) {
+        Checkbox(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = { onToggle(it) },
+            colors = CheckboxDefaults.colors(
+                checkedColor = mk.acc,
+                checkmarkColor = mk.onAcc,
+                uncheckedColor = mk.muted,
+            ),
+            modifier = Modifier.size(32.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            color = mk.ink,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 16.sp,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -675,6 +1000,7 @@ private fun InternetAllowlistSection(
     policyManager: PolicyManager,
     profileUsesList: Boolean,
     tick: Int,
+    autoOpenCatalogTick: Int = 0,
     onChanged: () -> Unit,
     requirePin: (PinGatePolicy.Action, String, () -> Unit) -> Unit,
 ) {
@@ -684,6 +1010,12 @@ private fun InternetAllowlistSection(
     val list = remember(tick) { policyManager.getInternetAllowedApps().toList() }
     var showCatalogPicker by remember { mutableStateOf(false) }
     var showInstalledPicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(autoOpenCatalogTick) {
+        if (autoOpenCatalogTick > 0) {
+            showCatalogPicker = true
+        }
+    }
 
     fun add(pkg: String) {
         val label = labelOf(context, pkg)

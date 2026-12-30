@@ -138,8 +138,7 @@ class LoginActivity : ComponentActivity() {
         }
 
         if (SessionManager.isActive()) {
-            startActivity(Intent(this, DashboardActivity::class.java))
-            finish()
+            openDashboard()
             return
         }
 
@@ -148,12 +147,19 @@ class LoginActivity : ComponentActivity() {
                 LoginScreen(
                     onLoginSuccess = {
                         SessionManager.openSession()
-                        startActivity(Intent(this, DashboardActivity::class.java))
-                        finish()
+                        openDashboard()
                     }
                 )
             }
         }
+    }
+
+    private fun openDashboard() {
+        val intent = Intent(this, DashboardActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        startActivity(intent)
+        finish()
     }
 }
 

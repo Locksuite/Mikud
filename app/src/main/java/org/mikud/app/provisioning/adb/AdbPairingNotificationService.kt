@@ -12,9 +12,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
-import org.mikud.app.R
-import org.mikud.app.mdm.PolicyManager
-import org.mikud.app.provisioning.MultimediaDeviceOwnerActivator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,7 +19,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.mikud.app.R
+import org.mikud.app.diag.DiagLog
+import org.mikud.app.mdm.PolicyManager
+import org.mikud.app.provisioning.MultimediaDeviceOwnerActivator
+import org.mikud.app.ui.auth.LoginActivity
 import java.io.Closeable
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Foreground service with an interactive notification (`RemoteInput`) that pairs wireless ADB
@@ -39,11 +42,8 @@ class AdbPairingNotificationService : Service() {
     private var activeWorkJob: Job? = null
     private var inactivityTimeoutJob: Job? = null
 
-    @Volatile
-    private var latestPairingService: WirelessDebugLocator.DiscoveredService? = null
-
-    @Volatile
-    private var latestConnectService: WirelessDebugLocator.DiscoveredService? = null
+    private val livePairingServices = ConcurrentHashMap<String, WirelessDebugLocator.DiscoveredService>()
+    private val liveConnectServices = ConcurrentHashMap<String, WirelessDebugLocator.DiscoveredService>()
 
     @Volatile
     private var currentMode: WirelessProvisioningState.Mode =
@@ -56,6 +56,11 @@ class AdbPairingNotificationService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureNotificationChannel()
+
+        // Restore mode if Android recreated the service when delivering RemoteInput / an action.
+        intent?.getStringExtra(EXTRA_MODE)?.let { modeName ->
+            currentMode = parseMode(modeName)
+        }
 
         when (intent?.action) {
             ACTION_STOP -> {
@@ -71,9 +76,22 @@ class AdbPairingNotificationService : Service() {
                     ?.getCharSequence(EXTRA_REMOTE_INPUT_CODE)
                     ?.toString()
                 val explicitCode = intent.getStringExtra(EXTRA_PAIRING_CODE)
-                val code = (remoteInputCode ?: explicitCode)?.trim().orEmpty()
+                val rawInput = (remoteInputCode ?: explicitCode)?.trim().orEmpty()
+                val parsedInput = AdbPairingClient.parsePairingInput(rawInput)
+                if (rawInput.isNotBlank() && parsedInput == null) {
+                    updateStateAndNotification(
+                        phase = WirelessProvisioningState.Phase.WAITING_PAIRING_CODE,
+                        statusMessage = "Invalid format. Enter the 6 digits (or \"PORT CODE\", e.g. 37451 123456).",
+                        errorMessage = "Invalid pairing code/port format.",
+                        allowReplyInput = true
+                    )
+                    return START_NOT_STICKY
+                }
                 val manualHost = intent.getStringExtra(EXTRA_MANUAL_HOST)?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: parsedInput?.host
                 val manualPort = intent.getIntExtra(EXTRA_MANUAL_PORT, -1).takeIf { it in 1..65535 }
+                    ?: parsedInput?.port
+                val code = parsedInput?.code ?: rawInput
                 handleCodeSubmission(code, manualHost, manualPort)
                 return START_NOT_STICKY
             }
@@ -90,23 +108,26 @@ class AdbPairingNotificationService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                val modeName = intent?.getStringExtra(EXTRA_MODE)
-                val mode = if (modeName == WirelessProvisioningState.Mode.GRANT_PRIVILEGED_PERMISSIONS.name) {
-                    WirelessProvisioningState.Mode.GRANT_PRIVILEGED_PERMISSIONS
-                } else {
-                    WirelessProvisioningState.Mode.ACTIVATE_DEVICE_OWNER
-                }
+                val mode = parseMode(intent?.getStringExtra(EXTRA_MODE))
                 startFlow(mode)
                 return START_NOT_STICKY
             }
         }
     }
 
+    private fun parseMode(modeName: String?): WirelessProvisioningState.Mode {
+        return if (modeName == WirelessProvisioningState.Mode.GRANT_PRIVILEGED_PERMISSIONS.name) {
+            WirelessProvisioningState.Mode.GRANT_PRIVILEGED_PERMISSIONS
+        } else {
+            WirelessProvisioningState.Mode.ACTIVATE_DEVICE_OWNER
+        }
+    }
+
     private fun startFlow(mode: WirelessProvisioningState.Mode) {
         activeWorkJob?.cancel()
         currentMode = mode
-        latestPairingService = null
-        latestConnectService = null
+        livePairingServices.clear()
+        liveConnectServices.clear()
 
         if (mode == WirelessProvisioningState.Mode.GRANT_PRIVILEGED_PERMISSIONS) {
             try {
@@ -118,6 +139,10 @@ class AdbPairingNotificationService : Service() {
         val initialText = getString(R.string.adb_instructions)
         updateStateAndNotification(
             phase = WirelessProvisioningState.Phase.SEARCHING_PAIRING,
+            pairingHost = null,
+            pairingPort = null,
+            connectHost = null,
+            connectPort = null,
             statusMessage = initialText,
             errorMessage = null,
             allowReplyInput = true,
@@ -128,14 +153,32 @@ class AdbPairingNotificationService : Service() {
         scheduleInactivityTimeout()
     }
 
+    private fun selectFreshestListening(
+        map: ConcurrentHashMap<String, WirelessDebugLocator.DiscoveredService>,
+        verifyListening: Boolean = true
+    ): WirelessDebugLocator.DiscoveredService? {
+        val candidates = map.values.sortedByDescending { it.resolvedAtMs }
+        for (svc in candidates) {
+            if (!verifyListening || WirelessDebugLocator.isLocalPortListening(svc.host, svc.port)) {
+                return svc
+            }
+            map.remove(serviceKey(svc))
+        }
+        return null
+    }
+
+    private fun serviceKey(svc: WirelessDebugLocator.DiscoveredService): String =
+        svc.serviceName.ifBlank { "${svc.host}:${svc.port}" }
+
     private fun startMdnsDiscoveries() {
         closeDiscoveries()
 
         pairingDiscovery = WirelessDebugLocator.startDiscovery(
             context = applicationContext,
             serviceType = WirelessDebugLocator.SERVICE_TYPE_PAIRING,
+            requireListening = true,
             onResolved = { service ->
-                latestPairingService = service
+                livePairingServices[serviceKey(service)] = service
                 val currentPhase = WirelessProvisioningState.current().phase
                 if (currentPhase == WirelessProvisioningState.Phase.SEARCHING_PAIRING ||
                     currentPhase == WirelessProvisioningState.Phase.WAITING_PAIRING_CODE ||
@@ -156,27 +199,34 @@ class AdbPairingNotificationService : Service() {
                 }
             },
             onLost = { lostName ->
-                val current = latestPairingService
-                if (current != null && (lostName.isBlank() || current.serviceName == lostName)) {
-                    latestPairingService = null
-                    val phase = WirelessProvisioningState.current().phase
-                    if (phase == WirelessProvisioningState.Phase.WAITING_PAIRING_CODE) {
-                        updateStateAndNotification(
-                            phase = WirelessProvisioningState.Phase.SEARCHING_PAIRING,
-                            pairingHost = null,
-                            pairingPort = null,
-                            statusMessage = getString(R.string.adb_status_dialog_closed),
-                            errorMessage = null,
-                            allowReplyInput = true
-                        )
-                    } else {
-                        WirelessProvisioningState.update {
-                            it.copy(pairingHost = null, pairingPort = null)
-                        }
+                if (lostName.isBlank()) {
+                    livePairingServices.clear()
+                } else {
+                    livePairingServices.remove(lostName)
+                }
+                val replacement = selectFreshestListening(livePairingServices, verifyListening = false)
+                val phase = WirelessProvisioningState.current().phase
+                if (replacement != null) {
+                    WirelessProvisioningState.update {
+                        it.copy(pairingHost = replacement.host, pairingPort = replacement.port)
+                    }
+                } else if (phase == WirelessProvisioningState.Phase.WAITING_PAIRING_CODE) {
+                    updateStateAndNotification(
+                        phase = WirelessProvisioningState.Phase.SEARCHING_PAIRING,
+                        pairingHost = null,
+                        pairingPort = null,
+                        statusMessage = getString(R.string.adb_status_dialog_closed),
+                        errorMessage = null,
+                        allowReplyInput = true
+                    )
+                } else {
+                    WirelessProvisioningState.update {
+                        it.copy(pairingHost = null, pairingPort = null)
                     }
                 }
             },
             onFailure = { reason ->
+                DiagLog.w(TAG, "pairing mDNS error: $reason")
                 WirelessProvisioningState.update {
                     it.copy(errorMessage = reason)
                 }
@@ -186,20 +236,26 @@ class AdbPairingNotificationService : Service() {
         connectDiscovery = WirelessDebugLocator.startDiscovery(
             context = applicationContext,
             serviceType = WirelessDebugLocator.SERVICE_TYPE_CONNECT,
+            requireListening = true,
             onResolved = { service ->
-                latestConnectService = service
+                liveConnectServices[serviceKey(service)] = service
                 WirelessProvisioningState.update {
                     it.copy(connectHost = service.host, connectPort = service.port)
                 }
             },
             onLost = { lostName ->
-                val current = latestConnectService
-                if (current != null && (lostName.isBlank() || current.serviceName == lostName)) {
-                    latestConnectService = null
-                    WirelessProvisioningState.update {
-                        it.copy(connectHost = null, connectPort = null)
-                    }
+                if (lostName.isBlank()) {
+                    liveConnectServices.clear()
+                } else {
+                    liveConnectServices.remove(lostName)
                 }
+                val replacement = selectFreshestListening(liveConnectServices, verifyListening = false)
+                WirelessProvisioningState.update {
+                    it.copy(connectHost = replacement?.host, connectPort = replacement?.port)
+                }
+            },
+            onFailure = { reason ->
+                DiagLog.w(TAG, "connect mDNS error: $reason")
             }
         )
     }
@@ -218,7 +274,8 @@ class AdbPairingNotificationService : Service() {
             return
         }
 
-        if (code.isBlank()) {
+        val cleanCode = AdbPairingClient.normalizePairingCode(code)
+        if (cleanCode.isBlank()) {
             updateStateAndNotification(
                 phase = WirelessProvisioningState.Phase.WAITING_PAIRING_CODE,
                 statusMessage = getString(R.string.adb_status_empty_code),
@@ -232,8 +289,11 @@ class AdbPairingNotificationService : Service() {
         activeWorkJob = serviceScope.launch {
             val targetPair = resolvePairingTarget(manualHost, manualPort)
             if (targetPair == null) {
+                DiagLog.w(TAG, "No active _adb-tls-pairing._tcp port found")
                 updateStateAndNotification(
                     phase = WirelessProvisioningState.Phase.WAITING_PAIRING_CODE,
+                    pairingHost = null,
+                    pairingPort = null,
                     statusMessage = getString(R.string.adb_status_no_pairing_port),
                     errorMessage = "Service _adb-tls-pairing._tcp not detected yet.",
                     allowReplyInput = true
@@ -250,7 +310,7 @@ class AdbPairingNotificationService : Service() {
                 allowReplyInput = false
             )
 
-            val pairResult = pairWithLocalFallback(targetPair.first, targetPair.second, code)
+            val pairResult = pairWithLocalFallback(targetPair.first, targetPair.second, cleanCode)
             when (pairResult) {
                 is AdbPairingClient.PairingResult.InvalidCodeOrRejected -> {
                     updateStateAndNotification(
@@ -262,13 +322,19 @@ class AdbPairingNotificationService : Service() {
                     return@launch
                 }
                 is AdbPairingClient.PairingResult.TransportError -> {
-                    // The cached port probably closed or rotated: drop it to discover the new one.
-                    latestPairingService = null
+                    // Clear stale ports and restart mDNS discovery to capture the refreshed pairing dialog.
+                    livePairingServices.clear()
+                    startMdnsDiscoveries()
+                    val summary = if (pairResult.isConnectFailure) {
+                        "Port closed or expired (${targetPair.second}). Reopen \"Pair with code\" or type \"PORT CODE\"."
+                    } else {
+                        "Error [${pairResult.stage}]: ${pairResult.message.take(140)}"
+                    }
                     updateStateAndNotification(
                         phase = WirelessProvisioningState.Phase.WAITING_PAIRING_CODE,
                         pairingHost = null,
                         pairingPort = null,
-                        statusMessage = getString(R.string.adb_status_pair_transport),
+                        statusMessage = "⚠️ $summary",
                         errorMessage = pairResult.message,
                         allowReplyInput = true
                     )
@@ -284,6 +350,8 @@ class AdbPairingNotificationService : Service() {
                 }
             }
 
+            // Give adbd a short grace window to persist the newly paired key into adb_temp_keys.xml.
+            delay(500L)
             executePostPairingAction()
         }
     }
@@ -307,16 +375,20 @@ class AdbPairingNotificationService : Service() {
         manualPort: Int?
     ): Pair<String, Int>? {
         if (manualPort != null) {
-            return (manualHost ?: latestPairingService?.host ?: "127.0.0.1") to manualPort
+            val cachedHost = selectFreshestListening(livePairingServices, verifyListening = false)?.host
+            return (manualHost ?: cachedHost ?: "127.0.0.1") to manualPort
         }
-        latestPairingService?.let { return it.host to it.port }
+        selectFreshestListening(livePairingServices, verifyListening = true)?.let {
+            return it.host to it.port
+        }
         val discovered = WirelessDebugLocator.discoverFirstLocalService(
             context = applicationContext,
             serviceType = WirelessDebugLocator.SERVICE_TYPE_PAIRING,
-            timeoutMs = 3_500L
+            timeoutMs = 4_500L,
+            requireListening = true
         )
         if (discovered != null) {
-            latestPairingService = discovered
+            livePairingServices[serviceKey(discovered)] = discovered
             return discovered.host to discovered.port
         }
         return null
@@ -327,99 +399,143 @@ class AdbPairingNotificationService : Service() {
         port: Int,
         code: String
     ): AdbPairingClient.PairingResult {
-        var lastResult: AdbPairingClient.PairingResult? = null
+        var lastResult: AdbPairingClient.PairingResult.TransportError? = null
         for (candidate in MultimediaDeviceOwnerActivator.candidateLocalHosts(host)) {
             val result = AdbPairingClient.pair(applicationContext, candidate, port, code)
             when (result) {
                 is AdbPairingClient.PairingResult.Success,
                 is AdbPairingClient.PairingResult.InvalidCodeOrRejected -> return result
-                is AdbPairingClient.PairingResult.TransportError -> lastResult = result
+                is AdbPairingClient.PairingResult.TransportError -> {
+                    lastResult = result
+                    // If TCP connected and TLS/SPAKE2/key failed, do not mask the real error by retrying on Wi-Fi IP.
+                    if (!result.isConnectFailure) {
+                        return result
+                    }
+                }
             }
         }
-        return lastResult ?: AdbPairingClient.PairingResult.TransportError(getString(R.string.adb_no_response, port))
+        return lastResult ?: AdbPairingClient.PairingResult.TransportError(
+            message = getString(R.string.adb_no_response, port),
+            isConnectFailure = true,
+            stage = "connect"
+        )
     }
 
     private suspend fun executePostPairingAction() {
-        var connectSvc = awaitConnectService(timeoutMs = 10_000L)
-        if (connectSvc == null) {
+        val initialConnect = awaitConnectService(timeoutMs = 10_000L)
+        if (initialConnect == null) {
             failAndFinish(
                 title = getString(R.string.adb_err_no_connect_port_title),
                 detail = getString(R.string.adb_err_no_connect_port_detail)
             )
             return
         }
+        var connectSvc: WirelessDebugLocator.DiscoveredService = initialConnect
+
+        val retryDelays = longArrayOf(0L, 900L, 1_800L)
 
         if (currentMode == WirelessProvisioningState.Mode.ACTIVATE_DEVICE_OWNER) {
-            updateStateAndNotification(
-                phase = WirelessProvisioningState.Phase.ACTIVATING_DEVICE_OWNER,
-                connectHost = connectSvc.host,
-                connectPort = connectSvc.port,
-                statusMessage = getString(R.string.adb_status_activating, connectSvc.port),
-                errorMessage = null,
-                allowReplyInput = false
-            )
-            var outcome = MultimediaDeviceOwnerActivator.activateOverTls(
-                context = applicationContext,
-                host = connectSvc.host,
-                connectPort = connectSvc.port
-            )
-            if (outcome is MultimediaDeviceOwnerActivator.Outcome.Failed && outcome.connectFailed) {
-                // Some OEMs rotate the _adb-tls-connect port after pairing: refresh once.
-                latestConnectService = null
-                delay(700L)
-                val refreshed = awaitConnectService(timeoutMs = 7_000L)
-                if (refreshed != null && refreshed.port != connectSvc.port) {
-                    connectSvc = refreshed
-                    outcome = MultimediaDeviceOwnerActivator.activateOverTls(
-                        context = applicationContext,
-                        host = refreshed.host,
-                        connectPort = refreshed.port
+            var outcome: MultimediaDeviceOwnerActivator.Outcome? = null
+            for (attempt in retryDelays.indices) {
+                if (attempt > 0) {
+                    delay(retryDelays[attempt])
+                    val stillListening = WirelessDebugLocator.isLocalPortListening(
+                        connectSvc.host,
+                        connectSvc.port
                     )
+                    if (!stillListening) {
+                        liveConnectServices.remove(serviceKey(connectSvc))
+                    }
+                    val refreshed = awaitConnectService(timeoutMs = 6_000L)
+                    if (refreshed != null) {
+                        connectSvc = refreshed
+                    }
                 }
+                updateStateAndNotification(
+                    phase = WirelessProvisioningState.Phase.ACTIVATING_DEVICE_OWNER,
+                    connectHost = connectSvc.host,
+                    connectPort = connectSvc.port,
+                    statusMessage = getString(R.string.adb_status_activating, connectSvc.port),
+                    errorMessage = null,
+                    allowReplyInput = false
+                )
+                val attemptOutcome = MultimediaDeviceOwnerActivator.activateOverTls(
+                    context = applicationContext,
+                    host = connectSvc.host,
+                    connectPort = connectSvc.port
+                )
+                outcome = attemptOutcome
+                val isConnectOrTlsRetryable = attemptOutcome is MultimediaDeviceOwnerActivator.Outcome.Failed &&
+                    attemptOutcome.failedToReenablePackages.isEmpty() &&
+                    (attemptOutcome.connectFailed ||
+                        isRetryableConnectOutcome(attemptOutcome.reason, attemptOutcome.technicalDetail))
+                if (!isConnectOrTlsRetryable) {
+                    break
+                }
+                DiagLog.w(
+                    TAG,
+                    "Retrying activateOverTls (${attempt + 1}/${retryDelays.size}): ${attemptOutcome.technicalDetail}"
+                )
             }
 
-            when (outcome) {
+            when (val finalOutcome = outcome!!) {
                 is MultimediaDeviceOwnerActivator.Outcome.Activated -> {
                     succeedAndFinish(
                         title = getString(R.string.adb_done_activated_title),
-                        detail = getString(R.string.adb_done_activated_detail, outcome.channel)
+                        detail = getString(R.string.adb_done_activated_detail, finalOutcome.channel)
                     )
                 }
                 is MultimediaDeviceOwnerActivator.Outcome.Failed -> {
                     failAndFinish(
-                        title = outcome.reason,
-                        detail = outcome.technicalDetail
+                        title = finalOutcome.reason,
+                        detail = finalOutcome.technicalDetail
                     )
                 }
             }
         } else {
-            updateStateAndNotification(
-                phase = WirelessProvisioningState.Phase.GRANTING_PERMISSIONS,
-                connectHost = connectSvc.host,
-                connectPort = connectSvc.port,
-                statusMessage = getString(R.string.adb_status_granting),
-                errorMessage = null,
-                allowReplyInput = false
-            )
-            var outcome = MultimediaDeviceOwnerActivator.grantPrivilegedPermissionsOverTls(
-                context = applicationContext,
-                host = connectSvc.host,
-                connectPort = connectSvc.port
-            )
-            if (outcome is MultimediaDeviceOwnerActivator.PrivilegedGrantOutcome.Failed && outcome.connectFailed) {
-                latestConnectService = null
-                delay(700L)
-                val refreshed = awaitConnectService(timeoutMs = 7_000L)
-                if (refreshed != null && refreshed.port != connectSvc.port) {
-                    connectSvc = refreshed
-                    outcome = MultimediaDeviceOwnerActivator.grantPrivilegedPermissionsOverTls(
-                        context = applicationContext,
-                        host = refreshed.host,
-                        connectPort = refreshed.port
+            var outcome: MultimediaDeviceOwnerActivator.PrivilegedGrantOutcome? = null
+            for (attempt in retryDelays.indices) {
+                if (attempt > 0) {
+                    delay(retryDelays[attempt])
+                    val stillListening = WirelessDebugLocator.isLocalPortListening(
+                        connectSvc.host,
+                        connectSvc.port
                     )
+                    if (!stillListening) {
+                        liveConnectServices.remove(serviceKey(connectSvc))
+                    }
+                    val refreshed = awaitConnectService(timeoutMs = 6_000L)
+                    if (refreshed != null) {
+                        connectSvc = refreshed
+                    }
                 }
+                updateStateAndNotification(
+                    phase = WirelessProvisioningState.Phase.GRANTING_PERMISSIONS,
+                    connectHost = connectSvc.host,
+                    connectPort = connectSvc.port,
+                    statusMessage = getString(R.string.adb_status_granting),
+                    errorMessage = null,
+                    allowReplyInput = false
+                )
+                val attemptOutcome = MultimediaDeviceOwnerActivator.grantPrivilegedPermissionsOverTls(
+                    context = applicationContext,
+                    host = connectSvc.host,
+                    connectPort = connectSvc.port
+                )
+                outcome = attemptOutcome
+                val isRetryable = attemptOutcome is MultimediaDeviceOwnerActivator.PrivilegedGrantOutcome.Failed &&
+                    (attemptOutcome.connectFailed ||
+                        isRetryableConnectOutcome(attemptOutcome.reason, attemptOutcome.technicalDetail))
+                if (!isRetryable) {
+                    break
+                }
+                DiagLog.w(
+                    TAG,
+                    "Retrying grantPrivilegedPermissionsOverTls (${attempt + 1}/${retryDelays.size}): ${attemptOutcome.technicalDetail}"
+                )
             }
-            when (outcome) {
+
+            when (val finalOutcome = outcome!!) {
                 is MultimediaDeviceOwnerActivator.PrivilegedGrantOutcome.Granted -> {
                     succeedAndFinish(
                         title = getString(R.string.adb_done_granted_title),
@@ -428,28 +544,40 @@ class AdbPairingNotificationService : Service() {
                 }
                 is MultimediaDeviceOwnerActivator.PrivilegedGrantOutcome.Failed -> {
                     failAndFinish(
-                        title = outcome.reason,
-                        detail = outcome.technicalDetail
+                        title = finalOutcome.reason,
+                        detail = finalOutcome.technicalDetail
                     )
                 }
             }
         }
     }
 
+    private fun isRetryableConnectOutcome(reason: String, detail: String): Boolean {
+        val text = "$reason $detail".lowercase()
+        return text.contains("post-a_stls") ||
+            text.contains("alert(") ||
+            text.contains("eof") ||
+            text.contains("connection reset") ||
+            text.contains("broken pipe") ||
+            text.contains("connection refused")
+    }
+
     private suspend fun awaitConnectService(timeoutMs: Long): WirelessDebugLocator.DiscoveredService? {
-        latestConnectService?.let { return it }
+        selectFreshestListening(liveConnectServices, verifyListening = true)?.let { return it }
         val found = WirelessDebugLocator.discoverFirstLocalService(
             context = applicationContext,
             serviceType = WirelessDebugLocator.SERVICE_TYPE_CONNECT,
-            timeoutMs = timeoutMs
+            timeoutMs = timeoutMs,
+            requireListening = true
         )
         if (found != null) {
-            latestConnectService = found
+            liveConnectServices[serviceKey(found)] = found
         }
         return found
     }
 
     private fun succeedAndFinish(title: String, detail: String) {
+        DiagLog.i(TAG, "$title $detail")
         closeDiscoveries()
         inactivityTimeoutJob?.cancel()
         WirelessProvisioningState.update {
@@ -466,6 +594,8 @@ class AdbPairingNotificationService : Service() {
     }
 
     private fun failAndFinish(title: String, detail: String) {
+        DiagLog.w(TAG, "failAndFinish: $title | $detail")
+        activeWorkJob?.cancel()
         closeDiscoveries()
         inactivityTimeoutJob?.cancel()
         if (currentMode == WirelessProvisioningState.Mode.GRANT_PRIVILEGED_PERMISSIONS) {
@@ -630,6 +760,7 @@ class AdbPairingNotificationService : Service() {
 
         val cancelIntent = Intent(this, AdbPairingNotificationService::class.java).apply {
             action = ACTION_STOP
+            putExtra(EXTRA_MODE, currentMode.name)
         }
         val cancelPending = PendingIntent.getService(this, REQ_CANCEL, cancelIntent, immutableFlags)
 
@@ -655,10 +786,15 @@ class AdbPairingNotificationService : Service() {
                 .build()
             val replyIntent = Intent(this, AdbPairingNotificationService::class.java).apply {
                 action = ACTION_SUBMIT_CODE
+                putExtra(EXTRA_MODE, currentMode.name)
             }
             val replyFlags = PendingIntent.FLAG_UPDATE_CURRENT or
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-            val replyPending = PendingIntent.getService(this, REQ_REPLY, replyIntent, replyFlags)
+            val replyPending = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                PendingIntent.getForegroundService(this, REQ_REPLY, replyIntent, replyFlags)
+            } else {
+                PendingIntent.getService(this, REQ_REPLY, replyIntent, replyFlags)
+            }
             @Suppress("DEPRECATION")
             val replyAction = Notification.Action.Builder(
                 android.R.drawable.ic_menu_send,
@@ -684,7 +820,10 @@ class AdbPairingNotificationService : Service() {
 
     private fun postCompletionNotification(title: String, body: String) {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+        // Explicit activity intent instead of getLaunchIntentForPackage so completion taps work
+        // even when stealth mode hides .LauncherAlias. LoginActivity forwards cleanly to
+        // SetupPinActivity (no PIN) or DashboardActivity (active session).
+        val launchIntent = Intent(this, LoginActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         val immutableFlags = PendingIntent.FLAG_UPDATE_CURRENT or
@@ -704,12 +843,9 @@ class AdbPairingNotificationService : Service() {
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setOngoing(false)
-
-        if (launchIntent != null) {
-            builder.setContentIntent(
+            .setContentIntent(
                 PendingIntent.getActivity(this, REQ_RESULT, launchIntent, immutableFlags)
             )
-        }
 
         manager.notify(RESULT_NOTIFICATION_ID, builder.build())
     }
@@ -751,6 +887,7 @@ class AdbPairingNotificationService : Service() {
     }
 
     companion object {
+        private const val TAG = "WirelessAdb"
         private const val CHANNEL_ID = "mikud_adb_wireless_pairing"
         private const val NOTIFICATION_ID = 4401
         private const val RESULT_NOTIFICATION_ID = 4402
@@ -792,10 +929,12 @@ class AdbPairingNotificationService : Service() {
             context: Context,
             code: String,
             manualHost: String? = null,
-            manualPort: Int? = null
+            manualPort: Int? = null,
+            mode: WirelessProvisioningState.Mode = WirelessProvisioningState.current().mode
         ) {
             val intent = Intent(context, AdbPairingNotificationService::class.java).apply {
                 action = ACTION_SUBMIT_CODE
+                putExtra(EXTRA_MODE, mode.name)
                 putExtra(EXTRA_PAIRING_CODE, code)
                 if (!manualHost.isNullOrBlank()) putExtra(EXTRA_MANUAL_HOST, manualHost)
                 if (manualPort != null && manualPort in 1..65535) putExtra(EXTRA_MANUAL_PORT, manualPort)
@@ -817,9 +956,13 @@ class AdbPairingNotificationService : Service() {
             }
         }
 
-        fun connectExisting(context: Context) {
+        fun connectExisting(
+            context: Context,
+            mode: WirelessProvisioningState.Mode = WirelessProvisioningState.current().mode
+        ) {
             val intent = Intent(context, AdbPairingNotificationService::class.java).apply {
                 action = ACTION_CONNECT_EXISTING
+                putExtra(EXTRA_MODE, mode.name)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)

@@ -29,9 +29,10 @@ package org.mikud.app.mdm
  *    `www.waze.com`, `api.waze.com`, `a.b.waze.com`. NO hace falta enumerarlos, y
  *    enumerarlos de más solo agranda el Trie.
  *
- * 4. **`google.com` NO se permite nunca entero**, y eso es a propósito: sería habilitar
- *    la búsqueda de Google, o sea un navegador. Cada app de Google entra por su host
- *    exacto (`mail.google.com`, `drive.google.com`, …). Mismo criterio para
+ * 4. **`google.com` NO se permite nunca como comodín/sufijo**, y eso es a propósito:
+ *    habilitaría los portales y buscadores `*.google.com`. Solo los hosts exactos
+ *    `google.com` y `www.google.com` pueden figurar en `exactAllow` (p. ej. Transit y
+ *    Find Hub maps), nunca en `allow` de sufijo. Mismo criterio para
  *    `translate.google.com`, que se deja AFUERA aunque el Traductor esté permitido:
  *    esa URL traduce páginas web enteras y funciona como proxy de navegación. El
  *    Traductor usa `translate.googleapis.com`, que sí está.
@@ -77,7 +78,9 @@ object WhitelistCatalog {
          */
         val block: List<String> = emptyList(),
         /** Nota para el panel: por qué esta app necesita revisarse con la simulación. */
-        val note: String = ""
+        val note: String = "",
+        /** Exact-host-only allows (never suffix-matched), e.g. bare `google.com` / `www.google.com`. */
+        val exactAllow: List<String> = emptyList()
     )
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -363,6 +366,7 @@ object WhitelistCatalog {
             label = "Find My Device",
             allow = listOf(
                 "androiddeviceregistration-pa.googleapis.com",
+                "maps.googleapis.com",
                 "maps.google.com",
                 "khm.google.com",
                 "khms.google.com",
@@ -385,7 +389,8 @@ object WhitelistCatalog {
                 "mts2.google.com",
                 "mts3.google.com"
             ),
-            note = "Allows map initialization and tile download in the app. google.com/android/find (web interface) is deliberately NOT allowed."
+            exactAllow = listOf("google.com", "www.google.com"),
+            note = "Allows map initialization and tile download in the app. Only exact google.com/www.google.com are in exactAllow; *.google.com portals stay blocked."
         ),
 
         Entry(
@@ -446,6 +451,7 @@ object WhitelistCatalog {
                 "thetransitapp.com",
                 "transit.land",
                 "mapbox.com",
+                "maps.googleapis.com",
                 "maps.google.com",
                 "khm.google.com",
                 "khms.google.com",
@@ -468,7 +474,8 @@ object WhitelistCatalog {
                 "mts2.google.com",
                 "mts3.google.com"
             ),
-            note = "Uses the Google Maps SDK for maps and routes, Mapbox and shared CDNs."
+            exactAllow = listOf("google.com", "www.google.com"),
+            note = "Uses the Google Maps SDK for maps and routes, Mapbox and shared CDNs. Only exact google.com/www.google.com are in exactAllow; *.google.com portals stay blocked."
         ),
 
         Entry(

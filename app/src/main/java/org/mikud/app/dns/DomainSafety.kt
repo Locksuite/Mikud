@@ -87,12 +87,40 @@ object DomainSafety {
         return null
     }
 
+    /**
+     * Exact-match check for `google.com` / `www.google.com` (never wildcards or subdomains).
+     * Suffix-based callers MUST keep using [rejectReason] / [isSafeToAllow] so bare `google.com`
+     * cannot open `*.google.com` portals inside a suffix Trie.
+     */
+    fun isExactAllowedGoogleHost(raw: String?): Boolean {
+        val input = (raw ?: "").trim().lowercase(java.util.Locale.ROOT)
+        if (input.isEmpty() || input.contains("*")) return false
+        val d = cleanInput(input)
+        return d in org.mikud.app.mdm.WebViewPolicy.EXACT_ALLOWED_GOOGLE_HOSTS
+    }
+
     /** Limpia una URL o dominio pegado a mano antes de validarlo. Devuelve `Pair(domain, null)` o `Pair(null, reason)`. */
     fun cleanAndValidateAllow(raw: String?): Pair<String?, String?> {
         val cleaned = cleanInput(raw)
         if (cleaned.isEmpty()) return null to org.mikud.app.util.AppText.get(org.mikud.app.R.string.domain_reject_empty)
         val why = rejectReason(cleaned)
         return if (why != null) null to why else cleaned to null
+    }
+
+    /**
+     * Like [cleanAndValidateAllow], but also accepts exact `google.com` and `www.google.com`
+     * for exact-aware engines (`DomainRuleEngine` / `DomainRuleIo`).
+     * Never accepts `*.google.com` or portal subdomains such as `sites.google.com` / `script.google.com`.
+     */
+    fun cleanAndValidateExactOrSafeAllow(raw: String?): Pair<String?, String?> {
+        val input = (raw ?: "").trim().lowercase(java.util.Locale.ROOT)
+        if (input.isEmpty()) return null to org.mikud.app.util.AppText.get(org.mikud.app.R.string.domain_reject_empty)
+        if (input.contains("*")) return null to org.mikud.app.util.AppText.get(org.mikud.app.R.string.domain_reject_wildcard)
+        val cleaned = cleanInput(input)
+        if (cleaned in org.mikud.app.mdm.WebViewPolicy.EXACT_ALLOWED_GOOGLE_HOSTS) {
+            return cleaned to null
+        }
+        return cleanAndValidateAllow(raw)
     }
 
     fun isSafeToAllow(raw: String?): Boolean = rejectReason(raw) == null
