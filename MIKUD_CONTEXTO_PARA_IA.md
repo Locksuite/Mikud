@@ -167,8 +167,8 @@ CAPA 3 — VISUAL (service/MikudAccessibilityService.kt)
   - `SOS_RELEASE_PUBKEY` (`defaultSosPubKey` en `app/build.gradle.kts`): `sW3zSj6z5J+Zjj45rlWiX0uA5MRfSwrkd67t/Dcok20=`
   - `PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM`: `BM89bZZW32eeu9LaHYEwbH6CbWPiIMFIAPj1mcHys9E`
   - SHA-256 del certificado DER: `04cf3d6d9656df679ebbd2da1d81306c7e826d63e220c14800f8f599c1f2b3d1`
-  - SHA-256 del APK oficial `v1.4.0` (`docs/installer/downloads/mikud.apk` y GitHub Release `v1.4.0`): `PENDING_RELEASE_SHA256`
-  - `PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM`: `PENDING_RELEASE_PKG_CHECKSUM`
+  - SHA-256 del APK oficial `v1.4.0` (`docs/installer/downloads/mikud.apk` y GitHub Release `v1.4.0`): `5c347795ecd596637d40eb881504922df35c0937577af0c3457aefbb8d5606a2` (`6,350,863 B`)
+  - `PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM`: `XDR3lezVlmN9QOuIFQSSLfNcCTdXevDDRXrvu41WBqI`
   - URL de descarga directa (same-origin Pages / QR por defecto): `https://locksuite.github.io/Mikud/installer/downloads/mikud.apk`
   - URL de releases: `https://github.com/Locksuite/Mikud/releases/latest/download/mikud.apk`
 - **GitHub Secrets requeridos para `.github/workflows/release.yml`:**
